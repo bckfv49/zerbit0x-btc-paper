@@ -1,0 +1,1004 @@
+#!/usr/bin/env python3
+"""
+Counter-Exploiter: Adversarial trading bot for Polymarket BTC 5-min markets.
+
+Profits FROM the exploiters by:
+1. Verifying all fills on-chain (never trust CLOB API alone) — defeats ghost fills
+2. Detecting manipulation signals and trading the reversion — defeats spoofing
+3. Strict risk management with $65 bankroll
+
+Usage:
+    python counter_exploiter.py                # live counter-exploitation
+    python counter_exploiter.py --dry-run      # signals only, no trades
+    python counter_exploiter.py --verbose       # extra logging
+"""
+
+import argparse
+import asyncio
+import csv
+import json
+import logging
+import logging.handlers
+import math
+import os
+import signal
+import time
+from collections import deque
+from dataclasses import dataclass, field
+from datetime import datetime, timezone
+from typing import Optional
+
+import requests
+from py_clob_client.clob_types import BalanceAllowanceParams, AssetType
+
+from config import TICK_INTERVAL, WINDOW_SECONDS
+from market import PolymarketClient, Window, current_window_timestamp, next_window_timestamp
+from model import calc_probability, calc_fee
+from on_chain import OnChainVerifier
+from price_feed import BinanceFeed
+
+# ---------------------------------------------------------------------------
+# Constants
+# ---------------------------------------------------------------------------
+DATA_DIR = os.path.join(os.path.dirname(__file__), "data")
+os.makedirs(DATA_DIR, exist_ok=True)
+
+# Risk management
+MAX_RISK_PER_TRADE_PCT = 0.08   # 8% of bankroll per trade ($5.20 on $65)
+MAX_RISK_PER_TRADE_ABS = 8.0    # hard cap $8 per trade
+MIN_TRADE_SIZE = 1.0            # don't bother below $1
+MAX_OPEN_POSITIONS = 2          # max concurrent positions
+BANKROLL_FLOOR = 10.0           # stop trading if below $10
+
+# Manipulation detection thresholds (tuned for counter-trading)
+PRICE_DISLOCATION_THRESHOLD = 0.12  # 12c divergence from fair value
+DEPTH_SPIKE_RATIO = 3.0             # 3x normal depth = suspicious
+DEPTH_DROP_RATIO = 0.50             # 50% depth vanish = manipulation
+VOLUME_VANISH_THRESHOLD = 40.0      # shares vanishing in one tick
+SPREAD_BLOWOUT_RATIO = 3.0          # spread widens 3x
+REVERSION_ENTRY_EDGE = 0.06         # need 6c+ edge on reversion trade
+
+# Timing
+POLL_INTERVAL = 1.5          # aggressive polling during manipulation
+NORMAL_POLL = 3.0            # normal polling
+HISTORY_SIZE = 90            # ~2-3 min of snapshots
+ALERT_COOLDOWN = 10.0
+FILL_VERIFY_DELAY = 3.0
+
+# Entry timing
+MIN_TAU = 30                 # don't enter with < 30s left
+MAX_TAU = 240                # don't enter too early (manipulation hasn't set up)
+P_ENTRY = 0.80               # model confidence threshold (slightly lower than live_trader to catch more)
+
+TRADE_LOG = os.path.join(DATA_DIR, "counter_exploiter_trades.csv")
+TRADE_FIELDS = [
+    "timestamp", "window", "side", "trigger", "p_model", "tau_entry",
+    "buy_price", "buy_size", "order_id", "effective_cost",
+    "onchain_verified", "onchain_balance",
+    "s0", "s_final", "result", "pnl", "bankroll_after",
+]
+ALERT_LOG = os.path.join(DATA_DIR, "counter_exploiter_alerts.jsonl")
+
+# ---------------------------------------------------------------------------
+# Logging
+# ---------------------------------------------------------------------------
+fmt = logging.Formatter("%(asctime)s [%(levelname)s] %(message)s", datefmt="%H:%M:%S")
+root = logging.getLogger()
+root.setLevel(logging.INFO)
+sh = logging.StreamHandler()
+sh.setFormatter(fmt)
+root.addHandler(sh)
+fh = logging.handlers.RotatingFileHandler(
+    os.path.join(DATA_DIR, "counter_exploiter.log"), maxBytes=5_000_000, backupCount=3
+)
+fh.setFormatter(fmt)
+root.addHandler(fh)
+for noisy in ("httpx", "httpcore", "websockets"):
+    logging.getLogger(noisy).setLevel(logging.WARNING)
+logger = logging.getLogger("counter")
+
+
+# ---------------------------------------------------------------------------
+# Data structures
+# ---------------------------------------------------------------------------
+@dataclass
+class BookSnapshot:
+    ts: float
+    bid_up: float
+    ask_up: float
+    bid_down: float
+    ask_down: float
+    depth_up_bids: float
+    depth_up_asks: float
+    depth_down_bids: float
+    depth_down_asks: float
+    btc_price: float
+    sigma: float = 0.0
+
+    @property
+    def mid_up(self) -> float:
+        if self.bid_up and self.ask_up:
+            return (self.bid_up + self.ask_up) / 2
+        return self.bid_up or self.ask_up or 0
+
+    @property
+    def mid_down(self) -> float:
+        if self.bid_down and self.ask_down:
+            return (self.bid_down + self.ask_down) / 2
+        return self.bid_down or self.ask_down or 0
+
+    @property
+    def total_depth(self) -> float:
+        return self.depth_up_bids + self.depth_up_asks + self.depth_down_bids + self.depth_down_asks
+
+    @property
+    def spread_up(self) -> float:
+        if self.ask_up and self.bid_up:
+            return self.ask_up - self.bid_up
+        return 1.0
+
+    @property
+    def spread_down(self) -> float:
+        if self.ask_down and self.bid_down:
+            return self.ask_down - self.bid_down
+        return 1.0
+
+
+@dataclass
+class ManipSignal:
+    """A detected manipulation signal with trading implications."""
+    ts: float
+    signal_type: str       # DISLOCATION, DEPTH_DROP, VOLUME_VANISH, SPREAD_BLOWOUT
+    severity: float        # 0-1 confidence
+    direction: str         # UP_INFLATED, DOWN_INFLATED, UP_SUPPRESSED, DOWN_SUPPRESSED
+    fair_value_up: float   # model's fair value for UP token
+    message: str
+    data: dict = field(default_factory=dict)
+
+
+@dataclass
+class Position:
+    """Tracked position with on-chain verification."""
+    side: str              # UP or DOWN
+    token_id: str
+    buy_price: float
+    buy_size: float        # requested size
+    order_id: str
+    p_model: float
+    tau_entry: float
+    trigger: str           # what triggered this trade
+    # On-chain verification
+    onchain_verified: bool = False
+    onchain_balance: float = 0.0
+    # Tracking
+    peak_bid: float = 0.0
+    cost: float = 0.0
+
+
+# ---------------------------------------------------------------------------
+# ---------------------------------------------------------------------------
+# Manipulation Analyzer (enhanced from manipulation_detector.py)
+# ---------------------------------------------------------------------------
+class ManipAnalyzer:
+    """Analyzes orderbook snapshots for manipulation signals with trading recommendations."""
+
+    def __init__(self):
+        self.history: deque[BookSnapshot] = deque(maxlen=HISTORY_SIZE)
+        self.depth_baseline: deque[float] = deque(maxlen=30)  # rolling baseline
+        self.spread_baseline_up: deque[float] = deque(maxlen=30)
+        self.spread_baseline_down: deque[float] = deque(maxlen=30)
+        self.signals: list[ManipSignal] = []
+        self.last_signal_time: dict[str, float] = {}
+
+    def _can_signal(self, signal_type: str) -> bool:
+        last = self.last_signal_time.get(signal_type, 0)
+        return time.time() - last >= ALERT_COOLDOWN
+
+    def _emit(self, sig: ManipSignal):
+        if not self._can_signal(sig.signal_type):
+            return
+        self.last_signal_time[sig.signal_type] = sig.ts
+        self.signals.append(sig)
+        icon = "🎯" if sig.severity > 0.7 else "⚠️"
+        logger.warning(f"{icon} [{sig.signal_type}] {sig.message}")
+        try:
+            with open(ALERT_LOG, "a") as f:
+                f.write(json.dumps({
+                    "ts": datetime.fromtimestamp(sig.ts, tz=timezone.utc).isoformat(),
+                    "type": sig.signal_type,
+                    "severity": sig.severity,
+                    "direction": sig.direction,
+                    "fair_up": sig.fair_value_up,
+                    "message": sig.message,
+                    "data": sig.data,
+                }) + "\n")
+        except Exception:
+            pass
+
+    def analyze(self, snap: BookSnapshot, start_price: float, tau: float) -> list[ManipSignal]:
+        """Analyze snapshot. Returns new signals generated this tick."""
+        old_count = len(self.signals)
+
+        # Update baselines
+        self.depth_baseline.append(snap.total_depth)
+        self.spread_baseline_up.append(snap.spread_up)
+        self.spread_baseline_down.append(snap.spread_down)
+
+        if len(self.history) < 3:
+            self.history.append(snap)
+            return []
+
+        prev = self.history[-1]
+
+        # Calculate fair value from BTC
+        fair_up = 0.5
+        if snap.btc_price and start_price and snap.sigma and tau > 0:
+            fair_up = calc_probability(start_price, snap.btc_price, tau, snap.sigma)
+        fair_down = 1.0 - fair_up
+
+        # --- DETECTOR 1: Price dislocation from fair value ---
+        self._check_dislocation(snap, fair_up, fair_down)
+
+        # --- DETECTOR 2: Depth drop (liquidity pulled) ---
+        self._check_depth_drop(snap, fair_up)
+
+        # --- DETECTOR 3: Volume vanish (mass cancellation) ---
+        self._check_volume_vanish(snap, prev, fair_up)
+
+        # --- DETECTOR 4: Spread blowout ---
+        self._check_spread_blowout(snap, prev, fair_up)
+
+        # --- DETECTOR 5: Depth asymmetry (one-sided flooding) ---
+        self._check_depth_asymmetry(snap, fair_up)
+
+        self.history.append(snap)
+        return self.signals[old_count:]
+
+    def _check_dislocation(self, snap: BookSnapshot, fair_up: float, fair_down: float):
+        """Book mid-price diverges significantly from BTC-implied fair value."""
+        if snap.mid_up:
+            disloc = snap.mid_up - fair_up
+            if abs(disloc) >= PRICE_DISLOCATION_THRESHOLD:
+                direction = "UP_INFLATED" if disloc > 0 else "UP_SUPPRESSED"
+                severity = min(1.0, abs(disloc) / 0.30)
+                self._emit(ManipSignal(
+                    ts=snap.ts, signal_type="DISLOCATION", severity=severity,
+                    direction=direction, fair_value_up=fair_up,
+                    message=f"UP mid={snap.mid_up:.3f} vs fair={fair_up:.3f} (Δ={disloc:+.3f})",
+                    data={"mid_up": snap.mid_up, "fair_up": fair_up, "disloc": disloc},
+                ))
+
+        if snap.mid_down:
+            disloc = snap.mid_down - fair_down
+            if abs(disloc) >= PRICE_DISLOCATION_THRESHOLD:
+                direction = "DOWN_INFLATED" if disloc > 0 else "DOWN_SUPPRESSED"
+                severity = min(1.0, abs(disloc) / 0.30)
+                self._emit(ManipSignal(
+                    ts=snap.ts, signal_type="DISLOCATION", severity=severity,
+                    direction=direction, fair_value_up=fair_up,
+                    message=f"DOWN mid={snap.mid_down:.3f} vs fair={fair_down:.3f} (Δ={disloc:+.3f})",
+                    data={"mid_down": snap.mid_down, "fair_down": fair_down, "disloc": disloc},
+                ))
+
+    def _check_depth_drop(self, snap: BookSnapshot, fair_up: float):
+        """Sudden depth disappearance — liquidity pulled."""
+        if len(self.depth_baseline) < 5:
+            return
+        avg_depth = sum(self.depth_baseline) / len(self.depth_baseline)
+        if avg_depth < 1:
+            return
+        drop_pct = (avg_depth - snap.total_depth) / avg_depth
+        if drop_pct >= DEPTH_DROP_RATIO:
+            severity = min(1.0, drop_pct / 0.80)
+            # After depth drop, price should revert to fair value
+            if snap.mid_up and snap.mid_up > fair_up + 0.05:
+                direction = "UP_INFLATED"
+            elif snap.mid_up and snap.mid_up < fair_up - 0.05:
+                direction = "UP_SUPPRESSED"
+            else:
+                direction = "NEUTRAL"
+            self._emit(ManipSignal(
+                ts=snap.ts, signal_type="DEPTH_DROP", severity=severity,
+                direction=direction, fair_value_up=fair_up,
+                message=f"Depth dropped {drop_pct:.0%}: {avg_depth:.0f} → {snap.total_depth:.0f}",
+                data={"avg_depth": avg_depth, "current": snap.total_depth, "drop_pct": drop_pct},
+            ))
+
+    def _check_volume_vanish(self, snap: BookSnapshot, prev: BookSnapshot, fair_up: float):
+        """Large volume disappearing from one side — mass cancellation."""
+        checks = [
+            ("UP_BIDS", snap.depth_up_bids, prev.depth_up_bids),
+            ("UP_ASKS", snap.depth_up_asks, prev.depth_up_asks),
+            ("DOWN_BIDS", snap.depth_down_bids, prev.depth_down_bids),
+            ("DOWN_ASKS", snap.depth_down_asks, prev.depth_down_asks),
+        ]
+        for label, now_v, prev_v in checks:
+            vanished = prev_v - now_v
+            if vanished >= VOLUME_VANISH_THRESHOLD:
+                # Determine what this means for trading:
+                # If UP_BIDS vanish → fake buy support on UP was removed → UP was inflated → buy DOWN
+                # If DOWN_ASKS vanish → fake sell pressure on DOWN removed → DOWN was suppressed → buy DOWN
+                if "UP_BIDS" in label:
+                    direction = "UP_INFLATED"
+                elif "DOWN_BIDS" in label:
+                    direction = "DOWN_INFLATED"
+                elif "UP_ASKS" in label:
+                    direction = "UP_SUPPRESSED"
+                else:
+                    direction = "DOWN_SUPPRESSED"
+
+                severity = min(1.0, vanished / 100.0)
+                self._emit(ManipSignal(
+                    ts=snap.ts, signal_type="VOLUME_VANISH", severity=severity,
+                    direction=direction, fair_value_up=fair_up,
+                    message=f"{label}: {vanished:.0f} shares vanished ({prev_v:.0f} → {now_v:.0f})",
+                    data={"side": label, "vanished": vanished},
+                ))
+
+    def _check_spread_blowout(self, snap: BookSnapshot, prev: BookSnapshot, fair_up: float):
+        """Spread suddenly widens — market makers pulling quotes."""
+        for label, spread_now, spread_prev in [
+            ("UP", snap.spread_up, prev.spread_up),
+            ("DOWN", snap.spread_down, prev.spread_down),
+        ]:
+            if spread_prev > 0.001:
+                ratio = spread_now / spread_prev
+                if ratio >= SPREAD_BLOWOUT_RATIO and spread_now >= 0.08:
+                    # Spread blowout often precedes or accompanies manipulation
+                    direction = "UP_INFLATED" if snap.mid_up and snap.mid_up > fair_up else "UP_SUPPRESSED"
+                    severity = min(1.0, ratio / 6.0)
+                    self._emit(ManipSignal(
+                        ts=snap.ts, signal_type="SPREAD_BLOWOUT", severity=severity,
+                        direction=direction, fair_value_up=fair_up,
+                        message=f"{label} spread {ratio:.1f}x: {spread_prev:.3f} → {spread_now:.3f}",
+                        data={"token": label, "ratio": ratio, "spread": spread_now},
+                    ))
+
+    def _check_depth_asymmetry(self, snap: BookSnapshot, fair_up: float):
+        """One side has abnormally more depth — sign of order flooding."""
+        # Check if one side of UP token has way more depth
+        if snap.depth_up_bids > 0 and snap.depth_up_asks > 0:
+            ratio = snap.depth_up_bids / snap.depth_up_asks
+            if ratio > 5.0:
+                self._emit(ManipSignal(
+                    ts=snap.ts, signal_type="DEPTH_ASYMMETRY", severity=min(1.0, ratio / 10.0),
+                    direction="UP_INFLATED",  # heavy bid support = inflating UP
+                    fair_value_up=fair_up,
+                    message=f"UP bid/ask depth ratio={ratio:.1f}x ({snap.depth_up_bids:.0f}/{snap.depth_up_asks:.0f})",
+                    data={"ratio": ratio},
+                ))
+            elif ratio < 0.2:
+                self._emit(ManipSignal(
+                    ts=snap.ts, signal_type="DEPTH_ASYMMETRY", severity=min(1.0, (1/ratio) / 10.0),
+                    direction="UP_SUPPRESSED",
+                    fair_value_up=fair_up,
+                    message=f"UP ask/bid depth ratio={1/ratio:.1f}x ({snap.depth_up_asks:.0f}/{snap.depth_up_bids:.0f})",
+                    data={"ratio": ratio},
+                ))
+
+    def get_latest_actionable(self) -> Optional[ManipSignal]:
+        """Get the most recent high-confidence signal suitable for trading."""
+        if not self.signals:
+            return None
+        # Only consider signals from last 15 seconds
+        cutoff = time.time() - 15
+        recent = [s for s in self.signals if s.ts > cutoff and s.severity >= 0.5]
+        if not recent:
+            return None
+        # Return highest severity
+        return max(recent, key=lambda s: s.severity)
+
+    def clear_old_signals(self):
+        """Remove signals older than 60s."""
+        cutoff = time.time() - 60
+        self.signals = [s for s in self.signals if s.ts > cutoff]
+
+
+# ---------------------------------------------------------------------------
+# Counter-Exploiter Bot
+# ---------------------------------------------------------------------------
+class CounterExploiter:
+    def __init__(self, client: PolymarketClient, feed: BinanceFeed,
+                 verifier: OnChainVerifier, dry_run: bool = False):
+        self.client = client
+        self.feed = feed
+        self.verifier = verifier
+        self.analyzer = ManipAnalyzer()
+        self.dry_run = dry_run
+
+        self.window: Optional[Window] = None
+        self.start_price: Optional[float] = None
+        self.positions: list[Position] = []
+        self.bankroll = 0.0
+        self.peak_bankroll = 0.0
+
+        # Stats
+        self.wins = 0
+        self.losses = 0
+        self.ghost_fills_dodged = 0
+        self.trades_total = 0
+        self.pnl_total = 0.0
+
+    def _get_bankroll(self, force: bool = False) -> float:
+        """Refresh bankroll from on-chain."""
+        try:
+            self.bankroll = self.client.fetch_balance()
+            self.peak_bankroll = max(self.peak_bankroll, self.bankroll)
+        except Exception as e:
+            logger.warning(f"Balance fetch failed: {e}")
+        return self.bankroll
+
+    def _risk_size(self, buy_price: float, p_model: float) -> float:
+        """Calculate position size with strict risk management.
+        
+        Uses fractional Kelly with hard caps.
+        """
+        if self.bankroll < BANKROLL_FLOOR:
+            return 0
+
+        # Kelly fraction
+        eff_cost = buy_price + calc_fee(buy_price)
+        if eff_cost >= 0.99:
+            return 0
+        b = (1.0 - eff_cost) / eff_cost  # odds ratio
+        kelly = (p_model * b - (1 - p_model)) / b if b > 0 else 0
+        kelly = max(0, min(kelly, 1.0))
+
+        # Use quarter-Kelly for safety with small bankroll
+        bet_frac = kelly * 0.25
+
+        # Hard caps
+        bet_dollars = self.bankroll * bet_frac
+        max_risk = min(MAX_RISK_PER_TRADE_ABS, self.bankroll * MAX_RISK_PER_TRADE_PCT)
+        bet_dollars = min(bet_dollars, max_risk)
+
+        if bet_dollars < MIN_TRADE_SIZE:
+            return 0
+
+        shares = bet_dollars / eff_cost
+        return round(shares, 1)
+
+    def _get_full_book(self, window: Window) -> Optional[BookSnapshot]:
+        """Get full orderbook snapshot with depth info."""
+        btc = self.feed.get_price()
+        sigma = self.feed.get_sigma() or 0
+        if btc is None:
+            return None
+        try:
+            book_up = self.client.clob.get_order_book(window.token_id_up)
+            book_down = self.client.clob.get_order_book(window.token_id_down)
+
+            def parse(book):
+                bids = getattr(book, "bids", []) or []
+                asks = getattr(book, "asks", []) or []
+                best_bid = float(bids[-1].price) if bids else 0
+                best_ask = float(asks[0].price) if asks else 0
+                vol_bids = sum(float(o.size) for o in bids) if bids else 0
+                vol_asks = sum(float(o.size) for o in asks) if asks else 0
+                return best_bid, best_ask, vol_bids, vol_asks
+
+            bu, au, vbu, vau = parse(book_up)
+            bd, ad, vbd, vad = parse(book_down)
+
+            return BookSnapshot(
+                ts=time.time(), bid_up=bu, ask_up=au, bid_down=bd, ask_down=ad,
+                depth_up_bids=vbu, depth_up_asks=vau,
+                depth_down_bids=vbd, depth_down_asks=vad,
+                btc_price=btc, sigma=sigma,
+            )
+        except Exception as e:
+            logger.warning(f"Book fetch failed: {e}")
+            return None
+
+    async def _verify_and_trade(self, signal: ManipSignal, snap: BookSnapshot):
+        """Execute a counter-trade based on manipulation signal."""
+        if not self.window:
+            return
+        if len(self.positions) >= MAX_OPEN_POSITIONS:
+            logger.info("  Max positions reached, skipping")
+            return
+
+        tau = self.window.tau
+        if tau < MIN_TAU:
+            return
+
+        fair_up = signal.fair_value_up
+        fair_down = 1.0 - fair_up
+
+        # Determine trade direction: AGAINST the manipulation
+        # If UP is inflated → buy DOWN (it's underpriced, will revert)
+        # If UP is suppressed → buy UP (it's underpriced, will revert)
+        side = None
+        token_id = None
+        target_price = None
+        p_model = None
+
+        if signal.direction in ("UP_INFLATED", "DOWN_SUPPRESSED"):
+            # UP is overpriced → buy DOWN at fair value
+            side = "DOWN"
+            token_id = self.window.token_id_down
+            target_price = snap.ask_down if snap.ask_down else snap.mid_down
+            p_model = fair_down
+        elif signal.direction in ("UP_SUPPRESSED", "DOWN_INFLATED"):
+            # DOWN is overpriced → buy UP at fair value
+            side = "UP"
+            token_id = self.window.token_id_up
+            target_price = snap.ask_up if snap.ask_up else snap.mid_up
+            p_model = fair_up
+        else:
+            return
+
+        if not target_price or target_price <= 0.01 or target_price >= 0.99:
+            return
+
+        # Check edge: fair value must exceed our buy price meaningfully
+        edge = p_model - target_price
+        if edge < REVERSION_ENTRY_EDGE:
+            logger.debug(f"  Edge too thin: {edge:.3f} (need {REVERSION_ENTRY_EDGE})")
+            return
+
+        # Also run standard model check — don't trade against strong BTC signal
+        if p_model < P_ENTRY:
+            logger.debug(f"  Model confidence too low: {p_model:.3f}")
+            return
+
+        buy_price = round(target_price, 2)
+        size = self._risk_size(buy_price, p_model)
+        if size < 1:
+            return
+
+        eff_cost = (buy_price + calc_fee(buy_price)) * size
+
+        logger.info(
+            f"  🎯 COUNTER-TRADE: {signal.signal_type} → BUY {side} "
+            f"@ ${buy_price:.2f} x{size:.1f} (${eff_cost:.2f}) "
+            f"| edge={edge:.3f} P={p_model:.3f} | signal={signal.direction}"
+        )
+
+        if self.dry_run:
+            logger.info("  [DRY RUN] — not placing order")
+            return
+
+        order_id = self.client.place_limit_buy(token_id, buy_price, size)
+        if not order_id:
+            logger.error("  Order placement failed")
+            return
+
+        # Wait for fill
+        await asyncio.sleep(FILL_VERIFY_DELAY)
+        fill_info = self.client.get_order_fill(order_id)
+
+        filled_size = 0.0
+        fill_price = buy_price
+        if fill_info:
+            filled_size = float(fill_info.get("size_matched", 0))
+            fill_price = float(fill_info.get("price", buy_price))
+            status = fill_info.get("status", "UNKNOWN")
+            logger.info(f"  FILL: status={status} filled={filled_size:.1f} @ {fill_price}")
+
+        if filled_size < 0.5:
+            self.client.cancel_order(order_id)
+            logger.info("  No fill — cancelled")
+            return
+
+        # Cancel unfilled remainder
+        if filled_size < size * 0.95:
+            self.client.cancel_order(order_id)
+
+        # ===== CRITICAL: ON-CHAIN VERIFICATION =====
+        # This is where we defeat ghost fills. Don't trust CLOB — check Polygon.
+        logger.info(f"  🔍 Verifying on-chain balance for {token_id[:16]}...")
+        await asyncio.sleep(2)  # let on-chain settle
+
+        verified, onchain_bal = self.verifier.verify_fill(token_id, filled_size)
+
+        if not verified:
+            # GHOST FILL DETECTED!
+            self.ghost_fills_dodged += 1
+            logger.warning(
+                f"  🚨 GHOST FILL DETECTED! API says {filled_size:.1f} shares, "
+                f"on-chain shows {onchain_bal:.1f}. NOT counting this position."
+            )
+            # If we have SOME tokens on-chain (partial ghost), try to sell them
+            if onchain_bal >= 0.5:
+                logger.info(f"  Partial ghost: {onchain_bal:.1f} real shares. Keeping those.")
+                filled_size = onchain_bal
+            else:
+                # Complete ghost — log and skip
+                self._log_trade(
+                    side=side, trigger=signal.signal_type, p_model=p_model,
+                    tau_entry=tau, buy_price=fill_price, buy_size=filled_size,
+                    order_id=order_id, effective_cost=eff_cost,
+                    onchain_verified=False, onchain_balance=onchain_bal,
+                    result="GHOST_DODGED", pnl=0.0,
+                )
+                return
+        else:
+            logger.info(f"  ✅ On-chain verified: {onchain_bal:.1f} shares")
+
+        cost = (fill_price + calc_fee(fill_price)) * filled_size
+        pos = Position(
+            side=side, token_id=token_id, buy_price=fill_price,
+            buy_size=filled_size, order_id=order_id, p_model=p_model,
+            tau_entry=tau, trigger=signal.signal_type,
+            onchain_verified=verified, onchain_balance=onchain_bal,
+            peak_bid=fill_price, cost=cost,
+        )
+        self.positions.append(pos)
+        self._get_bankroll(force=True)
+        logger.info(f"  💰 Position opened: {side} {filled_size:.1f} @ ${fill_price:.2f} | bankroll=${self.bankroll:.2f}")
+
+    async def _handle_model_trade(self, snap: BookSnapshot):
+        """Standard model-based entry (like live_trader) but with on-chain verification.
+        Only enters when NO manipulation is detected — clean market conditions.
+        """
+        if not self.window or len(self.positions) >= MAX_OPEN_POSITIONS:
+            return
+
+        tau = self.window.tau
+        if tau < MIN_TAU or tau > MAX_TAU:
+            return
+
+        btc = snap.btc_price
+        sigma = snap.sigma
+        if not btc or not sigma or not self.start_price:
+            return
+
+        p_up = calc_probability(self.start_price, btc, tau, sigma)
+        p_down = 1.0 - p_up
+
+        side = None
+        buy_price = None
+        token_id = None
+        p_model = None
+
+        if p_up >= P_ENTRY and snap.bid_up:
+            side = "UP"
+            buy_price = round(snap.bid_up, 2)
+            token_id = self.window.token_id_up
+            p_model = p_up
+        elif p_down >= P_ENTRY and snap.bid_down:
+            side = "DOWN"
+            buy_price = round(snap.bid_down, 2)
+            token_id = self.window.token_id_down
+            p_model = p_down
+
+        if not side or not buy_price or buy_price < 0.65 or buy_price > 0.92:
+            return
+
+        edge = p_model - buy_price
+        if edge < 0.02:
+            return
+
+        size = self._risk_size(buy_price, p_model)
+        if size < 1:
+            return
+
+        eff_cost = (buy_price + calc_fee(buy_price)) * size
+
+        logger.info(
+            f"  📊 MODEL TRADE: BUY {side} @ ${buy_price:.2f} x{size:.1f} "
+            f"(${eff_cost:.2f}) | P={p_model:.3f} edge={edge:.3f}"
+        )
+
+        if self.dry_run:
+            logger.info("  [DRY RUN]")
+            return
+
+        order_id = self.client.place_limit_buy(token_id, buy_price, size)
+        if not order_id:
+            return
+
+        await asyncio.sleep(FILL_VERIFY_DELAY)
+        fill_info = self.client.get_order_fill(order_id)
+        filled_size = float(fill_info.get("size_matched", 0)) if fill_info else 0
+        fill_price = float(fill_info.get("price", buy_price)) if fill_info else buy_price
+
+        if filled_size < 0.5:
+            self.client.cancel_order(order_id)
+            return
+
+        if filled_size < size * 0.95:
+            self.client.cancel_order(order_id)
+
+        # ON-CHAIN VERIFICATION
+        logger.info(f"  🔍 Verifying on-chain...")
+        await asyncio.sleep(2)
+        verified, onchain_bal = self.verifier.verify_fill(token_id, filled_size)
+
+        if not verified:
+            self.ghost_fills_dodged += 1
+            logger.warning(f"  🚨 GHOST FILL! API={filled_size:.1f}, on-chain={onchain_bal:.1f}")
+            if onchain_bal < 0.5:
+                self._log_trade(
+                    side=side, trigger="MODEL", p_model=p_model,
+                    tau_entry=tau, buy_price=fill_price, buy_size=filled_size,
+                    order_id=order_id, effective_cost=eff_cost,
+                    onchain_verified=False, onchain_balance=onchain_bal,
+                    result="GHOST_DODGED", pnl=0.0,
+                )
+                return
+            filled_size = onchain_bal
+
+        cost = (fill_price + calc_fee(fill_price)) * filled_size
+        pos = Position(
+            side=side, token_id=token_id, buy_price=fill_price,
+            buy_size=filled_size, order_id=order_id, p_model=p_model,
+            tau_entry=tau, trigger="MODEL",
+            onchain_verified=verified, onchain_balance=onchain_bal,
+            peak_bid=fill_price, cost=cost,
+        )
+        self.positions.append(pos)
+        self._get_bankroll(force=True)
+        logger.info(f"  ✅ Verified position: {side} {filled_size:.1f} @ ${fill_price:.2f}")
+
+    async def _settle_positions(self, btc_final: float):
+        """Settle all positions at window expiry."""
+        if not self.positions or not self.start_price:
+            return
+
+        went_up = btc_final >= self.start_price
+
+        for pos in self.positions:
+            won = (pos.side == "UP" and went_up) or (pos.side == "DOWN" and not went_up)
+
+            # Pre-redeem: verify we still hold tokens on-chain
+            logger.info(f"  🔍 Pre-redeem verification for {pos.side}...")
+            verified, current_bal = self.verifier.verify_fill(pos.token_id, pos.buy_size * 0.5)
+
+            if not verified or current_bal < 0.5:
+                logger.warning(
+                    f"  🚨 Position vanished! Expected {pos.buy_size:.1f}, "
+                    f"on-chain={current_bal:.1f}. Ghost fill at settlement."
+                )
+                self.ghost_fills_dodged += 1
+                result = "GHOST_SETTLEMENT"
+                pnl = -pos.cost if current_bal < 0.5 else 0
+                self.losses += 1
+            elif won:
+                # Try to redeem
+                pre_bal = self._get_bankroll(force=True)
+                if self.window and self.window.condition_id:
+                    try:
+                        self.client.redeem_positions(self.window.condition_id)
+                    except Exception as e:
+                        logger.warning(f"  Redeem failed: {e}")
+                await asyncio.sleep(5)
+                post_bal = self._get_bankroll(force=True)
+
+                if post_bal > pre_bal + 0.10:
+                    pnl = current_bal - pos.cost  # shares worth $1 each
+                    result = "WIN"
+                    self.wins += 1
+                    logger.info(f"  ✅ WIN {pos.side} | pnl=${pnl:+.2f} | bankroll=${self.bankroll:.2f}")
+                else:
+                    # Redemption failed even though we hold tokens
+                    pnl = -pos.cost
+                    result = "FAILED_REDEEM"
+                    self.losses += 1
+                    logger.warning(f"  ❌ FAILED_REDEEM despite holding {current_bal:.1f} shares")
+            else:
+                pnl = -pos.cost
+                result = "LOSS"
+                self.losses += 1
+                logger.info(f"  ❌ LOSS {pos.side} | pnl=${pnl:+.2f}")
+
+            self.trades_total += 1
+            self.pnl_total += pnl
+
+            self._log_trade(
+                side=pos.side, trigger=pos.trigger, p_model=pos.p_model,
+                tau_entry=pos.tau_entry, buy_price=pos.buy_price,
+                buy_size=pos.buy_size, order_id=pos.order_id,
+                effective_cost=pos.cost, onchain_verified=pos.onchain_verified,
+                onchain_balance=current_bal, result=result, pnl=pnl,
+            )
+
+        self.positions.clear()
+
+    def _log_trade(self, **kwargs):
+        """Append trade to CSV log."""
+        row = {
+            "timestamp": time.strftime("%Y-%m-%d %H:%M:%S"),
+            "window": self.window.slug if self.window else "",
+            "s0": round(self.start_price, 2) if self.start_price else "",
+            "s_final": round(self.feed.get_price() or 0, 2),
+            "bankroll_after": round(self.bankroll, 2),
+        }
+        row.update(kwargs)
+        for k in row:
+            if isinstance(row[k], float):
+                row[k] = round(row[k], 4)
+
+        write_header = not os.path.exists(TRADE_LOG) or os.path.getsize(TRADE_LOG) == 0
+        with open(TRADE_LOG, "a", newline="") as f:
+            w = csv.DictWriter(f, fieldnames=TRADE_FIELDS, extrasaction="ignore")
+            if write_header:
+                w.writeheader()
+            w.writerow(row)
+
+
+# ---------------------------------------------------------------------------
+# Main loop
+# ---------------------------------------------------------------------------
+async def run(args):
+    feed = BinanceFeed()
+    client = PolymarketClient()
+
+    wallet = os.getenv("PROXY_ADDRESS", "0x45bfb3aB984aFDA6c801b4a3cd5126c16926E42E")
+    verifier = OnChainVerifier(wallet)
+
+    bot = CounterExploiter(client, feed, verifier, dry_run=args.dry_run)
+
+    feed_task = asyncio.create_task(feed.start())
+
+    logger.info("⏳ Waiting for Binance price feed...")
+    for _ in range(30):
+        if feed.get_price() is not None:
+            break
+        await asyncio.sleep(1)
+    else:
+        logger.error("❌ Could not connect to Binance feed")
+        feed.stop()
+        return
+
+    bankroll = bot._get_bankroll(force=True)
+    logger.info(f"✅ BTC=${feed.get_price():.2f} | Bankroll=${bankroll:.2f}")
+    logger.info(f"🎯 Counter-Exploiter started | dry_run={args.dry_run}")
+    logger.info(f"   Risk: {MAX_RISK_PER_TRADE_PCT:.0%} per trade, max ${MAX_RISK_PER_TRADE_ABS}")
+    logger.info(f"   On-chain verification: ENABLED | Ghost fill protection: ACTIVE")
+
+    window = None
+    last_status = 0
+    entered_this_window = False
+
+    try:
+        while True:
+            # --- Window expiry: settle positions ---
+            if window and window.is_expired:
+                btc = feed.get_price()
+                if btc and bot.start_price and bot.positions:
+                    await bot._settle_positions(btc)
+                elif not bot.positions:
+                    logger.info("  Window ended, no positions")
+
+                bot._get_bankroll(force=True)
+                window = None
+                bot.window = None
+                bot.start_price = None
+                bot.positions.clear()
+                bot.analyzer.signals.clear()
+                entered_this_window = False
+
+                if bot.bankroll < BANKROLL_FLOOR:
+                    logger.error(f"  💀 Bankroll below floor: ${bot.bankroll:.2f}")
+                    break
+                continue
+
+            # --- Get/refresh window ---
+            if window is None or window.is_expired:
+                ts = current_window_timestamp()
+                w = client.fetch_window(ts)
+                if w and w.is_active:
+                    window = w
+                    bot.window = w
+                    btc = feed.snapshot_price() if hasattr(feed, 'snapshot_price') else feed.get_price()
+                    if btc:
+                        bot.start_price = btc
+                        bot._get_bankroll()
+                        bot.analyzer = ManipAnalyzer()  # fresh analyzer per window
+                        entered_this_window = False
+                        logger.info(
+                            f"📊 Window {w.slug} | S0=${btc:.2f} | "
+                            f"tau={w.tau:.0f}s | bankroll=${bot.bankroll:.2f}"
+                        )
+                    else:
+                        await asyncio.sleep(5)
+                        continue
+                else:
+                    nxt = next_window_timestamp()
+                    wait = nxt - time.time()
+                    if wait > 0:
+                        if time.time() - last_status > 30:
+                            logger.info(f"⏳ Next window in {wait:.0f}s")
+                            last_status = time.time()
+                        await asyncio.sleep(min(wait + 1, 10))
+                    else:
+                        await asyncio.sleep(5)
+                    continue
+
+            # --- Poll orderbook ---
+            snap = bot._get_full_book(window)
+            if snap is None:
+                await asyncio.sleep(POLL_INTERVAL)
+                continue
+
+            tau = window.tau
+
+            # --- Run manipulation analysis ---
+            new_signals = bot.analyzer.analyze(snap, bot.start_price, tau)
+
+            # --- Counter-trade on manipulation signals ---
+            if new_signals and not entered_this_window:
+                actionable = bot.analyzer.get_latest_actionable()
+                if actionable and actionable.severity >= 0.5:
+                    await bot._verify_and_trade(actionable, snap)
+                    if bot.positions:
+                        entered_this_window = True
+
+            # --- Standard model trade (with on-chain verification) ---
+            if not entered_this_window and not new_signals:
+                # Only enter on clean markets (no manipulation detected recently)
+                recent_signals = [s for s in bot.analyzer.signals if time.time() - s.ts < 30]
+                if not recent_signals:
+                    await bot._handle_model_trade(snap)
+                    if bot.positions:
+                        entered_this_window = True
+
+            # --- Cleanup ---
+            bot.analyzer.clear_old_signals()
+
+            # --- Status ---
+            now = time.time()
+            if now - last_status >= 30:
+                pos_str = f" | POS: {bot.positions[0].side}" if bot.positions else ""
+                logger.info(
+                    f"📈 BTC=${snap.btc_price:.2f} | UP={snap.mid_up:.3f} DN={snap.mid_down:.3f} "
+                    f"| depth={snap.total_depth:.0f} | tau={tau:.0f}s"
+                    f"{pos_str} | W:{bot.wins} L:{bot.losses} "
+                    f"ghosts_dodged:{bot.ghost_fills_dodged} pnl=${bot.pnl_total:+.2f}"
+                )
+                last_status = now
+
+            # Adaptive polling: faster during manipulation
+            interval = POLL_INTERVAL if new_signals else NORMAL_POLL
+            await asyncio.sleep(interval)
+
+    except asyncio.CancelledError:
+        pass
+    finally:
+        client.cancel_all()
+        total = bot.wins + bot.losses
+        wr = bot.wins / total * 100 if total else 0
+        logger.info(
+            f"=== COUNTER-EXPLOITER STOPPED ===\n"
+            f"   Trades: {total} | W:{bot.wins} L:{bot.losses} WR:{wr:.0f}%\n"
+            f"   PnL: ${bot.pnl_total:+.2f}\n"
+            f"   Ghost fills dodged: {bot.ghost_fills_dodged}\n"
+            f"   Final bankroll: ${bot.bankroll:.2f}"
+        )
+        feed.stop()
+        feed_task.cancel()
+        try:
+            await feed_task
+        except asyncio.CancelledError:
+            pass
+
+
+def main():
+    parser = argparse.ArgumentParser(description="Counter-Exploiter for Polymarket BTC 5-min markets")
+    parser.add_argument("--dry-run", action="store_true", help="Detect signals but don't trade")
+    parser.add_argument("--verbose", action="store_true", help="Extra logging")
+    args = parser.parse_args()
+
+    if args.verbose:
+        logging.getLogger().setLevel(logging.DEBUG)
+
+    loop = asyncio.new_event_loop()
+
+    def shutdown(sig, frame):
+        logger.info(f"Received {sig}, shutting down...")
+        for task in asyncio.all_tasks(loop):
+            task.cancel()
+
+    signal.signal(signal.SIGINT, lambda s, f: shutdown(s, f))
+    signal.signal(signal.SIGTERM, lambda s, f: shutdown(s, f))
+
+    try:
+        loop.run_until_complete(run(args))
+    finally:
+        loop.close()
+
+
+if __name__ == "__main__":
+    main()

@@ -1,0 +1,820 @@
+import asyncio
+import csv
+import datetime
+import json
+import logging
+import logging.handlers
+import math
+import os
+import signal
+import time
+
+import requests
+
+from config import (
+    TICK_INTERVAL, WINDOW_SECONDS, PROXY_ADDRESS,
+    P_ENTRY, MAX_TAU, MIN_BUY_PRICE, MAX_BUY_PRICE, MAX_EFF_COST, MIN_EDGE,
+    STOP_LOSS_PCT, MIN_TAU_FOR_EXIT, VOL_KILL_HIGH_PCT, VOL_KILL_LOW_PCT,
+    REDEEM_SWEEP_INTERVAL, BALANCE_REFRESH_INTERVAL, MAX_BET_VERIFIED,
+    MAX_DRAWDOWN_PCT, MAX_CONSECUTIVE_LOSSES,
+    STARTING_BANKROLL, KELLY_FRAC_MAX, KELLY_FRAC_MIN, KELLY_MIDPOINT, KELLY_STEEPNESS,
+    MIN_TAU_ENTER,
+)
+from price_feed import BinanceFeed
+from market import PolymarketClient, current_window_timestamp, next_window_timestamp
+from model import calc_probability, calc_fee
+from on_chain import OnChainVerifier
+from py_clob_client.clob_types import BalanceAllowanceParams, AssetType
+
+DATA_DIR = os.path.join(os.path.dirname(__file__), "data")
+os.makedirs(DATA_DIR, exist_ok=True)
+
+fmt = logging.Formatter("%(asctime)s [%(levelname)s] %(name)s: %(message)s", datefmt="%Y-%m-%d %H:%M:%S")
+root = logging.getLogger()
+root.setLevel(logging.INFO)
+root.addHandler(logging.StreamHandler())
+fh = logging.handlers.RotatingFileHandler(
+    os.path.join(DATA_DIR, "live_trader.log"), maxBytes=10_000_000, backupCount=3
+)
+fh.setFormatter(fmt)
+root.addHandler(fh)
+logging.getLogger("httpx").setLevel(logging.WARNING)
+logging.getLogger("httpcore").setLevel(logging.WARNING)
+logging.getLogger("websockets").setLevel(logging.WARNING)
+logger = logging.getLogger("live")
+
+VOL_KILL_HIGH_SIGMA = VOL_KILL_HIGH_PCT / 100 / math.sqrt(300)
+VOL_KILL_LOW_SIGMA = VOL_KILL_LOW_PCT / 100 / math.sqrt(300)
+
+
+def kelly_frac_scaled(bankroll):
+    growth = bankroll / STARTING_BANKROLL
+    x = math.log(max(growth, 0.01))
+    mid = math.log(KELLY_MIDPOINT)
+    sigmoid = 1.0 / (1.0 + math.exp(KELLY_STEEPNESS * (x - mid)))
+    return KELLY_FRAC_MIN + (KELLY_FRAC_MAX - KELLY_FRAC_MIN) * sigmoid
+
+TRADE_LOG = os.path.join(DATA_DIR, "live_trades.csv")
+TRADE_FIELDS = [
+    "timestamp", "window", "side", "p_model", "tau_entry",
+    "buy_price", "buy_size", "order_id", "effective_cost",
+    "dollars_risked", "s0", "s_final", "result", "pnl", "bankroll_after",
+]
+
+
+def sweep_redeemable_positions(client):
+    """Sweep ALL redeemable positions via Polymarket data API."""
+    try:
+        resp = requests.get(
+            f"https://data-api.polymarket.com/positions?user={PROXY_ADDRESS}",
+            timeout=15,
+        )
+        resp.raise_for_status()
+        positions = resp.json()
+        redeemed_count = 0
+        for pos in positions:
+            if pos.get("redeemable"):
+                cond_id = pos.get("conditionId") or pos.get("condition_id", "")
+                if not cond_id:
+                    continue
+                try:
+                    client.redeem_positions(cond_id)
+                    redeemed_count += 1
+                except Exception as e:
+                    logger.warning(f"  ❌ Sweep redeem failed for {cond_id[:16]}...: {e}")
+        if redeemed_count:
+            logger.info(f"  ✅ Swept {redeemed_count} redeemable positions")
+        return redeemed_count
+    except Exception as e:
+        logger.warning(f"  Failed to sweep redeemable positions: {e}")
+        return 0
+
+
+async def sweep_loop(client, bal_cache):
+    """Independent sweep task — runs every REDEEM_SWEEP_INTERVAL regardless of trade loop."""
+    while True:
+        try:
+            await asyncio.sleep(REDEEM_SWEEP_INTERVAL)
+            loop = asyncio.get_event_loop()
+            pre_sweep = bal_cache.get(force=True)
+            count = await loop.run_in_executor(None, sweep_redeemable_positions, client)
+            if count > 0:
+                await asyncio.sleep(5)  # let on-chain settle
+                b = bal_cache.get(force=True)
+                gained = b - pre_sweep
+                if gained > 0.10:
+                    logger.info(f"  ✅ WIN VERIFIED | sweep redeemed {count} positions | +${gained:.2f} | on-chain=${b:.2f}")
+                else:
+                    logger.info(f"  💰 Sweep done ({count} positions) — on-chain=${b:.2f}")
+        except asyncio.CancelledError:
+            break
+        except Exception as e:
+            logger.warning(f"  Sweep loop error: {e}")
+
+
+class BalanceCache:
+    """Fetch on-chain balance at most once per BALANCE_REFRESH_INTERVAL. Force refresh when needed."""
+    def __init__(self, client):
+        self._client = client
+        self._balance = 0.0
+        self._last_fetch = 0.0
+
+    def get(self, force=False):
+        now = time.time()
+        if force or (now - self._last_fetch >= BALANCE_REFRESH_INTERVAL):
+            try:
+                self._balance = self._client.fetch_balance()
+                self._last_fetch = now
+            except Exception as e:
+                logger.warning(f"  Balance fetch failed: {e}")
+        return self._balance
+
+
+def append_csv(path, fields, row):
+    write_header = not os.path.exists(path) or os.path.getsize(path) == 0
+    with open(path, "a", newline="") as f:
+        w = csv.DictWriter(f, fieldnames=fields)
+        if write_header:
+            w.writeheader()
+        w.writerow(row)
+
+
+async def run():
+    feed = BinanceFeed()
+    client = PolymarketClient()
+    feed_task = asyncio.create_task(feed.start())
+
+    logger.info("Waiting for Binance price feed...")
+    for _ in range(30):
+        if feed.get_price() is not None:
+            break
+        await asyncio.sleep(1)
+    else:
+        logger.error("Could not connect to Binance feed")
+        feed.stop()
+        return
+
+    bal = BalanceCache(client)
+    verifier = OnChainVerifier(PROXY_ADDRESS)
+    starting_bankroll = bal.get(force=True)
+    if starting_bankroll <= 0:
+        logger.error("No USDC balance")
+        feed.stop()
+        return
+
+    bankroll = starting_bankroll  # on-chain USDC — THE source of truth
+    wins = 0
+    losses = 0
+    trade_count = 0
+    consec_losses = 0
+    peak_bankroll = bankroll
+    window = None
+    start_price = None
+    position = None
+    last_log = 0
+
+    # Start independent sweep task
+    sweep_task = asyncio.create_task(sweep_loop(client, bal))
+
+    logger.info(f"LIVE TRADING | bankroll=${bankroll:.2f} | P={P_ENTRY} | kelly={KELLY_FRAC_MIN}-{KELLY_FRAC_MAX} | vol_kill={VOL_KILL_LOW_PCT}-{VOL_KILL_HIGH_PCT}%")
+
+    try:
+        while True:
+            await asyncio.sleep(0)
+
+            # --- POST-EXPIRY: record result, gasless redeem on win ---
+            if window and window.is_expired:
+                btc = feed.get_price()
+                # Retry price feed if None (websocket hiccup)
+                if btc is None:
+                    for _retry in range(5):
+                        await asyncio.sleep(1)
+                        btc = feed.get_price()
+                        if btc:
+                            break
+                if btc is None and position:
+                    # Still no price — use start_price as fallback, treat as unknown outcome
+                    logger.warning(f"  ⚠️ NO BTC PRICE at expiry — using start_price as fallback")
+                    btc = start_price  # tie goes to "up" (went_up = True), but redemption check will catch wrong calls
+                if btc and start_price and position:
+                    # Primary: use BTC price to determine outcome
+                    went_up = btc >= start_price
+                    won = (position["side"] == "UP" and went_up) or \
+                          (position["side"] == "DOWN" and not went_up)
+
+                    # Verify fill actually happened (order might have been cancelled)
+                    if position.get("order_id"):
+                        fill_info = client.get_order_fill(position["order_id"])
+                        if fill_info:
+                            filled = float(fill_info.get("size_matched", 0))
+                            status = fill_info.get("status", "")
+                            if filled < 0.1 or status in ("CANCELED", "CANCELED_MARKET_RESOLVED"):
+                                logger.warning(f"  POST-CHECK: order {status}, filled={filled} — trade was phantom, skipping")
+                                position = None
+                                window = None
+                                start_price = None
+                                continue
+
+                    fee_per_share = calc_fee(position["buy_price"])
+                    cost = (position["buy_price"] + fee_per_share) * position["buy_size"]
+                    actual_shares = position["buy_size"]
+                    prior_pnl = position.get("realized_pnl", 0.0)
+                    if won:
+                        pnl = actual_shares - cost + prior_pnl
+                        result = "WIN"
+                    else:
+                        pnl = -cost + prior_pnl
+                        result = "LOSS"
+                    trade_count += 1
+
+                    # Sync bankroll after expiry — check if redemption actually paid
+                    pre_redeem_balance = bal.get(force=True)
+                    await asyncio.sleep(5)
+                    # Try to redeem immediately if won
+                    if won and window.condition_id:
+                        try:
+                            client.redeem_positions(window.condition_id)
+                        except Exception as e:
+                            logger.warning(f"  Immediate redeem failed: {e}")
+                        await asyncio.sleep(3)
+                    bankroll = bal.get(force=True)
+                    # Verify: if we "won" but balance didn't increase, mark unverified
+                    # The sweep loop will pick it up later — don't count as loss yet
+                    if won and bankroll <= pre_redeem_balance + 0.10:
+                        logger.info(
+                            f"  ⏳ WIN UNVERIFIED | pre=${pre_redeem_balance:.2f} "
+                            f"post=${bankroll:.2f} — sweep will verify on-chain later"
+                        )
+                        # Still count as win — model was right, redemption is async
+                        result = "WIN_UNVERIFIED"
+                        wins += 1
+                        consec_losses = 0
+                    elif won:
+                        wins += 1
+                        consec_losses = 0
+                    else:
+                        losses += 1
+                        consec_losses += 1
+                    peak_bankroll = max(peak_bankroll, bankroll)
+
+                    logger.info(
+                        f"  {result} {position['side']} | price=${position['buy_price']:.2f} "
+                        f"size={position['buy_size']:.1f} pnl=${pnl:+.2f} | "
+                        f"on-chain=${bankroll:.2f} | "
+                        f"W:{wins} L:{losses} WR:{wins/(wins+losses)*100:.0f}%" if (wins+losses) else f"W:0 L:0"
+                    )
+
+                    append_csv(TRADE_LOG, TRADE_FIELDS, {
+                        "timestamp": time.strftime("%Y-%m-%d %H:%M:%S"),
+                        "window": window.slug,
+                        "side": position["side"],
+                        "p_model": round(position["p_model"], 4),
+                        "tau_entry": round(position["tau_entry"], 0),
+                        "buy_price": position["buy_price"],
+                        "buy_size": round(position["buy_size"], 1),
+                        "order_id": position.get("order_id", ""),
+                        "effective_cost": round(cost, 4),
+                        "dollars_risked": round(cost, 2),
+                        "s0": round(start_price, 2),
+                        "s_final": round(btc, 2),
+                        "result": result,
+                        "pnl": round(pnl, 2),
+                        "bankroll_after": round(bankroll, 2),
+                    })
+
+                    dd_pct = (peak_bankroll - bankroll) / peak_bankroll if peak_bankroll > 0 else 0
+                    if dd_pct >= MAX_DRAWDOWN_PCT:
+                        logger.error(f"  STOPPED: drawdown {dd_pct*100:.1f}% from peak ${peak_bankroll:.2f}")
+                        break
+                    if consec_losses >= MAX_CONSECUTIVE_LOSSES:
+                        logger.error(f"  STOPPED: {consec_losses} consecutive losses")
+                        break
+
+                elif not position:
+                    logger.info(f"  Window ended, no position taken")
+
+                position = None
+                window = None
+                start_price = None
+
+                if bankroll < 1.0:
+                    logger.error(f"BANKRUPT | bankroll=${bankroll:.2f}")
+                    break
+
+            if window is None or window.is_expired:
+                now = time.time()
+                current_ts = current_window_timestamp()
+                window_end = current_ts + WINDOW_SECONDS
+
+                if now < window_end - 30:
+                    w = client.fetch_window(current_ts)
+                else:
+                    nxt = next_window_timestamp()
+                    wait = nxt - now
+                    if wait > 0:
+                        await asyncio.sleep(wait + 1)
+                        continue
+                    w = client.fetch_window(nxt)
+
+                if w and w.is_active:
+                    await asyncio.sleep(1)
+                    btc = feed.snapshot_price()
+                    if btc:
+                        window = w
+                        start_price = btc
+                        position = None
+                        bankroll = bal.get()
+                        logger.info(f"Window {w.slug} | S0={btc:.2f} | ends in {w.tau:.0f}s | bankroll=${bankroll:.2f}")
+                    else:
+                        await asyncio.sleep(5)
+                        continue
+                elif w and not w.is_active:
+                    wait = w.start_time - time.time()
+                    if wait > 0:
+                        await asyncio.sleep(min(wait, 10))
+                    continue
+                else:
+                    await asyncio.sleep(10)
+                    continue
+
+            if position:
+                tau = window.tau
+                now = time.time()
+
+                # --- STOP LOSS CHECK ---
+                if tau >= MIN_TAU_FOR_EXIT:
+                    book = client.get_book(window)
+                    side = position["side"]
+                    if side == "UP":
+                        our_token_id = window.token_id_up
+                    else:
+                        our_token_id = window.token_id_down
+
+                    our_bid = 0
+                    if book:
+                        if side == "UP":
+                            our_bid = float(book["bid_up"]) if book.get("bid_up") else 0
+                        else:
+                            our_bid = float(book["bid_down"]) if book.get("bid_down") else 0
+
+                    # If no book or no bid, treat as worst case — trigger SL
+                    if not book or our_bid < 0.01:
+                        if position.get("sl_exhausted"):
+                            # Already tried and failed to sell — just hold to expiry
+                            await asyncio.sleep(TICK_INTERVAL)
+                            continue
+                        no_book_count = position.get("no_book_count", 0) + 1
+                        position["no_book_count"] = no_book_count
+                        if no_book_count >= 3:  # 3 consecutive failures = force sell
+                            logger.warning(f"  ⚠️ NO ORDERBOOK for {no_book_count} ticks — forcing emergency exit")
+                            our_bid = position["buy_price"] * (1 - STOP_LOSS_PCT)  # synthetic worst case
+                            # Don't let synthetic bid corrupt peak trackers — skip to sell logic
+                        else:
+                            await asyncio.sleep(TICK_INTERVAL)
+                            continue
+                    else:
+                        position["no_book_count"] = 0  # reset on successful book fetch
+
+                    if our_bid and our_bid > 0.01:
+                            bp = position["buy_price"]
+                            profit_pct = (our_bid - bp) / bp
+                            pnl_if_sell = (our_bid - bp) * position["buy_size"]
+
+                            # Update peak tracking
+                            if our_bid > position["peak_bid"]:
+                                position["peak_bid"] = our_bid
+                            if profit_pct > position["peak_profit_pct"]:
+                                position["peak_profit_pct"] = profit_pct
+
+                            should_sell = False
+                            sell_reason = ""
+
+                            if position.get("sl_exhausted"):
+                                await asyncio.sleep(TICK_INTERVAL)
+                                continue
+
+                            # --- MODEL EXIT: sell if P_win < 0.50 ---
+                            btc_now = feed.get_price()
+                            sigma_now = feed.get_sigma() or 0
+                            if btc_now and start_price and sigma_now:
+                                p_up_now = calc_probability(start_price, btc_now, tau, sigma_now)
+                                p_win_now = p_up_now if position["side"] == "UP" else (1 - p_up_now)
+
+                                if p_win_now < 0.50:
+                                    should_sell = True
+                                    sell_reason = (
+                                        f"MODEL EXIT P={p_win_now:.3f} < 0.50 | "
+                                        f"bid={our_bid:.3f} ({profit_pct:+.1%})"
+                                    )
+
+                                elif profit_pct < -0.05:
+                                    # Log the hold decision for tracking
+                                    logger.info(
+                                        f"  📊 MODEL HOLD P={p_win_now:.3f} bid={our_bid:.3f} "
+                                        f"({profit_pct:+.1%}) — holding to expiry"
+                                    )
+
+                            if should_sell:
+                                # Query actual token balance for sell size
+                                try:
+                                    bal_params = BalanceAllowanceParams(
+                                        asset_type=AssetType.CONDITIONAL,
+                                        token_id=our_token_id,
+                                        signature_type=1,
+                                    )
+                                    bal_resp = client.clob.get_balance_allowance(bal_params)
+                                    raw_bal = int(bal_resp.get("balance", 0))
+                                    sell_size = raw_bal / 1_000_000
+                                except Exception as e:
+                                    logger.error(f"  Failed to get token balance: {e}")
+                                    sell_size = 0
+                                    position["sl_exhausted"] = True
+                                
+                                if sell_size < 0.1:
+                                    logger.warning(f"  No token balance to sell ({sell_size})")
+                                    await asyncio.sleep(TICK_INTERVAL)
+                                    continue
+                                sell_price = round(max(our_bid * 0.90, 0.01), 2)
+                                est_pnl = (sell_price - bp) * sell_size
+                                logger.info(
+                                    f"  🛑 {sell_reason} {side} | bid={our_bid:.3f} "
+                                    f"sell@={sell_price:.3f} vs buy={bp:.3f} | "
+                                    f"pnl≈${est_pnl:+.2f} | SELLING {sell_size:.2f} shares"
+                                )
+                                sell_id = client.place_limit_sell(our_token_id, sell_price, sell_size)
+                                fill2 = None
+                                if sell_id:
+                                    logger.info(f"  SELL PLACED: {sell_id}")
+                                    fill = None
+                                    filled1 = 0
+                                    fill1_price = sell_price
+                                    for _wait in range(4):
+                                        await asyncio.sleep(0.5)
+                                        fill = client.get_order_fill(sell_id)
+                                        filled1 = float(fill.get("size_matched", 0)) if fill else 0
+                                        if fill and fill.get("price"):
+                                            fill1_price = float(fill["price"])
+                                        if filled1 >= 0.1:
+                                            break
+                                    filled2 = 0
+                                    fill2_price = 0
+                                    if filled1 < sell_size * 0.95:
+                                        client.cancel_order(sell_id)
+                                        remaining_size = sell_size - filled1
+                                        if remaining_size >= 0.1:
+                                            fresh_book = client.get_book(window)
+                                            if fresh_book:
+                                                fresh_bid = float(fresh_book.get(f"bid_{side.lower()}", 0)) or our_bid
+                                            else:
+                                                fresh_bid = our_bid
+                                            emergency_price = round(max(fresh_bid * 0.70, 0.01), 2)
+                                            logger.info(f"  SELL PARTIAL ({filled1:.2f}/{sell_size:.2f}) — emergency sell @ {emergency_price:.3f} x{remaining_size:.2f}")
+                                            sell_id2 = client.place_limit_sell(our_token_id, emergency_price, remaining_size)
+                                            if sell_id2:
+                                                for _wait in range(4):
+                                                    await asyncio.sleep(0.5)
+                                                    fill2 = client.get_order_fill(sell_id2)
+                                                    filled2 = float(fill2.get("size_matched", 0)) if fill2 else 0
+                                                    if fill2 and fill2.get("price"):
+                                                        fill2_price = float(fill2["price"])
+                                                    if filled2 >= 0.1:
+                                                        break
+                                                if filled2 < 0.1:
+                                                    client.cancel_order(sell_id2)
+                                                    if filled1 < 0.1:
+                                                        logger.warning(f"  SELL FAILED — holding to expiry")
+                                                        position["sl_exhausted"] = True
+                                            else:
+                                                if filled1 < 0.1:
+                                                    logger.warning(f"  EMERGENCY SELL FAILED — holding to expiry")
+                                                    position["sl_exhausted"] = True
+
+                                    # Total filled across both orders
+                                    total_filled = filled1 + filled2
+                                    if total_filled >= 0.1:
+                                        # Weighted average fill price
+                                        if filled1 >= 0.1 and filled2 >= 0.1:
+                                            actual_fill_price = (fill1_price * filled1 + fill2_price * filled2) / total_filled
+                                        elif filled1 >= 0.1:
+                                            actual_fill_price = fill1_price
+                                        elif filled2 >= 0.1:
+                                            actual_fill_price = fill2_price
+                                        else:
+                                            actual_fill_price = our_bid  # fallback
+                                        filled = total_filled
+                                        await asyncio.sleep(2)
+                                        bankroll = bal.get(force=True)
+                                        buy_fee_sl = calc_fee(bp) * filled
+                                        sell_fee = calc_fee(actual_fill_price) * filled
+                                        actual_pnl = (actual_fill_price - bp) * filled - buy_fee_sl - sell_fee
+                                        logger.info(
+                                            f"  🛑 SL FILLED: sold {filled:.1f} shares @ {actual_fill_price:.3f} "
+                                            f"| pnl=${actual_pnl:+.2f} | on-chain=${bankroll:.2f}"
+                                        )
+                                        trade_count += 1
+                                        if actual_pnl >= 0:
+                                            wins += 1
+                                            consec_losses = 0
+                                        else:
+                                            losses += 1
+                                            consec_losses += 1
+                                        # Log as SL exit
+                                        csv_row = {
+                                            "timestamp": time.strftime("%Y-%m-%d %H:%M:%S"),
+                                            "window": window.slug,
+                                            "side": side,
+                                            "p_model": round(position["p_model"], 4),
+                                            "tau_entry": round(position["tau_entry"], 0),
+                                            "buy_price": position["buy_price"],
+                                            "buy_size": round(filled, 2),
+                                            "order_id": position["order_id"],
+                                            "effective_cost": round((position["buy_price"] + calc_fee(position["buy_price"])) * filled, 4),
+                                            "dollars_risked": round((position["buy_price"] + calc_fee(position["buy_price"])) * filled, 2),
+                                            "s0": round(start_price, 2) if start_price else "",
+                                            "s_final": round(feed.get_price() or 0, 2),
+                                            "result": "SL",
+                                            "pnl": round(actual_pnl, 2),
+                                            "bankroll_after": round(bankroll, 2),
+                                        }
+                                        append_csv(TRADE_LOG, TRADE_FIELDS, csv_row)
+                                        unsold = position["buy_size"] - filled
+                                        if unsold >= 0.5:
+                                            logger.warning(
+                                                f"  PARTIAL SL: sold {filled:.1f}/{position['buy_size']:.1f} — "
+                                                f"{unsold:.1f} orphan shares ride to expiry"
+                                            )
+                                            position["realized_pnl"] += actual_pnl
+                                            position["buy_size"] = unsold
+                                            position["sl_exhausted"] = True
+                                        else:
+                                            # Fully sold — close position, don't re-enter this window
+                                            position = None
+                                            window = None
+                                            start_price = None
+                                        continue
+                                else:
+                                    logger.error(f"  SELL ORDER FAILED")
+                                    position["sl_exhausted"] = True
+
+                # --- HOLDING LOG ---
+                if now - last_log >= 15:
+                    btc = feed.get_price()
+                    if btc and start_price:
+                        sigma = feed.get_sigma() or 0
+                        p_up = calc_probability(start_price, btc, tau, sigma) if sigma else 0.5
+                        # Also show bid for monitoring
+                        book2 = client.get_book(window)  # always fresh book for holding log
+                        bid_str = ""
+                        if book2:
+                            bp = position["buy_price"]
+                            if position["side"] == "UP":
+                                b = float(book2.get("bid_up", 0))
+                            else:
+                                b = float(book2.get("bid_down", 0))
+                            if b:
+                                pct = (b - bp) / bp * 100
+                                bid_str = f" | bid={b:.3f} ({pct:+.1f}%)"
+                        logger.info(
+                            f"  HOLDING {position['side']} | BTC={btc:.2f} d={btc-start_price:+.2f} "
+                            f"tau={tau:.0f}s P_up={p_up:.3f}{bid_str}"
+                        )
+                    last_log = now
+                await asyncio.sleep(TICK_INTERVAL)
+                continue
+
+            btc = feed.get_price()
+            sigma = feed.get_sigma()
+            if btc is None or sigma is None:
+                await asyncio.sleep(TICK_INTERVAL)
+                continue
+
+            if sigma < VOL_KILL_LOW_SIGMA or sigma > VOL_KILL_HIGH_SIGMA:
+                if now - last_log >= 60:
+                    logger.info(f"  VOL KILL: sigma={sigma:.10f} range=[{VOL_KILL_LOW_SIGMA:.10f}, {VOL_KILL_HIGH_SIGMA:.10f}]")
+                    last_log = now
+                await asyncio.sleep(TICK_INTERVAL)
+                continue
+
+            tau = window.tau
+            if tau < MIN_TAU_ENTER or tau > MAX_TAU:
+                await asyncio.sleep(TICK_INTERVAL)
+                continue
+
+            p_up = calc_probability(start_price, btc, tau, sigma)
+            p_down = 1.0 - p_up
+
+            book = client.get_book(window)
+            if book is None:
+                await asyncio.sleep(TICK_INTERVAL)
+                continue
+
+            now = time.time()
+            if now - last_log >= 15:
+                logger.info(
+                    f"  BTC={btc:.2f} d={btc-start_price:+.2f} tau={tau:.0f}s "
+                    f"P_up={p_up:.3f} | bid_up={book['bid_up']} bid_dn={book['bid_down']}"
+                )
+                last_log = now
+
+            side = None
+            buy_token_id = None
+            buy_price = None
+
+            if p_up >= P_ENTRY and book.get("bid_up"):
+                side = "UP"
+                buy_price = round(float(book["bid_up"]), 2)
+                buy_token_id = window.token_id_up
+            elif p_down >= P_ENTRY and book.get("bid_down"):
+                side = "DOWN"
+                buy_price = round(float(book["bid_down"]), 2)
+                buy_token_id = window.token_id_down
+
+            if side and buy_price and buy_price > 0.01:
+                effective_cost = buy_price + calc_fee(buy_price)
+                if effective_cost >= MAX_EFF_COST:
+                    await asyncio.sleep(TICK_INTERVAL)
+                    continue
+
+                # Filter: minimum buy price (skip toxic cheap buckets)
+                if buy_price < MIN_BUY_PRICE:
+                    await asyncio.sleep(TICK_INTERVAL)
+                    continue
+
+                if buy_price > MAX_BUY_PRICE:
+                    await asyncio.sleep(TICK_INTERVAL)
+                    continue
+
+                p_win = p_up if side == "UP" else p_down
+
+                edge = p_win - effective_cost
+                if edge < MIN_EDGE:
+                    await asyncio.sleep(TICK_INTERVAL)
+                    continue
+                # Kelly: win pays $1/share (no redemption fee), cost = price + buy fee
+                b = (1.0 - effective_cost) / effective_cost
+                kelly = (p_win * b - (1 - p_win)) / b if b > 0 else 0
+                kelly = max(0.0, min(kelly, 1.0))
+                # Size off on-chain bankroll — force refresh before sizing
+                bankroll = bal.get(force=True)
+                kf = kelly_frac_scaled(bankroll)
+                bet_frac = kelly * kf
+                bet_dollars = bankroll * bet_frac
+
+                shares = bet_dollars / effective_cost
+                if bet_dollars > MAX_BET_VERIFIED:
+                    bet_dollars = MAX_BET_VERIFIED
+                    shares = bet_dollars / effective_cost
+                if bet_dollars > bankroll:
+                    bet_dollars = bankroll
+                    shares = bet_dollars / effective_cost
+                if bet_dollars < 1.0:
+                    await asyncio.sleep(TICK_INTERVAL)
+                    continue
+
+                logger.info(
+                    f"  ORDER {side} | P={p_win:.3f} tau={tau:.0f}s "
+                    f"kelly={kelly:.3f}*{kf:.3f}={bet_frac:.3f} "
+                    f"| buy @ ${buy_price:.2f} x{shares:.1f} "
+                    f"cost=${bet_dollars:.2f} | bankroll=${bankroll:.2f}"
+                )
+
+                order_id = client.place_limit_buy(buy_token_id, buy_price, round(shares, 1))
+                if order_id:
+                    logger.info(f"  PLACED: {order_id}")
+
+                    # Wait for fill and verify actual fill amount
+                    await asyncio.sleep(3)
+                    fill_info = client.get_order_fill(order_id)
+                    
+                    filled_size = 0.0
+                    fill_price = buy_price
+                    order_status = "UNKNOWN"
+                    
+                    if fill_info:
+                        order_status = fill_info.get("status", "UNKNOWN")
+                        size_matched = float(fill_info.get("size_matched", 0))
+                        original_size = float(fill_info.get("original_size", shares))
+                        fill_price = float(fill_info.get("price", buy_price))
+                        filled_size = size_matched
+                        
+                        logger.info(
+                            f"  FILL CHECK: status={order_status} "
+                            f"filled={size_matched}/{original_size} "
+                            f"price={fill_price}"
+                        )
+                    else:
+                        logger.warning(f"  FILL CHECK: could not query order status — cancelling to be safe")
+                        client.cancel_order(order_id)
+                        bankroll = bal.get()
+                        continue
+
+                    if filled_size < 0.1:
+                        # Order didn't fill — cancel and skip
+                        client.cancel_order(order_id)
+                        logger.warning(f"  NO FILL — cancelled order, skipping window")
+                        # Refund internal bankroll (no cost was actually spent)
+                        # Actually cost IS escrowed on placement, returned on cancel
+                        continue
+
+                    # Use actual filled size, not requested size
+                    actual_cost = filled_size * fill_price
+                    
+                    # Cancel any unfilled remainder
+                    if filled_size < shares * 0.99:
+                        client.cancel_order(order_id)
+                        logger.info(f"  PARTIAL FILL: {filled_size:.1f}/{shares:.1f} — cancelled remainder")
+
+                    logger.info(f"  Verifying on-chain balance...")
+                    await asyncio.sleep(2)
+                    verified, onchain_bal = await asyncio.get_event_loop().run_in_executor(
+                        None, verifier.verify_fill, buy_token_id, filled_size
+                    )
+
+                    if not verified and onchain_bal < 0:
+                        logger.warning(f"  RPC failed — cannot verify, proceeding unverified")
+                    elif not verified and onchain_bal < 0.5:
+                        logger.warning(
+                            f"  GHOST FILL: API={filled_size:.1f} on-chain={onchain_bal:.1f}"
+                        )
+                        append_csv(TRADE_LOG, TRADE_FIELDS, {
+                            "timestamp": time.strftime("%Y-%m-%d %H:%M:%S"),
+                            "window": window.slug, "side": side,
+                            "p_model": round(p_win, 4), "tau_entry": round(tau, 0),
+                            "buy_price": fill_price, "buy_size": round(filled_size, 1),
+                            "order_id": order_id,
+                            "effective_cost": 0,
+                            "dollars_risked": 0, "s0": round(start_price, 2),
+                            "s_final": "", "result": "GHOST_FILL",
+                            "pnl": 0, "bankroll_after": round(bankroll, 2),
+                        })
+                        continue
+                    elif not verified:
+                        logger.warning(
+                            f"  PARTIAL GHOST: API={filled_size:.1f} on-chain={onchain_bal:.1f}"
+                        )
+                        filled_size = onchain_bal
+                    else:
+                        logger.info(f"  Verified on-chain: {onchain_bal:.1f} shares")
+
+                    position = {
+                        "side": side,
+                        "buy_price": fill_price,
+                        "buy_size": filled_size,
+                        "original_size": filled_size,
+                        "p_model": p_win,
+                        "tau_entry": tau,
+                        "order_id": order_id,
+                        "peak_bid": fill_price,
+                        "peak_profit_pct": 0.0,
+                        "onchain_verified": verified,
+                        "realized_pnl": 0.0,
+                    }
+                    
+                    # Sync bankroll from cache (don't force — sizing already did)
+                    bankroll = bal.get()
+                    logger.info(f"  💸 Bought {filled_size:.1f} @ ${fill_price:.2f} — on-chain=${bankroll:.2f}")
+                else:
+                    logger.error(f"  ORDER FAILED")
+
+            await asyncio.sleep(TICK_INTERVAL)
+
+    except asyncio.CancelledError:
+        pass
+    finally:
+        client.cancel_all()
+        sweep_task.cancel()
+        bankroll = bal.get()
+        total = wins + losses
+        wr = wins / total * 100 if total else 0
+        logger.info(f"=== FINAL | on-chain=${bankroll:.2f} | W:{wins} L:{losses} WR:{wr:.0f}% | trades:{total} ===")
+        feed.stop()
+        feed_task.cancel()
+        try:
+            await feed_task
+        except asyncio.CancelledError:
+            pass
+        try:
+            await sweep_task
+        except asyncio.CancelledError:
+            pass
+
+
+def main():
+    loop = asyncio.new_event_loop()
+
+    def shutdown(sig, frame):
+        logger.info(f"Received {sig}, shutting down...")
+        for task in asyncio.all_tasks(loop):
+            task.cancel()
+
+    signal.signal(signal.SIGINT, lambda s, f: shutdown(s, f))
+    signal.signal(signal.SIGTERM, lambda s, f: shutdown(s, f))
+
+    try:
+        loop.run_until_complete(run())
+    finally:
+        loop.close()
+
+
+if __name__ == "__main__":
+    main()

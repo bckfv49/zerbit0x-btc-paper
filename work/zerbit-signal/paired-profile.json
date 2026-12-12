@@ -1,0 +1,6916 @@
+{
+  "nov23_dec09": {
+    "p": {
+      "fills": 7685,
+      "windows": 3265,
+      "maker": 794,
+      "taker50": 2250,
+      "bothFullMaker": 9,
+      "partialsWithMaker": 220,
+      "partialSame": 220,
+      "near50": 171,
+      "withinOneSecond": 182,
+      "smallMarkets": 1260,
+      "afterBase": 914,
+      "firstOpposite": 378,
+      "firstSame": 536,
+      "noPrior": 346,
+      "smallFills": 2985,
+      "sameFirst": {
+        "n": 484,
+        "reducedRisk": 0,
+        "increasedRisk": 484,
+        "increment": 195.90288699999996
+      },
+      "oppositeFirst": {
+        "n": 314,
+        "reducedRisk": 309,
+        "increasedRisk": 5,
+        "increment": 3.650285999999996
+      }
+    },
+    "examples": [
+      {
+        "start": 1795441200,
+        "qty": 50,
+        "same": true,
+        "maker": 17,
+        "taker": 33,
+        "delta": 0
+      },
+      {
+        "start": 1795442400,
+        "qty": 42.88,
+        "same": true,
+        "maker": 0.24,
+        "taker": 42.64,
+        "delta": 1
+      },
+      {
+        "start": 1795450500,
+        "qty": 49.975555,
+        "same": true,
+        "maker": 39.975555,
+        "taker": 10,
+        "delta": 0
+      },
+      {
+        "start": 1795469400,
+        "qty": 38.981853,
+        "same": true,
+        "maker": 29.851853,
+        "taker": 9.13,
+        "delta": 0
+      },
+      {
+        "start": 1795522800,
+        "qty": 50,
+        "same": true,
+        "maker": 22.83,
+        "taker": 27.17,
+        "delta": 0
+      },
+      {
+        "start": 1795525200,
+        "qty": 50,
+        "same": true,
+        "maker": 25,
+        "taker": 25,
+        "delta": 0
+      },
+      {
+        "start": 1795526100,
+        "qty": 50,
+        "same": true,
+        "maker": 10.22,
+        "taker": 39.78,
+        "delta": 0
+      },
+      {
+        "start": 1795526700,
+        "qty": 43.925926000000004,
+        "same": true,
+        "maker": 38.925926000000004,
+        "taker": 5,
+        "delta": 0
+      },
+      {
+        "start": 1795548900,
+        "qty": 38.467778,
+        "same": true,
+        "maker": 29.177778000000004,
+        "taker": 9.29,
+        "delta": 0
+      },
+      {
+        "start": 1795555800,
+        "qty": 49.976298,
+        "same": true,
+        "maker": 29.426297999999996,
+        "taker": 20.55,
+        "delta": 0
+      },
+      {
+        "start": 1795567200,
+        "qty": 40,
+        "same": true,
+        "maker": 35,
+        "taker": 5,
+        "delta": 0
+      },
+      {
+        "start": 1795575000,
+        "qty": 49.99926,
+        "same": true,
+        "maker": 5.48926,
+        "taker": 44.51,
+        "delta": 0
+      },
+      {
+        "start": 1795585200,
+        "qty": 49.983704,
+        "same": true,
+        "maker": 31.983704000000003,
+        "taker": 18,
+        "delta": 0
+      },
+      {
+        "start": 1795592400,
+        "qty": 50,
+        "same": true,
+        "maker": 12.24,
+        "taker": 37.76,
+        "delta": 1
+      },
+      {
+        "start": 1795593300,
+        "qty": 50,
+        "same": true,
+        "maker": 30,
+        "taker": 20,
+        "delta": 0
+      },
+      {
+        "start": 1795613100,
+        "qty": 50,
+        "same": true,
+        "maker": 12.54,
+        "taker": 37.46,
+        "delta": 0
+      },
+      {
+        "start": 1795613700,
+        "qty": 16.944445,
+        "same": true,
+        "maker": 6.944445,
+        "taker": 10,
+        "delta": 0
+      },
+      {
+        "start": 1795617300,
+        "qty": 49.995556,
+        "same": true,
+        "maker": 9.995556,
+        "taker": 40,
+        "delta": 0
+      },
+      {
+        "start": 1795618800,
+        "qty": 49.996297000000006,
+        "same": true,
+        "maker": 39.936297,
+        "taker": 10.06,
+        "delta": 0
+      },
+      {
+        "start": 1795619400,
+        "qty": 49.991851999999994,
+        "same": true,
+        "maker": 6.231852,
+        "taker": 43.76,
+        "delta": 0
+      },
+      {
+        "start": 1795622700,
+        "qty": 50,
+        "same": true,
+        "maker": 35.9,
+        "taker": 14.1,
+        "delta": 0
+      },
+      {
+        "start": 1795624200,
+        "qty": 50,
+        "same": true,
+        "maker": 40,
+        "taker": 10,
+        "delta": 2
+      },
+      {
+        "start": 1795627800,
+        "qty": 49.972965,
+        "same": true,
+        "maker": 39.972965,
+        "taker": 10,
+        "delta": 0
+      },
+      {
+        "start": 1795633200,
+        "qty": 49.987779,
+        "same": true,
+        "maker": 39.987779,
+        "taker": 10,
+        "delta": 0
+      },
+      {
+        "start": 1795643400,
+        "qty": 49.994073,
+        "same": true,
+        "maker": 29.994073,
+        "taker": 20,
+        "delta": 0
+      },
+      {
+        "start": 1795682400,
+        "qty": 50,
+        "same": true,
+        "maker": 44.57,
+        "taker": 5.43,
+        "delta": 1
+      },
+      {
+        "start": 1795691700,
+        "qty": 50,
+        "same": true,
+        "maker": 14.01,
+        "taker": 35.99,
+        "delta": 0
+      },
+      {
+        "start": 1795700100,
+        "qty": 34.25926,
+        "same": true,
+        "maker": 14.25926,
+        "taker": 20,
+        "delta": 3
+      },
+      {
+        "start": 1795705500,
+        "qty": 37.851852,
+        "same": true,
+        "maker": 1.851852,
+        "taker": 36,
+        "delta": 0
+      },
+      {
+        "start": 1795712700,
+        "qty": 50,
+        "same": true,
+        "maker": 6.33,
+        "taker": 43.67,
+        "delta": 0
+      },
+      {
+        "start": 1795728300,
+        "qty": 49.991852,
+        "same": true,
+        "maker": 9.561852,
+        "taker": 40.43,
+        "delta": 0
+      },
+      {
+        "start": 1795737600,
+        "qty": 50,
+        "same": true,
+        "maker": 23,
+        "taker": 27,
+        "delta": 0
+      },
+      {
+        "start": 1795756500,
+        "qty": 50,
+        "same": true,
+        "maker": 19,
+        "taker": 31,
+        "delta": 0
+      },
+      {
+        "start": 1795764900,
+        "qty": 47.462963,
+        "same": true,
+        "maker": 37.462963,
+        "taker": 10,
+        "delta": 0
+      },
+      {
+        "start": 1795784400,
+        "qty": 49.995186000000004,
+        "same": true,
+        "maker": 20.735186,
+        "taker": 29.26,
+        "delta": 0
+      },
+      {
+        "start": 1795785600,
+        "qty": 50,
+        "same": true,
+        "maker": 32.18,
+        "taker": 17.82,
+        "delta": 0
+      },
+      {
+        "start": 1795786200,
+        "qty": 50,
+        "same": true,
+        "maker": 41.9,
+        "taker": 8.1,
+        "delta": 0
+      },
+      {
+        "start": 1795794600,
+        "qty": 49.995556,
+        "same": true,
+        "maker": 12.395556,
+        "taker": 37.6,
+        "delta": 0
+      },
+      {
+        "start": 1795801500,
+        "qty": 46.607038,
+        "same": true,
+        "maker": 9.537037999999999,
+        "taker": 37.07,
+        "delta": 0
+      },
+      {
+        "start": 1795812300,
+        "qty": 50,
+        "same": true,
+        "maker": 5.74,
+        "taker": 44.26,
+        "delta": 0
+      },
+      {
+        "start": 1795815600,
+        "qty": 50,
+        "same": true,
+        "maker": 15,
+        "taker": 35,
+        "delta": 0
+      },
+      {
+        "start": 1795836300,
+        "qty": 50,
+        "same": true,
+        "maker": 17.79,
+        "taker": 32.21,
+        "delta": 0
+      },
+      {
+        "start": 1795840800,
+        "qty": 49.984076,
+        "same": true,
+        "maker": 46.294076000000004,
+        "taker": 3.69,
+        "delta": 2
+      },
+      {
+        "start": 1795841400,
+        "qty": 49.974816000000004,
+        "same": true,
+        "maker": 19.974816,
+        "taker": 30,
+        "delta": 0
+      },
+      {
+        "start": 1795849200,
+        "qty": 49.99555599999999,
+        "same": true,
+        "maker": 42.945555999999996,
+        "taker": 7.05,
+        "delta": 0
+      },
+      {
+        "start": 1795865100,
+        "qty": 49.990741,
+        "same": true,
+        "maker": 12.490741,
+        "taker": 37.5,
+        "delta": 1
+      },
+      {
+        "start": 1795866900,
+        "qty": 49.878519000000004,
+        "same": true,
+        "maker": 36.948519000000005,
+        "taker": 12.93,
+        "delta": 1
+      },
+      {
+        "start": 1795881600,
+        "qty": 49.984446,
+        "same": true,
+        "maker": 34.984446,
+        "taker": 15,
+        "delta": 0
+      },
+      {
+        "start": 1795885800,
+        "qty": 49.992963,
+        "same": true,
+        "maker": 19.992963,
+        "taker": 30,
+        "delta": 1
+      },
+      {
+        "start": 1795904100,
+        "qty": 49.99926,
+        "same": true,
+        "maker": 16.45926,
+        "taker": 33.54,
+        "delta": 0
+      },
+      {
+        "start": 1795909500,
+        "qty": 50,
+        "same": true,
+        "maker": 6.8,
+        "taker": 43.2,
+        "delta": 0
+      },
+      {
+        "start": 1795912200,
+        "qty": 49.991851999999994,
+        "same": true,
+        "maker": 15.661852,
+        "taker": 34.33,
+        "delta": 2
+      },
+      {
+        "start": 1795919400,
+        "qty": 41.10889,
+        "same": true,
+        "maker": 17.388890000000004,
+        "taker": 23.72,
+        "delta": 0
+      },
+      {
+        "start": 1795943100,
+        "qty": 49.971852,
+        "same": true,
+        "maker": 29.971852000000002,
+        "taker": 20,
+        "delta": 0
+      },
+      {
+        "start": 1795958100,
+        "qty": 50,
+        "same": true,
+        "maker": 40,
+        "taker": 10,
+        "delta": 0
+      },
+      {
+        "start": 1795964700,
+        "qty": 50,
+        "same": true,
+        "maker": 22.25,
+        "taker": 27.75,
+        "delta": 0
+      },
+      {
+        "start": 1795992000,
+        "qty": 50,
+        "same": true,
+        "maker": 5.89,
+        "taker": 44.11,
+        "delta": 0
+      },
+      {
+        "start": 1796000700,
+        "qty": 50,
+        "same": true,
+        "maker": 16,
+        "taker": 34,
+        "delta": 1
+      },
+      {
+        "start": 1796004600,
+        "qty": 49.991482,
+        "same": true,
+        "maker": 14.991482,
+        "taker": 35,
+        "delta": 0
+      },
+      {
+        "start": 1796006700,
+        "qty": 49.99925999999999,
+        "same": true,
+        "maker": 32.839259999999996,
+        "taker": 17.16,
+        "delta": 2
+      },
+      {
+        "start": 1796010600,
+        "qty": 49.993705,
+        "same": true,
+        "maker": 39.603705,
+        "taker": 10.39,
+        "delta": 0
+      },
+      {
+        "start": 1796029800,
+        "qty": 16.5,
+        "same": true,
+        "maker": 5.5,
+        "taker": 11,
+        "delta": 0
+      },
+      {
+        "start": 1796038500,
+        "qty": 50,
+        "same": true,
+        "maker": 36.35,
+        "taker": 13.65,
+        "delta": 1
+      },
+      {
+        "start": 1796041800,
+        "qty": 50,
+        "same": true,
+        "maker": 35,
+        "taker": 15,
+        "delta": 2
+      },
+      {
+        "start": 1796050800,
+        "qty": 50,
+        "same": true,
+        "maker": 5,
+        "taker": 45,
+        "delta": 2
+      },
+      {
+        "start": 1796051700,
+        "qty": 49.99926,
+        "same": true,
+        "maker": 15.439259999999999,
+        "taker": 34.56,
+        "delta": 0
+      },
+      {
+        "start": 1796053500,
+        "qty": 10,
+        "same": true,
+        "maker": 5,
+        "taker": 5,
+        "delta": 0
+      },
+      {
+        "start": 1796054400,
+        "qty": 50,
+        "same": true,
+        "maker": 45,
+        "taker": 5,
+        "delta": 0
+      },
+      {
+        "start": 1796056200,
+        "qty": 50,
+        "same": true,
+        "maker": 10,
+        "taker": 40,
+        "delta": 2
+      },
+      {
+        "start": 1796065200,
+        "qty": 50,
+        "same": true,
+        "maker": 13.88,
+        "taker": 36.12,
+        "delta": 0
+      },
+      {
+        "start": 1796066700,
+        "qty": 24.703704000000002,
+        "same": true,
+        "maker": 3.703704,
+        "taker": 21,
+        "delta": 0
+      },
+      {
+        "start": 1796067900,
+        "qty": 50,
+        "same": true,
+        "maker": 38,
+        "taker": 12,
+        "delta": 0
+      },
+      {
+        "start": 1796082000,
+        "qty": 50,
+        "same": true,
+        "maker": 20.42,
+        "taker": 29.58,
+        "delta": 1
+      },
+      {
+        "start": 1796084400,
+        "qty": 49.998149,
+        "same": true,
+        "maker": 49.778149,
+        "taker": 0.22,
+        "delta": 0
+      },
+      {
+        "start": 1796106600,
+        "qty": 49.991852,
+        "same": true,
+        "maker": 44.991852,
+        "taker": 5,
+        "delta": 0
+      },
+      {
+        "start": 1796107500,
+        "qty": 49.985555999999995,
+        "same": true,
+        "maker": 29.985555999999995,
+        "taker": 20,
+        "delta": 0
+      },
+      {
+        "start": 1796119800,
+        "qty": 50,
+        "same": true,
+        "maker": 29.38,
+        "taker": 20.62,
+        "delta": 0
+      },
+      {
+        "start": 1796135400,
+        "qty": 50,
+        "same": true,
+        "maker": 29.04,
+        "taker": 20.96,
+        "delta": 0
+      },
+      {
+        "start": 1796144700,
+        "qty": 49.992963,
+        "same": true,
+        "maker": 39.992963,
+        "taker": 10,
+        "delta": 0
+      },
+      {
+        "start": 1796147700,
+        "qty": 49.996297,
+        "same": true,
+        "maker": 29.996297,
+        "taker": 20,
+        "delta": 0
+      },
+      {
+        "start": 1796148000,
+        "qty": 37.944445,
+        "same": true,
+        "maker": 12.944445,
+        "taker": 25,
+        "delta": 2
+      },
+      {
+        "start": 1796151300,
+        "qty": 49.985926,
+        "same": true,
+        "maker": 39.985926,
+        "taker": 10,
+        "delta": 0
+      },
+      {
+        "start": 1796152800,
+        "qty": 50,
+        "same": true,
+        "maker": 30,
+        "taker": 20,
+        "delta": 0
+      },
+      {
+        "start": 1796173500,
+        "qty": 49.990370999999996,
+        "same": true,
+        "maker": 15.320370999999998,
+        "taker": 34.67,
+        "delta": 0
+      },
+      {
+        "start": 1796178000,
+        "qty": 50,
+        "same": true,
+        "maker": 16,
+        "taker": 34,
+        "delta": 0
+      },
+      {
+        "start": 1796180700,
+        "qty": 49.998889,
+        "same": true,
+        "maker": 19.998889,
+        "taker": 30,
+        "delta": 0
+      },
+      {
+        "start": 1796193000,
+        "qty": 49.986667,
+        "same": true,
+        "maker": 19.486667,
+        "taker": 30.5,
+        "delta": 0
+      },
+      {
+        "start": 1796199900,
+        "qty": 49.987408,
+        "same": true,
+        "maker": 33.897408,
+        "taker": 16.09,
+        "delta": 0
+      },
+      {
+        "start": 1796203800,
+        "qty": 49.989075,
+        "same": true,
+        "maker": 48.429075,
+        "taker": 1.56,
+        "delta": 0
+      },
+      {
+        "start": 1796205000,
+        "qty": 49.996667,
+        "same": true,
+        "maker": 46.996667,
+        "taker": 3,
+        "delta": 1
+      },
+      {
+        "start": 1796206500,
+        "qty": 36,
+        "same": true,
+        "maker": 16,
+        "taker": 20,
+        "delta": 0
+      },
+      {
+        "start": 1796207700,
+        "qty": 49.996667,
+        "same": true,
+        "maker": 44.996667,
+        "taker": 5,
+        "delta": 0
+      },
+      {
+        "start": 1796221500,
+        "qty": 34.981482,
+        "same": true,
+        "maker": 29.981482,
+        "taker": 5,
+        "delta": 1
+      },
+      {
+        "start": 1796222400,
+        "qty": 49.367038,
+        "same": true,
+        "maker": 36.367038,
+        "taker": 13,
+        "delta": 2
+      },
+      {
+        "start": 1796224200,
+        "qty": 13.212223,
+        "same": true,
+        "maker": 8.222223,
+        "taker": 4.99,
+        "delta": 1
+      },
+      {
+        "start": 1796241300,
+        "qty": 50,
+        "same": true,
+        "maker": 26.13,
+        "taker": 23.87,
+        "delta": 2
+      },
+      {
+        "start": 1796253300,
+        "qty": 32.581852,
+        "same": true,
+        "maker": 1.851852,
+        "taker": 30.73,
+        "delta": 0
+      },
+      {
+        "start": 1796253600,
+        "qty": 7.967408000000001,
+        "same": true,
+        "maker": 7.407408,
+        "taker": 0.56,
+        "delta": 0
+      },
+      {
+        "start": 1796264700,
+        "qty": 49.988519,
+        "same": true,
+        "maker": 34.988519,
+        "taker": 15,
+        "delta": 1
+      },
+      {
+        "start": 1796266200,
+        "qty": 50,
+        "same": true,
+        "maker": 45,
+        "taker": 5,
+        "delta": 1
+      },
+      {
+        "start": 1796269800,
+        "qty": 50,
+        "same": true,
+        "maker": 17.18,
+        "taker": 32.82,
+        "delta": 2
+      },
+      {
+        "start": 1796289600,
+        "qty": 49.996667,
+        "same": true,
+        "maker": 44.996667,
+        "taker": 5,
+        "delta": 0
+      },
+      {
+        "start": 1796294100,
+        "qty": 27.852962,
+        "same": true,
+        "maker": 22.962962,
+        "taker": 4.89,
+        "delta": 0
+      },
+      {
+        "start": 1796295300,
+        "qty": 38.074075,
+        "same": true,
+        "maker": 28.074075,
+        "taker": 10,
+        "delta": 0
+      },
+      {
+        "start": 1796297700,
+        "qty": 49.990741,
+        "same": true,
+        "maker": 28.960741,
+        "taker": 21.03,
+        "delta": 0
+      },
+      {
+        "start": 1796298300,
+        "qty": 50,
+        "same": true,
+        "maker": 7.5,
+        "taker": 42.5,
+        "delta": 0
+      },
+      {
+        "start": 1796302500,
+        "qty": 26.134816,
+        "same": true,
+        "maker": 18.814816,
+        "taker": 7.32,
+        "delta": 0
+      },
+      {
+        "start": 1796303100,
+        "qty": 50,
+        "same": true,
+        "maker": 14.34,
+        "taker": 35.66,
+        "delta": 0
+      },
+      {
+        "start": 1796304900,
+        "qty": 49.98889,
+        "same": true,
+        "maker": 47.068889999999996,
+        "taker": 2.92,
+        "delta": 0
+      },
+      {
+        "start": 1796305200,
+        "qty": 50,
+        "same": true,
+        "maker": 25,
+        "taker": 25,
+        "delta": 2
+      },
+      {
+        "start": 1796307900,
+        "qty": 50,
+        "same": true,
+        "maker": 24.8,
+        "taker": 25.2,
+        "delta": 0
+      },
+      {
+        "start": 1796310300,
+        "qty": 49.97889,
+        "same": true,
+        "maker": 39.97889,
+        "taker": 10,
+        "delta": 0
+      },
+      {
+        "start": 1796312100,
+        "qty": 5.64,
+        "same": true,
+        "maker": 5,
+        "taker": 0.64,
+        "delta": 0
+      },
+      {
+        "start": 1796314200,
+        "qty": 11.511852000000001,
+        "same": true,
+        "maker": 1.851852,
+        "taker": 9.66,
+        "delta": 1
+      },
+      {
+        "start": 1796315700,
+        "qty": 48.670371,
+        "same": true,
+        "maker": 30.370371,
+        "taker": 18.3,
+        "delta": 1
+      },
+      {
+        "start": 1796316900,
+        "qty": 50,
+        "same": true,
+        "maker": 30,
+        "taker": 20,
+        "delta": 0
+      },
+      {
+        "start": 1796317800,
+        "qty": 50,
+        "same": true,
+        "maker": 13,
+        "taker": 37,
+        "delta": 3
+      },
+      {
+        "start": 1796324400,
+        "qty": 49.983704,
+        "same": true,
+        "maker": 32.983704,
+        "taker": 17,
+        "delta": 0
+      },
+      {
+        "start": 1796324700,
+        "qty": 49.976297,
+        "same": true,
+        "maker": 34.946297,
+        "taker": 15.03,
+        "delta": 3
+      },
+      {
+        "start": 1796325900,
+        "qty": 50,
+        "same": true,
+        "maker": 34.17,
+        "taker": 15.83,
+        "delta": 2
+      },
+      {
+        "start": 1796326800,
+        "qty": 41.560925999999995,
+        "same": true,
+        "maker": 36.560925999999995,
+        "taker": 5,
+        "delta": 3
+      },
+      {
+        "start": 1796338800,
+        "qty": 50,
+        "same": true,
+        "maker": 20,
+        "taker": 30,
+        "delta": 0
+      },
+      {
+        "start": 1796340300,
+        "qty": 49.994814999999996,
+        "same": true,
+        "maker": 12.764814999999999,
+        "taker": 37.23,
+        "delta": 0
+      },
+      {
+        "start": 1796343300,
+        "qty": 49.982224,
+        "same": true,
+        "maker": 23.202224,
+        "taker": 26.78,
+        "delta": 1
+      },
+      {
+        "start": 1796356800,
+        "qty": 49.993334,
+        "same": true,
+        "maker": 7.173334,
+        "taker": 42.82,
+        "delta": 2
+      },
+      {
+        "start": 1796370000,
+        "qty": 49.984816,
+        "same": true,
+        "maker": 34.344816,
+        "taker": 15.64,
+        "delta": 0
+      },
+      {
+        "start": 1796373900,
+        "qty": 50,
+        "same": true,
+        "maker": 23.03,
+        "taker": 26.97,
+        "delta": 2
+      },
+      {
+        "start": 1796382600,
+        "qty": 49.993334000000004,
+        "same": true,
+        "maker": 44.993334000000004,
+        "taker": 5,
+        "delta": 0
+      },
+      {
+        "start": 1796388000,
+        "qty": 50,
+        "same": true,
+        "maker": 17.3,
+        "taker": 32.7,
+        "delta": 3
+      },
+      {
+        "start": 1796390400,
+        "qty": 49.991851999999994,
+        "same": true,
+        "maker": 22.001852,
+        "taker": 27.99,
+        "delta": 0
+      },
+      {
+        "start": 1796395800,
+        "qty": 49.991482,
+        "same": true,
+        "maker": 26.041482,
+        "taker": 23.95,
+        "delta": 0
+      },
+      {
+        "start": 1796396400,
+        "qty": 49.976298,
+        "same": true,
+        "maker": 24.976298,
+        "taker": 25,
+        "delta": 0
+      },
+      {
+        "start": 1796397300,
+        "qty": 50,
+        "same": true,
+        "maker": 27.3,
+        "taker": 22.7,
+        "delta": 0
+      },
+      {
+        "start": 1796404800,
+        "qty": 21.648149,
+        "same": true,
+        "maker": 6.648149,
+        "taker": 15,
+        "delta": 1
+      },
+      {
+        "start": 1796407200,
+        "qty": 49.972223,
+        "same": true,
+        "maker": 34.972223,
+        "taker": 15,
+        "delta": 0
+      },
+      {
+        "start": 1796408400,
+        "qty": 49.992963,
+        "same": true,
+        "maker": 44.992963,
+        "taker": 5,
+        "delta": 0
+      },
+      {
+        "start": 1796409900,
+        "qty": 49.979631,
+        "same": true,
+        "maker": 22.979630999999998,
+        "taker": 27,
+        "delta": 0
+      },
+      {
+        "start": 1796417400,
+        "qty": 49.99926,
+        "same": true,
+        "maker": 9.91926,
+        "taker": 40.08,
+        "delta": 0
+      },
+      {
+        "start": 1796418300,
+        "qty": 50,
+        "same": true,
+        "maker": 20,
+        "taker": 30,
+        "delta": 0
+      },
+      {
+        "start": 1796421300,
+        "qty": 50,
+        "same": true,
+        "maker": 45,
+        "taker": 5,
+        "delta": 3
+      },
+      {
+        "start": 1796423400,
+        "qty": 49.991112,
+        "same": true,
+        "maker": 17.991112,
+        "taker": 32,
+        "delta": 0
+      },
+      {
+        "start": 1796425200,
+        "qty": 49.995186,
+        "same": true,
+        "maker": 34.955186,
+        "taker": 15.04,
+        "delta": 0
+      },
+      {
+        "start": 1796431500,
+        "qty": 49.991852,
+        "same": true,
+        "maker": 35.481852,
+        "taker": 14.51,
+        "delta": 0
+      },
+      {
+        "start": 1796433300,
+        "qty": 49.998889,
+        "same": true,
+        "maker": 44.998889,
+        "taker": 5,
+        "delta": 0
+      },
+      {
+        "start": 1796433600,
+        "qty": 49.987778,
+        "same": true,
+        "maker": 23.257778,
+        "taker": 26.73,
+        "delta": 0
+      },
+      {
+        "start": 1796441400,
+        "qty": 50,
+        "same": true,
+        "maker": 45,
+        "taker": 5,
+        "delta": 0
+      },
+      {
+        "start": 1796447100,
+        "qty": 32.202224,
+        "same": true,
+        "maker": 22.222224,
+        "taker": 9.98,
+        "delta": 0
+      },
+      {
+        "start": 1796460300,
+        "qty": 50,
+        "same": true,
+        "maker": 37.01,
+        "taker": 12.99,
+        "delta": 0
+      },
+      {
+        "start": 1796461800,
+        "qty": 49.998519,
+        "same": true,
+        "maker": 25.008519,
+        "taker": 24.99,
+        "delta": -2
+      },
+      {
+        "start": 1796472300,
+        "qty": 50,
+        "same": true,
+        "maker": 5,
+        "taker": 45,
+        "delta": 0
+      },
+      {
+        "start": 1796473200,
+        "qty": 49.987778,
+        "same": true,
+        "maker": 29.987778,
+        "taker": 20,
+        "delta": 2
+      },
+      {
+        "start": 1796474700,
+        "qty": 49.97185400000001,
+        "same": true,
+        "maker": 42.481854000000006,
+        "taker": 7.49,
+        "delta": 2
+      },
+      {
+        "start": 1796477700,
+        "qty": 50,
+        "same": true,
+        "maker": 11.32,
+        "taker": 38.68,
+        "delta": 2
+      },
+      {
+        "start": 1796479200,
+        "qty": 50,
+        "same": true,
+        "maker": 10.35,
+        "taker": 39.65,
+        "delta": 2
+      },
+      {
+        "start": 1796479500,
+        "qty": 49.982593,
+        "same": true,
+        "maker": 43.382593,
+        "taker": 6.6,
+        "delta": 1
+      },
+      {
+        "start": 1796480700,
+        "qty": 44.61,
+        "same": true,
+        "maker": 15.84,
+        "taker": 28.77,
+        "delta": 0
+      },
+      {
+        "start": 1796481300,
+        "qty": 49.975556999999995,
+        "same": true,
+        "maker": 39.205557,
+        "taker": 10.77,
+        "delta": 0
+      },
+      {
+        "start": 1796481600,
+        "qty": 6.851852,
+        "same": true,
+        "maker": 1.851852,
+        "taker": 5,
+        "delta": 1
+      },
+      {
+        "start": 1796482200,
+        "qty": 49.994629,
+        "same": true,
+        "maker": 29.674629000000003,
+        "taker": 20.32,
+        "delta": 1
+      },
+      {
+        "start": 1796482500,
+        "qty": 46.074073,
+        "same": true,
+        "maker": 9.084073,
+        "taker": 36.99,
+        "delta": -1
+      },
+      {
+        "start": 1796483400,
+        "qty": 49.990741,
+        "same": true,
+        "maker": 42.220741000000004,
+        "taker": 7.77,
+        "delta": 1
+      },
+      {
+        "start": 1796485800,
+        "qty": 49.98555600000001,
+        "same": true,
+        "maker": 34.10555600000001,
+        "taker": 15.88,
+        "delta": 0
+      },
+      {
+        "start": 1796486400,
+        "qty": 50,
+        "same": true,
+        "maker": 26,
+        "taker": 24,
+        "delta": 0
+      },
+      {
+        "start": 1796488500,
+        "qty": 26.555556,
+        "same": true,
+        "maker": 10.555556,
+        "taker": 16,
+        "delta": 1
+      },
+      {
+        "start": 1796492100,
+        "qty": 49.991852,
+        "same": true,
+        "maker": 41.631852,
+        "taker": 8.36,
+        "delta": 0
+      },
+      {
+        "start": 1796496300,
+        "qty": 50,
+        "same": true,
+        "maker": 25.54,
+        "taker": 24.46,
+        "delta": 1
+      },
+      {
+        "start": 1796496600,
+        "qty": 49.999075000000005,
+        "same": true,
+        "maker": 16.999075,
+        "taker": 33,
+        "delta": 1
+      },
+      {
+        "start": 1796502600,
+        "qty": 49.997778000000004,
+        "same": true,
+        "maker": 39.997778000000004,
+        "taker": 10,
+        "delta": 0
+      },
+      {
+        "start": 1796506200,
+        "qty": 49.990370999999996,
+        "same": true,
+        "maker": 47.990370999999996,
+        "taker": 2,
+        "delta": 0
+      },
+      {
+        "start": 1796507100,
+        "qty": 49.99555599999999,
+        "same": true,
+        "maker": 9.875556,
+        "taker": 40.12,
+        "delta": 2
+      },
+      {
+        "start": 1796511900,
+        "qty": 35.555556,
+        "same": true,
+        "maker": 5.555556,
+        "taker": 30,
+        "delta": 0
+      },
+      {
+        "start": 1796520300,
+        "qty": 50,
+        "same": true,
+        "maker": 45.44,
+        "taker": 4.56,
+        "delta": 2
+      },
+      {
+        "start": 1796523300,
+        "qty": 25.212223,
+        "same": true,
+        "maker": 20.222223,
+        "taker": 4.99,
+        "delta": 0
+      },
+      {
+        "start": 1796543400,
+        "qty": 29.537038,
+        "same": true,
+        "maker": 14.537037999999999,
+        "taker": 15,
+        "delta": 0
+      },
+      {
+        "start": 1796546700,
+        "qty": 50,
+        "same": true,
+        "maker": 36.05,
+        "taker": 13.95,
+        "delta": 1
+      },
+      {
+        "start": 1796553900,
+        "qty": 50,
+        "same": true,
+        "maker": 33,
+        "taker": 17,
+        "delta": 0
+      },
+      {
+        "start": 1796565000,
+        "qty": 50,
+        "same": true,
+        "maker": 5,
+        "taker": 45,
+        "delta": 1
+      },
+      {
+        "start": 1796572200,
+        "qty": 50,
+        "same": true,
+        "maker": 20,
+        "taker": 30,
+        "delta": 2
+      },
+      {
+        "start": 1796581200,
+        "qty": 49.993705000000006,
+        "same": true,
+        "maker": 23.993705000000002,
+        "taker": 26,
+        "delta": 1
+      },
+      {
+        "start": 1796581500,
+        "qty": 49.994814999999996,
+        "same": true,
+        "maker": 33.994814999999996,
+        "taker": 16,
+        "delta": 2
+      },
+      {
+        "start": 1796584500,
+        "qty": 15,
+        "same": true,
+        "maker": 5,
+        "taker": 10,
+        "delta": 1
+      },
+      {
+        "start": 1796593500,
+        "qty": 50,
+        "same": true,
+        "maker": 7.18,
+        "taker": 42.82,
+        "delta": -1
+      },
+      {
+        "start": 1796594400,
+        "qty": 23.842962999999997,
+        "same": true,
+        "maker": 5.462963,
+        "taker": 18.38,
+        "delta": 1
+      },
+      {
+        "start": 1796608800,
+        "qty": 49.990741,
+        "same": true,
+        "maker": 9.990741,
+        "taker": 40,
+        "delta": 3
+      },
+      {
+        "start": 1796617200,
+        "qty": 13.731852,
+        "same": true,
+        "maker": 3.731852,
+        "taker": 10,
+        "delta": 0
+      },
+      {
+        "start": 1796621400,
+        "qty": 49.993334000000004,
+        "same": true,
+        "maker": 44.993334000000004,
+        "taker": 5,
+        "delta": 1
+      },
+      {
+        "start": 1796621700,
+        "qty": 50,
+        "same": true,
+        "maker": 24,
+        "taker": 26,
+        "delta": 0
+      },
+      {
+        "start": 1796634000,
+        "qty": 50,
+        "same": true,
+        "maker": 5.01,
+        "taker": 44.99,
+        "delta": 0
+      },
+      {
+        "start": 1796636100,
+        "qty": 49.988149,
+        "same": true,
+        "maker": 24.988149,
+        "taker": 25,
+        "delta": 0
+      },
+      {
+        "start": 1796639400,
+        "qty": 7.325556000000001,
+        "same": true,
+        "maker": 5.555556,
+        "taker": 1.77,
+        "delta": 0
+      },
+      {
+        "start": 1796640300,
+        "qty": 50,
+        "same": true,
+        "maker": 10,
+        "taker": 40,
+        "delta": 0
+      },
+      {
+        "start": 1796646300,
+        "qty": 50,
+        "same": true,
+        "maker": 30.03,
+        "taker": 19.97,
+        "delta": 0
+      },
+      {
+        "start": 1796648400,
+        "qty": 49.986667999999995,
+        "same": true,
+        "maker": 23.546667999999997,
+        "taker": 26.44,
+        "delta": 0
+      },
+      {
+        "start": 1796649300,
+        "qty": 49.98926,
+        "same": true,
+        "maker": 27.16926,
+        "taker": 22.82,
+        "delta": 2
+      },
+      {
+        "start": 1796654700,
+        "qty": 20.068519000000002,
+        "same": true,
+        "maker": 18.158519000000002,
+        "taker": 1.91,
+        "delta": 0
+      },
+      {
+        "start": 1796655000,
+        "qty": 49.991112,
+        "same": true,
+        "maker": 20.101112,
+        "taker": 29.89,
+        "delta": 0
+      },
+      {
+        "start": 1796663100,
+        "qty": 42.407407000000006,
+        "same": true,
+        "maker": 22.407407000000003,
+        "taker": 20,
+        "delta": 0
+      },
+      {
+        "start": 1796663400,
+        "qty": 34.973334,
+        "same": true,
+        "maker": 5.833334,
+        "taker": 29.14,
+        "delta": 0
+      },
+      {
+        "start": 1796664600,
+        "qty": 49.976297,
+        "same": true,
+        "maker": 19.166297,
+        "taker": 30.81,
+        "delta": 0
+      },
+      {
+        "start": 1796682600,
+        "qty": 50,
+        "same": true,
+        "maker": 30,
+        "taker": 20,
+        "delta": 0
+      },
+      {
+        "start": 1796688900,
+        "qty": 49.991852,
+        "same": true,
+        "maker": 29.461852,
+        "taker": 20.53,
+        "delta": 0
+      },
+      {
+        "start": 1796689800,
+        "qty": 50,
+        "same": true,
+        "maker": 20,
+        "taker": 30,
+        "delta": 0
+      },
+      {
+        "start": 1796690100,
+        "qty": 50,
+        "same": true,
+        "maker": 10,
+        "taker": 40,
+        "delta": 1
+      },
+      {
+        "start": 1796692200,
+        "qty": 49.990741,
+        "same": true,
+        "maker": 6.930740999999999,
+        "taker": 43.06,
+        "delta": 2
+      },
+      {
+        "start": 1796698800,
+        "qty": 15,
+        "same": true,
+        "maker": 10,
+        "taker": 5,
+        "delta": 2
+      },
+      {
+        "start": 1796715900,
+        "qty": 49.998519,
+        "same": true,
+        "maker": 34.998519,
+        "taker": 15,
+        "delta": 0
+      },
+      {
+        "start": 1796745000,
+        "qty": 50,
+        "same": true,
+        "maker": 40,
+        "taker": 10,
+        "delta": 1
+      },
+      {
+        "start": 1796745600,
+        "qty": 49.991852,
+        "same": true,
+        "maker": 25.991852,
+        "taker": 24,
+        "delta": 0
+      },
+      {
+        "start": 1796750400,
+        "qty": 6.851852,
+        "same": true,
+        "maker": 1.851852,
+        "taker": 5,
+        "delta": 0
+      },
+      {
+        "start": 1796755500,
+        "qty": 9.609259999999999,
+        "same": true,
+        "maker": 9.25926,
+        "taker": 0.35,
+        "delta": 2
+      },
+      {
+        "start": 1796759100,
+        "qty": 50,
+        "same": true,
+        "maker": 30.68,
+        "taker": 19.32,
+        "delta": 1
+      },
+      {
+        "start": 1796762100,
+        "qty": 46.73,
+        "same": true,
+        "maker": 10,
+        "taker": 36.73,
+        "delta": 1
+      },
+      {
+        "start": 1796788200,
+        "qty": 50,
+        "same": true,
+        "maker": 37.81,
+        "taker": 12.19,
+        "delta": 3
+      },
+      {
+        "start": 1796802900,
+        "qty": 50,
+        "same": true,
+        "maker": 36.96,
+        "taker": 13.04,
+        "delta": 0
+      },
+      {
+        "start": 1796808000,
+        "qty": 50,
+        "same": true,
+        "maker": 15.41,
+        "taker": 34.59,
+        "delta": 1
+      },
+      {
+        "start": 1796812800,
+        "qty": 49.984444999999994,
+        "same": true,
+        "maker": 41.214445,
+        "taker": 8.77,
+        "delta": 2
+      },
+      {
+        "start": 1796820000,
+        "qty": 49.993704,
+        "same": true,
+        "maker": 4.993704,
+        "taker": 45,
+        "delta": 0
+      },
+      {
+        "start": 1796821200,
+        "qty": 50,
+        "same": true,
+        "maker": 8.05,
+        "taker": 41.95,
+        "delta": -2
+      },
+      {
+        "start": 1796828400,
+        "qty": 50,
+        "same": true,
+        "maker": 42,
+        "taker": 8,
+        "delta": 1
+      },
+      {
+        "start": 1796855100,
+        "qty": 49.993704,
+        "same": true,
+        "maker": 49.783704,
+        "taker": 0.21,
+        "delta": 0
+      }
+    ],
+    "added": [
+      {
+        "same": true,
+        "start": 1795392600,
+        "risk": 5.066829000000002,
+        "increment": 1.7574939999999977
+      },
+      {
+        "same": true,
+        "start": 1795392900,
+        "risk": 5.135000000000002,
+        "increment": -5.135000000000002
+      },
+      {
+        "same": false,
+        "start": 1795396500,
+        "risk": -5.973612000000001,
+        "increment": 5.973612000000001
+      },
+      {
+        "same": false,
+        "start": 1795398000,
+        "risk": -9.984016,
+        "increment": 9.984016
+      },
+      {
+        "same": false,
+        "start": 1795401900,
+        "risk": -1.7818250000000013,
+        "increment": 1.7818250000000013
+      },
+      {
+        "same": false,
+        "start": 1795402500,
+        "risk": -9.660035000000002,
+        "increment": -5.165679999999998
+      },
+      {
+        "same": true,
+        "start": 1795406400,
+        "risk": 5.15118,
+        "increment": -5.15118
+      },
+      {
+        "same": true,
+        "start": 1795406700,
+        "risk": 5.15785,
+        "increment": -5.15785
+      },
+      {
+        "same": true,
+        "start": 1795407000,
+        "risk": 5.076730000000001,
+        "increment": 2.137556
+      },
+      {
+        "same": true,
+        "start": 1795409100,
+        "risk": 5.1404700000000005,
+        "increment": -5.1404700000000005
+      },
+      {
+        "same": true,
+        "start": 1795415700,
+        "risk": 5.1717200000000005,
+        "increment": 10.797976999999996
+      },
+      {
+        "same": true,
+        "start": 1795416300,
+        "risk": 5.1525,
+        "increment": -5.1525
+      },
+      {
+        "same": false,
+        "start": 1795419000,
+        "risk": -3.818572000000003,
+        "increment": 3.818572000000003
+      },
+      {
+        "same": true,
+        "start": 1795419300,
+        "risk": 5.054988000000002,
+        "increment": -5.054988000000002
+      },
+      {
+        "same": true,
+        "start": 1795426800,
+        "risk": 5.059988000000001,
+        "increment": 1.5189569999999932
+      },
+      {
+        "same": false,
+        "start": 1795428900,
+        "risk": -2.604808000000002,
+        "increment": 2.604808000000002
+      },
+      {
+        "same": true,
+        "start": 1795429200,
+        "risk": 5.177499999999998,
+        "increment": -5.177499999999998
+      },
+      {
+        "same": false,
+        "start": 1795430100,
+        "risk": -4.6,
+        "increment": -5.17892
+      },
+      {
+        "same": false,
+        "start": 1795431300,
+        "risk": -0.5305650000000002,
+        "increment": 0.5305650000000002
+      },
+      {
+        "same": true,
+        "start": 1795431600,
+        "risk": 5.134800000000002,
+        "increment": 5.716263999999999
+      },
+      {
+        "same": false,
+        "start": 1795431900,
+        "risk": -3.1957820000000012,
+        "increment": 3.1957820000000012
+      },
+      {
+        "same": false,
+        "start": 1795432500,
+        "risk": -2.8732690000000005,
+        "increment": 2.8732690000000005
+      },
+      {
+        "same": true,
+        "start": 1795432800,
+        "risk": 5.217500000000001,
+        "increment": 33.244039
+      },
+      {
+        "same": true,
+        "start": 1795434900,
+        "risk": 5.18351,
+        "increment": -5.18351
+      },
+      {
+        "same": false,
+        "start": 1795436700,
+        "risk": -3.0992309999999996,
+        "increment": -5.0974889999999995
+      },
+      {
+        "same": true,
+        "start": 1795437000,
+        "risk": 5.067488999999998,
+        "increment": 1.7818250000000013
+      },
+      {
+        "same": true,
+        "start": 1795438500,
+        "risk": 5.195,
+        "increment": -5.195
+      },
+      {
+        "same": true,
+        "start": 1795438800,
+        "risk": 5.1875,
+        "increment": -5.1875
+      },
+      {
+        "same": true,
+        "start": 1795439100,
+        "risk": 5.103950000000001,
+        "increment": 3.4550499999999964
+      },
+      {
+        "same": true,
+        "start": 1795441200,
+        "risk": 5.192499999999999,
+        "increment": -5.192499999999999
+      },
+      {
+        "same": false,
+        "start": 1795441500,
+        "risk": -3.2333430000000014,
+        "increment": 3.2333430000000014
+      },
+      {
+        "same": true,
+        "start": 1795451400,
+        "risk": 5.135909999999999,
+        "increment": 5.820612000000001
+      },
+      {
+        "same": true,
+        "start": 1795458000,
+        "risk": 5.109999999999999,
+        "increment": 3.818572000000003
+      },
+      {
+        "same": true,
+        "start": 1795458300,
+        "risk": 5.098490000000002,
+        "increment": 3.1518279999999983
+      },
+      {
+        "same": false,
+        "start": 1795461900,
+        "risk": -5.973612000000001,
+        "increment": -5.137499999999999
+      },
+      {
+        "same": true,
+        "start": 1795465800,
+        "risk": 5.125,
+        "increment": 4.875
+      },
+      {
+        "same": true,
+        "start": 1795466400,
+        "risk": 5.172499999999999,
+        "increment": 10.956532999999993
+      },
+      {
+        "same": false,
+        "start": 1795466700,
+        "risk": -5.424462000000002,
+        "increment": 5.424462000000002
+      },
+      {
+        "same": true,
+        "start": 1795467600,
+        "risk": 5.0874999999999995,
+        "increment": -5.0874999999999995
+      },
+      {
+        "same": false,
+        "start": 1795468800,
+        "risk": -9.540883000000001,
+        "increment": -5.164999999999999
+      },
+      {
+        "same": true,
+        "start": 1795470000,
+        "risk": 5.1325,
+        "increment": 5.505797999999999
+      },
+      {
+        "same": true,
+        "start": 1795471200,
+        "risk": 5.1525,
+        "increment": -5.1525
+      },
+      {
+        "same": true,
+        "start": 1795471800,
+        "risk": 5.195,
+        "increment": -5.195
+      },
+      {
+        "same": false,
+        "start": 1795472400,
+        "risk": -1.9697630000000004,
+        "increment": 1.9697630000000004
+      },
+      {
+        "same": false,
+        "start": 1795473900,
+        "risk": -5.195686,
+        "increment": 5.195686
+      },
+      {
+        "same": true,
+        "start": 1795474200,
+        "risk": 5.066759000000001,
+        "increment": 1.755267
+      },
+      {
+        "same": true,
+        "start": 1795476900,
+        "risk": 5.072488,
+        "increment": 1.9697630000000004
+      },
+      {
+        "same": true,
+        "start": 1795477800,
+        "risk": 5.133020000000002,
+        "increment": 5.553255
+      },
+      {
+        "same": false,
+        "start": 1795478700,
+        "risk": -10.680423,
+        "increment": 10.680423
+      },
+      {
+        "same": false,
+        "start": 1795479000,
+        "risk": -2.3801869999999994,
+        "increment": -5.0825
+      },
+      {
+        "same": true,
+        "start": 1795479600,
+        "risk": 5.057487999999999,
+        "increment": 1.4360160000000022
+      },
+      {
+        "same": false,
+        "start": 1795479900,
+        "risk": -10.972591999999999,
+        "increment": 10.972591999999999
+      },
+      {
+        "same": false,
+        "start": 1795480200,
+        "risk": -16.921915,
+        "increment": -5.193470000000001
+      },
+      {
+        "same": true,
+        "start": 1795482600,
+        "risk": 5.162499999999998,
+        "increment": 9.123215000000002
+      },
+      {
+        "same": false,
+        "start": 1795482900,
+        "risk": -4.681422000000001,
+        "increment": -5.122499999999999
+      },
+      {
+        "same": true,
+        "start": 1795483800,
+        "risk": 5.139160000000002,
+        "increment": -5.139160000000002
+      },
+      {
+        "same": true,
+        "start": 1795484100,
+        "risk": 5.085000000000001,
+        "increment": -5.085000000000001
+      },
+      {
+        "same": false,
+        "start": 1795485000,
+        "risk": -2.3801869999999994,
+        "increment": 2.3801869999999994
+      },
+      {
+        "same": false,
+        "start": 1795492800,
+        "risk": -0.5305649999999993,
+        "increment": 0.5305649999999993
+      },
+      {
+        "same": true,
+        "start": 1795495500,
+        "risk": 5.164999999999999,
+        "increment": 9.540883000000001
+      },
+      {
+        "same": true,
+        "start": 1795497300,
+        "risk": 5.1525,
+        "increment": -5.1525
+      },
+      {
+        "same": true,
+        "start": 1795499100,
+        "risk": 5.142500000000002,
+        "increment": -5.142500000000002
+      },
+      {
+        "same": false,
+        "start": 1795500300,
+        "risk": -3.9784099999999967,
+        "increment": -5.112500000000001
+      },
+      {
+        "same": true,
+        "start": 1795500900,
+        "risk": 5.0974889999999995,
+        "increment": 3.0992309999999996
+      },
+      {
+        "same": false,
+        "start": 1795503900,
+        "risk": -2.4907579999999996,
+        "increment": 2.4907579999999996
+      },
+      {
+        "same": true,
+        "start": 1795505700,
+        "risk": 5.076730000000001,
+        "increment": 2.1375559999999965
+      },
+      {
+        "same": false,
+        "start": 1795506300,
+        "risk": -1.0525609999999972,
+        "increment": -5.045000000000002
+      },
+      {
+        "same": false,
+        "start": 1795506600,
+        "risk": -8.728889,
+        "increment": -5.16
+      },
+      {
+        "same": true,
+        "start": 1795507800,
+        "risk": 5.137499999999999,
+        "increment": 5.973611999999999
+      },
+      {
+        "same": false,
+        "start": 1795509300,
+        "risk": -9.540883000000001,
+        "increment": -5.164999999999999
+      },
+      {
+        "same": false,
+        "start": 1795510500,
+        "risk": -4.316463000000002,
+        "increment": 4.316463000000002
+      },
+      {
+        "same": false,
+        "start": 1795512900,
+        "risk": -2.1688769999999984,
+        "increment": 2.1688769999999984
+      },
+      {
+        "same": false,
+        "start": 1795513800,
+        "risk": -3.6644299999999994,
+        "increment": -5.107499999999998
+      },
+      {
+        "same": true,
+        "start": 1795514100,
+        "risk": 5.129999999999999,
+        "increment": 5.286667000000001
+      },
+      {
+        "same": false,
+        "start": 1795514400,
+        "risk": -9.004907,
+        "increment": -5.161760000000001
+      },
+      {
+        "same": true,
+        "start": 1795515000,
+        "risk": 5.139420000000001,
+        "increment": -5.139420000000001
+      },
+      {
+        "same": true,
+        "start": 1795518300,
+        "risk": 5.195,
+        "increment": -5.195
+      },
+      {
+        "same": true,
+        "start": 1795518900,
+        "risk": 5.1875,
+        "increment": -5.1875
+      },
+      {
+        "same": true,
+        "start": 1795519200,
+        "risk": 5.16,
+        "increment": -5.16
+      },
+      {
+        "same": false,
+        "start": 1795519800,
+        "risk": -3.0992219999999975,
+        "increment": 3.0992219999999975
+      },
+      {
+        "same": true,
+        "start": 1795520100,
+        "risk": 5.18,
+        "increment": 12.677143000000004
+      },
+      {
+        "same": true,
+        "start": 1795522500,
+        "risk": 5.16,
+        "increment": 8.728888999999999
+      },
+      {
+        "same": true,
+        "start": 1795523100,
+        "risk": 5.211680000000001,
+        "increment": -5.211680000000001
+      },
+      {
+        "same": true,
+        "start": 1795524600,
+        "risk": 5.16,
+        "increment": 8.728888999999995
+      },
+      {
+        "same": true,
+        "start": 1795525200,
+        "risk": 5.199999999999999,
+        "increment": -5.199999999999999
+      },
+      {
+        "same": true,
+        "start": 1795525500,
+        "risk": 5.129999999999999,
+        "increment": 5.286667000000005
+      },
+      {
+        "same": true,
+        "start": 1795527900,
+        "risk": 5.182500000000001,
+        "increment": -5.182500000000001
+      },
+      {
+        "same": true,
+        "start": 1795542000,
+        "risk": 5.162499999999998,
+        "increment": -5.162499999999998
+      },
+      {
+        "same": true,
+        "start": 1795543800,
+        "risk": 5.2075,
+        "increment": -5.2075
+      },
+      {
+        "same": false,
+        "start": 1795545000,
+        "risk": -2.9695170000000015,
+        "increment": -5.094999999999999
+      },
+      {
+        "same": false,
+        "start": 1795548300,
+        "risk": -4.067959000000002,
+        "increment": 4.067959000000002
+      },
+      {
+        "same": false,
+        "start": 1795548600,
+        "risk": -6.485406999999999,
+        "increment": 6.485406999999999
+      },
+      {
+        "same": false,
+        "start": 1795549800,
+        "risk": -6.785933000000002,
+        "increment": 6.785933000000002
+      },
+      {
+        "same": true,
+        "start": 1795552500,
+        "risk": 5.1525,
+        "increment": -5.1525
+      },
+      {
+        "same": true,
+        "start": 1795554000,
+        "risk": 5.185,
+        "increment": -5.185
+      },
+      {
+        "same": true,
+        "start": 1795555800,
+        "risk": 5.116160000000001,
+        "increment": -5.116160000000001
+      },
+      {
+        "same": true,
+        "start": 1795557000,
+        "risk": 5.078199999999999,
+        "increment": -5.078199999999999
+      },
+      {
+        "same": true,
+        "start": 1795557600,
+        "risk": 5.1875,
+        "increment": -5.1875
+      },
+      {
+        "same": false,
+        "start": 1795558200,
+        "risk": -1.9697630000000004,
+        "increment": -5.072488
+      },
+      {
+        "same": true,
+        "start": 1795558800,
+        "risk": 5.0975,
+        "increment": 3.099222000000001
+      },
+      {
+        "same": true,
+        "start": 1795563900,
+        "risk": 5.238810000000001,
+        "increment": -5.238810000000001
+      },
+      {
+        "same": true,
+        "start": 1795566900,
+        "risk": 5.1225000000000005,
+        "increment": -5.1225000000000005
+      },
+      {
+        "same": true,
+        "start": 1795567200,
+        "risk": 5.09,
+        "increment": 2.7225
+      },
+      {
+        "same": false,
+        "start": 1795567800,
+        "risk": -13.637849,
+        "increment": -5.183579999999999
+      },
+      {
+        "same": false,
+        "start": 1795568100,
+        "risk": -7.350000000000001,
+        "increment": 7.350000000000001
+      },
+      {
+        "same": true,
+        "start": 1795568400,
+        "risk": 5.149999999999999,
+        "increment": -5.149999999999999
+      },
+      {
+        "same": true,
+        "start": 1795570800,
+        "risk": 5.1525,
+        "increment": -5.1525
+      },
+      {
+        "same": false,
+        "start": 1795571100,
+        "risk": -7.349999999999998,
+        "increment": 7.349999999999998
+      },
+      {
+        "same": false,
+        "start": 1795571400,
+        "risk": -2.4907579999999996,
+        "increment": 2.4907579999999996
+      },
+      {
+        "same": false,
+        "start": 1795571700,
+        "risk": -3.099230999999998,
+        "increment": 3.099230999999998
+      },
+      {
+        "same": false,
+        "start": 1795573800,
+        "risk": -3.372086000000003,
+        "increment": -5.1024889999999985
+      },
+      {
+        "same": true,
+        "start": 1795574100,
+        "risk": 5.177500000000002,
+        "increment": -5.177500000000002
+      },
+      {
+        "same": true,
+        "start": 1795575300,
+        "risk": 5.164999999999999,
+        "increment": -5.164999999999999
+      },
+      {
+        "same": false,
+        "start": 1795581900,
+        "risk": -12.063879999999997,
+        "increment": -5.177500000000002
+      },
+      {
+        "same": true,
+        "start": 1795583100,
+        "risk": 5.1274000000000015,
+        "increment": 5.068678999999996
+      },
+      {
+        "same": false,
+        "start": 1795584300,
+        "risk": -14.21776,
+        "increment": -5.212500000000002
+      },
+      {
+        "same": true,
+        "start": 1795584600,
+        "risk": 5.122499999999999,
+        "increment": 4.681422000000005
+      },
+      {
+        "same": true,
+        "start": 1795585200,
+        "risk": 5.232199999999999,
+        "increment": -5.232199999999999
+      },
+      {
+        "same": false,
+        "start": 1795586100,
+        "risk": -6.759762,
+        "increment": -5.145
+      },
+      {
+        "same": true,
+        "start": 1795588200,
+        "risk": 5.199999999999999,
+        "increment": -5.199999999999999
+      },
+      {
+        "same": true,
+        "start": 1795588800,
+        "risk": 5.1675,
+        "increment": -5.1675
+      },
+      {
+        "same": false,
+        "start": 1795589100,
+        "risk": -17.67557,
+        "increment": -5.195339999999998
+      },
+      {
+        "same": true,
+        "start": 1795591800,
+        "risk": 5.155000000000001,
+        "increment": 8.002894999999995
+      },
+      {
+        "same": true,
+        "start": 1795593300,
+        "risk": 5.145,
+        "increment": 6.759761999999995
+      },
+      {
+        "same": false,
+        "start": 1795594800,
+        "risk": -1.7107859999999988,
+        "increment": 1.7107859999999988
+      },
+      {
+        "same": true,
+        "start": 1795595100,
+        "risk": 5.161360000000002,
+        "increment": -5.161360000000002
+      },
+      {
+        "same": true,
+        "start": 1795599000,
+        "risk": 5.164999999999999,
+        "increment": -5.164999999999999
+      },
+      {
+        "same": false,
+        "start": 1795599300,
+        "risk": -11.278168,
+        "increment": 11.278168
+      },
+      {
+        "same": true,
+        "start": 1795600200,
+        "risk": 5.134999999999998,
+        "increment": 5.734566000000001
+      },
+      {
+        "same": true,
+        "start": 1795601700,
+        "risk": 5.069987999999999,
+        "increment": 1.8744540000000036
+      },
+      {
+        "same": true,
+        "start": 1795602300,
+        "risk": 5.114999999999998,
+        "increment": 4.144259999999999
+      },
+      {
+        "same": false,
+        "start": 1795602900,
+        "risk": -3.372086000000003,
+        "increment": 3.372086000000003
+      },
+      {
+        "same": false,
+        "start": 1795603500,
+        "risk": -4.144259999999996,
+        "increment": 4.144259999999996
+      },
+      {
+        "same": true,
+        "start": 1795604100,
+        "risk": 5.107499999999998,
+        "increment": 3.6644299999999994
+      },
+      {
+        "same": false,
+        "start": 1795604400,
+        "risk": -9.984016,
+        "increment": -5.1675
+      },
+      {
+        "same": false,
+        "start": 1795604700,
+        "risk": -8.002894999999999,
+        "increment": -5.155000000000001
+      },
+      {
+        "same": false,
+        "start": 1795606200,
+        "risk": -11.429,
+        "increment": -5.213790000000003
+      },
+      {
+        "same": false,
+        "start": 1795606800,
+        "risk": -22.996934,
+        "increment": 35.785106
+      },
+      {
+        "same": false,
+        "start": 1795607400,
+        "risk": -2.8440079999999988,
+        "increment": 2.8440079999999988
+      },
+      {
+        "same": false,
+        "start": 1795608900,
+        "risk": -2.0678670000000015,
+        "increment": 2.0678670000000015
+      },
+      {
+        "same": false,
+        "start": 1795609200,
+        "risk": -19.08275,
+        "increment": -5.215070000000001
+      },
+      {
+        "same": false,
+        "start": 1795609800,
+        "risk": -2.1688769999999984,
+        "increment": 2.1688769999999984
+      },
+      {
+        "same": true,
+        "start": 1795610100,
+        "risk": 5.16,
+        "increment": -5.16
+      },
+      {
+        "same": true,
+        "start": 1795611000,
+        "risk": 5.145,
+        "increment": 6.759762000000002
+      },
+      {
+        "same": false,
+        "start": 1795616100,
+        "risk": -4.18047,
+        "increment": -5.11553
+      },
+      {
+        "same": true,
+        "start": 1795630200,
+        "risk": 5.122499999999999,
+        "increment": 4.681422000000001
+      },
+      {
+        "same": true,
+        "start": 1795632600,
+        "risk": 5.134800000000002,
+        "increment": 5.716263999999999
+      },
+      {
+        "same": true,
+        "start": 1795633200,
+        "risk": 5.112489,
+        "increment": 3.978418999999999
+      },
+      {
+        "same": true,
+        "start": 1795633500,
+        "risk": 5.140000000000001,
+        "increment": -5.140000000000001
+      },
+      {
+        "same": false,
+        "start": 1795633800,
+        "risk": -3.2333430000000014,
+        "increment": -5.099989000000001
+      },
+      {
+        "same": true,
+        "start": 1795636200,
+        "risk": 5.149999999999999,
+        "increment": -5.149999999999999
+      },
+      {
+        "same": true,
+        "start": 1795637100,
+        "risk": 5.120139999999999,
+        "increment": -5.120139999999999
+      },
+      {
+        "same": false,
+        "start": 1795637700,
+        "risk": -4.681422000000001,
+        "increment": -5.122499999999999
+      },
+      {
+        "same": false,
+        "start": 1795638000,
+        "risk": -2.8440079999999988,
+        "increment": 2.8440079999999988
+      },
+      {
+        "same": true,
+        "start": 1795638600,
+        "risk": 5.111080000000001,
+        "increment": 3.887312999999992
+      },
+      {
+        "same": true,
+        "start": 1795639200,
+        "risk": 5.1525,
+        "increment": 7.668012999999995
+      },
+      {
+        "same": true,
+        "start": 1795642500,
+        "risk": 5.145,
+        "increment": -5.145
+      },
+      {
+        "same": true,
+        "start": 1795642800,
+        "risk": 5.167499999999999,
+        "increment": 9.984016000000004
+      },
+      {
+        "same": false,
+        "start": 1795645200,
+        "risk": -2.7225,
+        "increment": 2.7225
+      },
+      {
+        "same": true,
+        "start": 1795647600,
+        "risk": 5.1325,
+        "increment": -5.1325
+      },
+      {
+        "same": false,
+        "start": 1795647900,
+        "risk": -4.144259999999999,
+        "increment": -5.114999999999998
+      },
+      {
+        "same": false,
+        "start": 1795648800,
+        "risk": -20.00102,
+        "increment": -5.205560000000002
+      },
+      {
+        "same": true,
+        "start": 1795650900,
+        "risk": 5.164999999999999,
+        "increment": -5.164999999999999
+      },
+      {
+        "same": true,
+        "start": 1795655700,
+        "risk": 5.138609999999998,
+        "increment": 6.0836130000000015
+      },
+      {
+        "same": false,
+        "start": 1795656600,
+        "risk": -5.9497069999999965,
+        "increment": -5.137250000000002
+      },
+      {
+        "same": true,
+        "start": 1795656900,
+        "risk": 5.16,
+        "increment": -5.16
+      },
+      {
+        "same": true,
+        "start": 1795657500,
+        "risk": 5.100000000000001,
+        "increment": 3.2333339999999993
+      },
+      {
+        "same": false,
+        "start": 1795658700,
+        "risk": -3.099222000000001,
+        "increment": -5.0975
+      },
+      {
+        "same": false,
+        "start": 1795660200,
+        "risk": -10.430434,
+        "increment": -5.1698699999999995
+      },
+      {
+        "same": false,
+        "start": 1795662900,
+        "risk": -9.123214999999998,
+        "increment": -5.162500000000001
+      },
+      {
+        "same": true,
+        "start": 1795663200,
+        "risk": 5.127500000000001,
+        "increment": 5.076582000000002
+      },
+      {
+        "same": true,
+        "start": 1795665900,
+        "risk": 5.132349999999999,
+        "increment": 5.492650000000005
+      },
+      {
+        "same": true,
+        "start": 1795667700,
+        "risk": 5.18,
+        "increment": -5.18
+      },
+      {
+        "same": true,
+        "start": 1795668300,
+        "risk": 5.219999999999999,
+        "increment": -5.219999999999999
+      },
+      {
+        "same": false,
+        "start": 1795669200,
+        "risk": -8.002894999999999,
+        "increment": -5.155000000000001
+      },
+      {
+        "same": true,
+        "start": 1795669500,
+        "risk": 5.122499999999999,
+        "increment": -5.122499999999999
+      },
+      {
+        "same": false,
+        "start": 1795670400,
+        "risk": -2.4907580000000014,
+        "increment": 2.4907580000000014
+      },
+      {
+        "same": false,
+        "start": 1795671000,
+        "risk": -7.668013,
+        "increment": -5.1525
+      },
+      {
+        "same": false,
+        "start": 1795672500,
+        "risk": -1.9697630000000004,
+        "increment": -5.072488
+      },
+      {
+        "same": false,
+        "start": 1795674900,
+        "risk": -4.258526,
+        "increment": 4.258526
+      },
+      {
+        "same": false,
+        "start": 1795675500,
+        "risk": -7.668013,
+        "increment": 7.668013
+      },
+      {
+        "same": true,
+        "start": 1795676400,
+        "risk": 5.157499999999999,
+        "increment": -5.157499999999999
+      },
+      {
+        "same": true,
+        "start": 1795677000,
+        "risk": 5.134800000000002,
+        "increment": -5.134800000000002
+      },
+      {
+        "same": false,
+        "start": 1795677900,
+        "risk": -10.301389,
+        "increment": -5.1692
+      },
+      {
+        "same": true,
+        "start": 1795679700,
+        "risk": 5.1875,
+        "increment": -5.1875
+      },
+      {
+        "same": false,
+        "start": 1795680900,
+        "risk": -2.8440079999999988,
+        "increment": -5.092500000000001
+      },
+      {
+        "same": true,
+        "start": 1795681800,
+        "risk": 5.042066000000002,
+        "increment": 0.9698339999999952
+      },
+      {
+        "same": false,
+        "start": 1795683300,
+        "risk": -7.655849999999999,
+        "increment": -5.1524
+      },
+      {
+        "same": true,
+        "start": 1795683900,
+        "risk": 5.2075,
+        "increment": -5.2075
+      },
+      {
+        "same": false,
+        "start": 1795686000,
+        "risk": -12.063879999999997,
+        "increment": -5.177500000000002
+      },
+      {
+        "same": true,
+        "start": 1795688700,
+        "risk": 5.137499999999999,
+        "increment": 5.973611999999999
+      },
+      {
+        "same": true,
+        "start": 1795689000,
+        "risk": 5.107499999999998,
+        "increment": 3.6644299999999994
+      },
+      {
+        "same": true,
+        "start": 1795690200,
+        "risk": 5.162499999999998,
+        "increment": -5.162499999999998
+      },
+      {
+        "same": true,
+        "start": 1795690800,
+        "risk": 5.221980000000002,
+        "increment": -5.221980000000002
+      },
+      {
+        "same": true,
+        "start": 1795692000,
+        "risk": 5.182499999999999,
+        "increment": -5.182499999999999
+      },
+      {
+        "same": true,
+        "start": 1795692900,
+        "risk": 5.1525,
+        "increment": 7.668012999999998
+      },
+      {
+        "same": true,
+        "start": 1795693800,
+        "risk": 5.21716,
+        "increment": -5.21716
+      },
+      {
+        "same": true,
+        "start": 1795695300,
+        "risk": 5.16,
+        "increment": -5.16
+      },
+      {
+        "same": true,
+        "start": 1795695900,
+        "risk": 5.234999999999999,
+        "increment": -5.234999999999999
+      },
+      {
+        "same": true,
+        "start": 1795697400,
+        "risk": 5.1875,
+        "increment": -5.1875
+      },
+      {
+        "same": true,
+        "start": 1795698600,
+        "risk": 5.072488,
+        "increment": -5.072488
+      },
+      {
+        "same": true,
+        "start": 1795698900,
+        "risk": 5.078859999999999,
+        "increment": 2.2254879999999986
+      },
+      {
+        "same": false,
+        "start": 1795700100,
+        "risk": -3.4170489999999987,
+        "increment": 3.4170489999999987
+      },
+      {
+        "same": true,
+        "start": 1795701300,
+        "risk": 5.093129999999999,
+        "increment": 2.8756200000000014
+      },
+      {
+        "same": true,
+        "start": 1795701600,
+        "risk": 5.092500000000001,
+        "increment": -5.092500000000001
+      },
+      {
+        "same": false,
+        "start": 1795701900,
+        "risk": -2.1688769999999984,
+        "increment": 2.1688769999999984
+      },
+      {
+        "same": true,
+        "start": 1795704300,
+        "risk": 5.1875,
+        "increment": -5.1875
+      },
+      {
+        "same": false,
+        "start": 1795708200,
+        "risk": -3.0992309999999996,
+        "increment": 3.0992309999999996
+      },
+      {
+        "same": true,
+        "start": 1795709400,
+        "risk": 5.216010000000001,
+        "increment": 31.569705000000006
+      },
+      {
+        "same": false,
+        "start": 1795709700,
+        "risk": -3.0992309999999996,
+        "increment": 3.0992309999999996
+      },
+      {
+        "same": false,
+        "start": 1795710300,
+        "risk": -7.349999999999998,
+        "increment": 7.349999999999998
+      },
+      {
+        "same": true,
+        "start": 1795710600,
+        "risk": 5.1525,
+        "increment": -5.1525
+      },
+      {
+        "same": true,
+        "start": 1795711500,
+        "risk": 5.170589999999999,
+        "increment": -5.170589999999999
+      },
+      {
+        "same": false,
+        "start": 1795712100,
+        "risk": -7.289525000000001,
+        "increment": -5.1495
+      },
+      {
+        "same": false,
+        "start": 1795712700,
+        "risk": -14.576153999999999,
+        "increment": 14.576153999999999
+      },
+      {
+        "same": true,
+        "start": 1795714200,
+        "risk": 5.087500000000002,
+        "increment": 2.604807999999995
+      },
+      {
+        "same": true,
+        "start": 1795714500,
+        "risk": 5.087499999999999,
+        "increment": 2.6048079999999985
+      },
+      {
+        "same": true,
+        "start": 1795716000,
+        "risk": 5.170000000000002,
+        "increment": 10.454999999999998
+      },
+      {
+        "same": true,
+        "start": 1795716300,
+        "risk": 5.184999999999999,
+        "increment": -5.184999999999999
+      },
+      {
+        "same": true,
+        "start": 1795719300,
+        "risk": 5.164999999999999,
+        "increment": 9.540882999999994
+      },
+      {
+        "same": false,
+        "start": 1795719900,
+        "risk": -8.002894999999999,
+        "increment": -5.155000000000001
+      },
+      {
+        "same": false,
+        "start": 1795720500,
+        "risk": -7.0476220000000005,
+        "increment": -5.147500000000001
+      },
+      {
+        "same": true,
+        "start": 1795721400,
+        "risk": 5.122499999999999,
+        "increment": -5.122499999999999
+      },
+      {
+        "same": false,
+        "start": 1795722900,
+        "risk": -2.0678670000000015,
+        "increment": 2.0678670000000015
+      },
+      {
+        "same": false,
+        "start": 1795723200,
+        "risk": -4.681422000000001,
+        "increment": 4.681422000000001
+      },
+      {
+        "same": false,
+        "start": 1795725300,
+        "risk": -3.8185720000000014,
+        "increment": -5.109999999999999
+      },
+      {
+        "same": true,
+        "start": 1795727700,
+        "risk": 5.1396999999999995,
+        "increment": 6.193634000000003
+      },
+      {
+        "same": false,
+        "start": 1795728300,
+        "risk": -14.406393000000001,
+        "increment": -5.1861999999999995
+      },
+      {
+        "same": true,
+        "start": 1795731600,
+        "risk": 5.067488999999998,
+        "increment": 1.7818250000000049
+      },
+      {
+        "same": true,
+        "start": 1795731900,
+        "risk": 5.187940000000001,
+        "increment": -5.187940000000001
+      },
+      {
+        "same": true,
+        "start": 1795732500,
+        "risk": 5.09,
+        "increment": 2.7225
+      },
+      {
+        "same": true,
+        "start": 1795734000,
+        "risk": 5.197499999999998,
+        "increment": -5.197499999999998
+      },
+      {
+        "same": true,
+        "start": 1795734600,
+        "risk": 5.184460000000001,
+        "increment": -5.184460000000001
+      },
+      {
+        "same": false,
+        "start": 1795734900,
+        "risk": -8.624474000000003,
+        "increment": -5.159309999999998
+      },
+      {
+        "same": true,
+        "start": 1795735500,
+        "risk": 5.2425,
+        "increment": -5.2425
+      },
+      {
+        "same": false,
+        "start": 1795735800,
+        "risk": -0.9123809999999999,
+        "increment": -5.039999999999999
+      },
+      {
+        "same": true,
+        "start": 1795736700,
+        "risk": 5.177499999999998,
+        "increment": 12.063879999999997
+      },
+      {
+        "same": false,
+        "start": 1795737300,
+        "risk": -2.655266000000001,
+        "increment": -5.088578999999999
+      },
+      {
+        "same": true,
+        "start": 1795738200,
+        "risk": 5.137500000000001,
+        "increment": 5.973611999999996
+      },
+      {
+        "same": true,
+        "start": 1795739700,
+        "risk": 5.208120000000001,
+        "increment": -5.208120000000001
+      },
+      {
+        "same": true,
+        "start": 1795740000,
+        "risk": 5.140000000000001,
+        "increment": 6.2236369999999965
+      },
+      {
+        "same": true,
+        "start": 1795743300,
+        "risk": 5.130000000000001,
+        "increment": 5.286667000000001
+      },
+      {
+        "same": false,
+        "start": 1795748700,
+        "risk": -7.231923,
+        "increment": -5.14903
+      },
+      {
+        "same": true,
+        "start": 1795750800,
+        "risk": 5.121110000000002,
+        "increment": 4.577351999999998
+      },
+      {
+        "same": false,
+        "start": 1795752300,
+        "risk": -18.576,
+        "increment": -5.2225
+      },
+      {
+        "same": false,
+        "start": 1795754100,
+        "risk": -1.9697630000000004,
+        "increment": 1.9697630000000004
+      },
+      {
+        "same": true,
+        "start": 1795756500,
+        "risk": 5.223279999999999,
+        "increment": -5.223279999999999
+      },
+      {
+        "same": true,
+        "start": 1795757100,
+        "risk": 5.1075,
+        "increment": 3.664430000000003
+      },
+      {
+        "same": false,
+        "start": 1795758000,
+        "risk": -4.875,
+        "increment": -5.125
+      },
+      {
+        "same": true,
+        "start": 1795758300,
+        "risk": 5.173259999999999,
+        "increment": -5.173259999999999
+      },
+      {
+        "same": true,
+        "start": 1795758600,
+        "risk": 5.2075,
+        "increment": -5.2075
+      },
+      {
+        "same": false,
+        "start": 1795758900,
+        "risk": -6.87778,
+        "increment": -5.146030000000003
+      },
+      {
+        "same": true,
+        "start": 1795759200,
+        "risk": 5.171510000000001,
+        "increment": -5.171510000000001
+      },
+      {
+        "same": true,
+        "start": 1795759500,
+        "risk": 5.090679999999999,
+        "increment": 2.7554739999999995
+      },
+      {
+        "same": true,
+        "start": 1795761600,
+        "risk": 5.136110000000002,
+        "increment": 5.839723999999997
+      },
+      {
+        "same": true,
+        "start": 1795762200,
+        "risk": 5.152570000000001,
+        "increment": 7.678200000000004
+      },
+      {
+        "same": true,
+        "start": 1795762500,
+        "risk": 5.17474,
+        "increment": -5.17474
+      },
+      {
+        "same": false,
+        "start": 1795769100,
+        "risk": -8.002894999999999,
+        "increment": -5.155000000000001
+      },
+      {
+        "same": true,
+        "start": 1795770300,
+        "risk": 5.092500000000001,
+        "increment": 2.844007999999995
+      },
+      {
+        "same": true,
+        "start": 1795770900,
+        "risk": 5.172500000000001,
+        "increment": -5.172500000000001
+      },
+      {
+        "same": false,
+        "start": 1795771200,
+        "risk": -4.409492,
+        "increment": 4.409492
+      },
+      {
+        "same": true,
+        "start": 1795771500,
+        "risk": 5.074988999999999,
+        "increment": 2.0678670000000032
+      },
+      {
+        "same": true,
+        "start": 1795773300,
+        "risk": 5.219999999999999,
+        "increment": -5.219999999999999
+      },
+      {
+        "same": true,
+        "start": 1795773600,
+        "risk": 5.080000000000002,
+        "increment": 2.272941999999997
+      },
+      {
+        "same": false,
+        "start": 1795773900,
+        "risk": -2.272951000000001,
+        "increment": 2.272951000000001
+      },
+      {
+        "same": true,
+        "start": 1795774500,
+        "risk": 5.089100000000002,
+        "increment": 2.680130999999996
+      },
+      {
+        "same": true,
+        "start": 1795775400,
+        "risk": 5.115000000000002,
+        "increment": 4.144259999999996
+      },
+      {
+        "same": true,
+        "start": 1795775700,
+        "risk": 5.137500000000001,
+        "increment": 5.973611999999996
+      },
+      {
+        "same": true,
+        "start": 1795776600,
+        "risk": 5.127500000000001,
+        "increment": 5.076582000000002
+      },
+      {
+        "same": true,
+        "start": 1795777500,
+        "risk": 5.059999999999999,
+        "increment": 1.5189479999999982
+      },
+      {
+        "same": false,
+        "start": 1795778700,
+        "risk": -6.223637,
+        "increment": -5.140000000000001
+      },
+      {
+        "same": true,
+        "start": 1795779600,
+        "risk": 5.201640000000001,
+        "increment": 20.64835999999999
+      },
+      {
+        "same": true,
+        "start": 1795781100,
+        "risk": 5.162500000000001,
+        "increment": -5.162500000000001
+      },
+      {
+        "same": false,
+        "start": 1795781400,
+        "risk": -8.478968,
+        "increment": -5.158329999999999
+      },
+      {
+        "same": true,
+        "start": 1795781700,
+        "risk": 5.171289999999999,
+        "increment": 10.711063000000003
+      },
+      {
+        "same": true,
+        "start": 1795782000,
+        "risk": 5.1075,
+        "increment": 3.664429999999996
+      },
+      {
+        "same": false,
+        "start": 1795782900,
+        "risk": -1.6917570000000008,
+        "increment": -5.065000000000005
+      },
+      {
+        "same": false,
+        "start": 1795783800,
+        "risk": -0.9816059999999993,
+        "increment": 0.9816059999999993
+      },
+      {
+        "same": false,
+        "start": 1795784700,
+        "risk": -12.706787000000002,
+        "increment": -5.180109999999999
+      },
+      {
+        "same": false,
+        "start": 1795785000,
+        "risk": -3.372077000000001,
+        "increment": -5.102499999999996
+      },
+      {
+        "same": true,
+        "start": 1795785900,
+        "risk": 5.164999999999999,
+        "increment": -5.164999999999999
+      },
+      {
+        "same": true,
+        "start": 1795795500,
+        "risk": 5.095000000000001,
+        "increment": 2.969516999999998
+      },
+      {
+        "same": true,
+        "start": 1795796700,
+        "risk": 5.115000000000002,
+        "increment": 4.144259999999996
+      },
+      {
+        "same": true,
+        "start": 1795800600,
+        "risk": 5.161349999999999,
+        "increment": 8.939484000000007
+      },
+      {
+        "same": false,
+        "start": 1795801500,
+        "risk": -2.272950999999999,
+        "increment": -5.079989000000001
+      },
+      {
+        "same": true,
+        "start": 1795802100,
+        "risk": 5.099989000000001,
+        "increment": 3.233342999999998
+      },
+      {
+        "same": false,
+        "start": 1795803000,
+        "risk": -3.9574730000000002,
+        "increment": 3.9574730000000002
+      },
+      {
+        "same": true,
+        "start": 1795803900,
+        "risk": 5.175000000000001,
+        "increment": -5.175000000000001
+      },
+      {
+        "same": true,
+        "start": 1795804800,
+        "risk": 5.173409999999999,
+        "increment": -5.173409999999999
+      },
+      {
+        "same": false,
+        "start": 1795805700,
+        "risk": -1.691756999999999,
+        "increment": -5.064999999999998
+      },
+      {
+        "same": true,
+        "start": 1795807800,
+        "risk": 5.214999999999998,
+        "increment": -5.214999999999998
+      },
+      {
+        "same": false,
+        "start": 1795809300,
+        "risk": -12.677143000000001,
+        "increment": -5.18
+      },
+      {
+        "same": true,
+        "start": 1795811400,
+        "risk": 5.112500000000001,
+        "increment": -5.112500000000001
+      },
+      {
+        "same": true,
+        "start": 1795812000,
+        "risk": 5.135000000000002,
+        "increment": 5.734565999999997
+      },
+      {
+        "same": true,
+        "start": 1795812300,
+        "risk": 5.09158,
+        "increment": 2.7990449999999996
+      },
+      {
+        "same": true,
+        "start": 1795813200,
+        "risk": 5.137499999999999,
+        "increment": 5.973611999999996
+      },
+      {
+        "same": false,
+        "start": 1795814100,
+        "risk": -5.734566000000001,
+        "increment": 5.734566000000001
+      },
+      {
+        "same": true,
+        "start": 1795815000,
+        "risk": 5.16386,
+        "increment": -5.16386
+      },
+      {
+        "same": false,
+        "start": 1795815900,
+        "risk": -0.5305649999999993,
+        "increment": 0.5305649999999993
+      },
+      {
+        "same": false,
+        "start": 1795817100,
+        "risk": -1.5189570000000003,
+        "increment": 1.5189570000000003
+      },
+      {
+        "same": true,
+        "start": 1795817700,
+        "risk": 5.195,
+        "increment": -5.195
+      },
+      {
+        "same": true,
+        "start": 1795818900,
+        "risk": 5.197499999999998,
+        "increment": 18.612023999999998
+      },
+      {
+        "same": true,
+        "start": 1795819200,
+        "risk": 5.165000000000001,
+        "increment": 9.540883000000001
+      },
+      {
+        "same": false,
+        "start": 1795820100,
+        "risk": -1.5189570000000021,
+        "increment": 1.5189570000000021
+      },
+      {
+        "same": false,
+        "start": 1795820700,
+        "risk": -3.2012560000000008,
+        "increment": 3.2012560000000008
+      },
+      {
+        "same": true,
+        "start": 1795821000,
+        "risk": 5.1875,
+        "increment": -5.1875
+      },
+      {
+        "same": false,
+        "start": 1795821600,
+        "risk": -1.3552660000000003,
+        "increment": 1.3552660000000003
+      },
+      {
+        "same": true,
+        "start": 1795822200,
+        "risk": 5.14423,
+        "increment": -5.14423
+      },
+      {
+        "same": true,
+        "start": 1795824900,
+        "risk": 5.027485000000002,
+        "increment": -5.027485000000002
+      },
+      {
+        "same": true,
+        "start": 1795827900,
+        "risk": 5.1425,
+        "increment": 6.485407000000002
+      },
+      {
+        "same": true,
+        "start": 1795832100,
+        "risk": 5.165000000000001,
+        "increment": -5.165000000000001
+      },
+      {
+        "same": true,
+        "start": 1795833300,
+        "risk": 5.222109999999999,
+        "increment": -5.222109999999999
+      },
+      {
+        "same": true,
+        "start": 1795834800,
+        "risk": 5.222159999999999,
+        "increment": -5.222159999999999
+      },
+      {
+        "same": false,
+        "start": 1795836300,
+        "risk": -17.532273,
+        "increment": 17.532273
+      },
+      {
+        "same": true,
+        "start": 1795840800,
+        "risk": 5.094049999999999,
+        "increment": -5.094049999999999
+      },
+      {
+        "same": true,
+        "start": 1795841400,
+        "risk": 5.112489,
+        "increment": -5.112489
+      },
+      {
+        "same": false,
+        "start": 1795842600,
+        "risk": -9.540883000000001,
+        "increment": -5.164999999999999
+      },
+      {
+        "same": false,
+        "start": 1795842900,
+        "risk": -3.4553629999999984,
+        "increment": -5.103960000000001
+      },
+      {
+        "same": true,
+        "start": 1795844100,
+        "risk": 5.136129999999998,
+        "increment": 5.842131000000009
+      },
+      {
+        "same": true,
+        "start": 1795844400,
+        "risk": 5.079989000000001,
+        "increment": 2.272951000000006
+      },
+      {
+        "same": false,
+        "start": 1795845300,
+        "risk": -1.2766140000000021,
+        "increment": 1.2766140000000021
+      },
+      {
+        "same": false,
+        "start": 1795846500,
+        "risk": -1.874454,
+        "increment": 1.874454
+      },
+      {
+        "same": false,
+        "start": 1795848000,
+        "risk": -16.35801,
+        "increment": -5.1919900000000005
+      },
+      {
+        "same": false,
+        "start": 1795848300,
+        "risk": -2.3447910000000007,
+        "increment": 2.3447910000000007
+      },
+      {
+        "same": false,
+        "start": 1795853100,
+        "risk": -0.7146360000000023,
+        "increment": 0.7146360000000023
+      },
+      {
+        "same": false,
+        "start": 1795855800,
+        "risk": -1.691756999999999,
+        "increment": 1.691756999999999
+      },
+      {
+        "same": false,
+        "start": 1795859100,
+        "risk": -3.6942909999999998,
+        "increment": 3.6942909999999998
+      },
+      {
+        "same": false,
+        "start": 1795859400,
+        "risk": -0.6518280000000001,
+        "increment": 0.6518280000000001
+      },
+      {
+        "same": true,
+        "start": 1795860600,
+        "risk": 5.0299879999999995,
+        "increment": 0.6518279999999983
+      },
+      {
+        "same": false,
+        "start": 1795862700,
+        "risk": -2.6927839999999996,
+        "increment": 2.6927839999999996
+      },
+      {
+        "same": true,
+        "start": 1795865100,
+        "risk": 5.223600000000001,
+        "increment": -5.223600000000001
+      },
+      {
+        "same": true,
+        "start": 1795866600,
+        "risk": 5.212499999999999,
+        "increment": -5.212499999999999
+      },
+      {
+        "same": true,
+        "start": 1795869000,
+        "risk": 5.201459999999999,
+        "increment": -5.201459999999999
+      },
+      {
+        "same": false,
+        "start": 1795885200,
+        "risk": -2.272950999999999,
+        "increment": -5.079989000000001
+      },
+      {
+        "same": false,
+        "start": 1795885500,
+        "risk": -6.759762000000002,
+        "increment": 6.759762000000002
+      },
+      {
+        "same": true,
+        "start": 1795891500,
+        "risk": 5.158550000000002,
+        "increment": -5.158550000000002
+      },
+      {
+        "same": true,
+        "start": 1795899300,
+        "risk": 5.150000000000002,
+        "increment": -5.150000000000002
+      },
+      {
+        "same": false,
+        "start": 1795902000,
+        "risk": -17.86571,
+        "increment": -5.232500000000002
+      },
+      {
+        "same": true,
+        "start": 1795903800,
+        "risk": 5.164999999999999,
+        "increment": 9.540882999999997
+      },
+      {
+        "same": true,
+        "start": 1795906800,
+        "risk": 5.105000000000002,
+        "increment": 3.515689999999992
+      },
+      {
+        "same": true,
+        "start": 1795907400,
+        "risk": 5.217500000000001,
+        "increment": 33.244039
+      },
+      {
+        "same": true,
+        "start": 1795908900,
+        "risk": 5.234500000000001,
+        "increment": 75.45835800000002
+      },
+      {
+        "same": true,
+        "start": 1795912200,
+        "risk": 5.057487999999999,
+        "increment": 1.4360160000000022
+      },
+      {
+        "same": true,
+        "start": 1795914600,
+        "risk": 5.044999999999999,
+        "increment": 1.0525610000000016
+      },
+      {
+        "same": true,
+        "start": 1795914900,
+        "risk": 5.032929999999999,
+        "increment": 0.7256909999999976
+      },
+      {
+        "same": true,
+        "start": 1795920300,
+        "risk": 5.050000000000001,
+        "increment": -5.050000000000001
+      },
+      {
+        "same": true,
+        "start": 1795924800,
+        "risk": 5.212900000000001,
+        "increment": -5.212900000000001
+      },
+      {
+        "same": false,
+        "start": 1795929000,
+        "risk": -0.6518280000000019,
+        "increment": 0.6518280000000019
+      },
+      {
+        "same": true,
+        "start": 1795932900,
+        "risk": 5.169809999999998,
+        "increment": 10.418425999999997
+      },
+      {
+        "same": true,
+        "start": 1795933200,
+        "risk": 5.108909000000001,
+        "increment": 3.750738999999996
+      },
+      {
+        "same": true,
+        "start": 1795937400,
+        "risk": 5.187329999999999,
+        "increment": 14.758824000000011
+      },
+      {
+        "same": true,
+        "start": 1795938000,
+        "risk": 5.247499999999999,
+        "increment": -5.247499999999999
+      },
+      {
+        "same": true,
+        "start": 1795942500,
+        "risk": 5.13,
+        "increment": 5.286667
+      },
+      {
+        "same": false,
+        "start": 1795942800,
+        "risk": -6.766061999999998,
+        "increment": 6.766061999999998
+      },
+      {
+        "same": true,
+        "start": 1795943100,
+        "risk": 5.112489,
+        "increment": -5.112489
+      },
+      {
+        "same": true,
+        "start": 1795944000,
+        "risk": 5.15854,
+        "increment": 8.509568999999999
+      },
+      {
+        "same": false,
+        "start": 1795944600,
+        "risk": -4.051759999999999,
+        "increment": -5.2075000000000005
+      },
+      {
+        "same": true,
+        "start": 1795948200,
+        "risk": 5.145,
+        "increment": -5.145
+      },
+      {
+        "same": false,
+        "start": 1795949100,
+        "risk": -5.505798,
+        "increment": -5.1325
+      },
+      {
+        "same": false,
+        "start": 1795949400,
+        "risk": -3.818572000000003,
+        "increment": 3.818572000000003
+      },
+      {
+        "same": false,
+        "start": 1795954500,
+        "risk": -0.8448530000000005,
+        "increment": 0.8448530000000005
+      },
+      {
+        "same": true,
+        "start": 1795955700,
+        "risk": 5.155000000000001,
+        "increment": 8.002894999999999
+      },
+      {
+        "same": true,
+        "start": 1795956900,
+        "risk": 5.154999999999999,
+        "increment": -5.154999999999999
+      },
+      {
+        "same": true,
+        "start": 1795961100,
+        "risk": 5.196990000000001,
+        "increment": -5.196990000000001
+      },
+      {
+        "same": true,
+        "start": 1795961700,
+        "risk": 5.16,
+        "increment": 8.728889000000002
+      },
+      {
+        "same": true,
+        "start": 1795962000,
+        "risk": 5.114999999999998,
+        "increment": 4.144260000000003
+      },
+      {
+        "same": false,
+        "start": 1795962300,
+        "risk": -2.604808000000002,
+        "increment": -5.087499999999999
+      },
+      {
+        "same": false,
+        "start": 1795962900,
+        "risk": -3.3414819999999996,
+        "increment": 6.223637
+      },
+      {
+        "same": true,
+        "start": 1795964700,
+        "risk": 5.153459999999999,
+        "increment": -5.153459999999999
+      },
+      {
+        "same": false,
+        "start": 1795965000,
+        "risk": -5.076581999999998,
+        "increment": -5.127500000000001
+      },
+      {
+        "same": true,
+        "start": 1795965600,
+        "risk": 5.177499999999998,
+        "increment": 12.063879999999997
+      },
+      {
+        "same": true,
+        "start": 1795965900,
+        "risk": 5.195,
+        "increment": 17.532273000000004
+      },
+      {
+        "same": true,
+        "start": 1795966500,
+        "risk": 5.155000000000001,
+        "increment": -5.155000000000001
+      },
+      {
+        "same": false,
+        "start": 1795968600,
+        "risk": -1.052560999999999,
+        "increment": 1.052560999999999
+      },
+      {
+        "same": true,
+        "start": 1795969500,
+        "risk": 5.175180000000001,
+        "increment": 11.532698999999987
+      },
+      {
+        "same": true,
+        "start": 1795969800,
+        "risk": 5.079989000000001,
+        "increment": 2.2729510000000026
+      },
+      {
+        "same": false,
+        "start": 1795970100,
+        "risk": -1.5189480000000017,
+        "increment": 1.5189480000000017
+      },
+      {
+        "same": true,
+        "start": 1795971300,
+        "risk": 5.114150000000002,
+        "increment": 4.087486999999996
+      },
+      {
+        "same": true,
+        "start": 1795973700,
+        "risk": 5.120000000000001,
+        "increment": 4.495385000000002
+      },
+      {
+        "same": true,
+        "start": 1795980900,
+        "risk": 5.102489,
+        "increment": -5.102489
+      },
+      {
+        "same": true,
+        "start": 1795985100,
+        "risk": 5.123760000000001,
+        "increment": 4.778200999999999
+      },
+      {
+        "same": true,
+        "start": 1795990500,
+        "risk": 5.110289999999999,
+        "increment": 3.837079000000003
+      },
+      {
+        "same": true,
+        "start": 1795991100,
+        "risk": 5.145,
+        "increment": -5.145
+      },
+      {
+        "same": false,
+        "start": 1795992600,
+        "risk": -14.8125,
+        "increment": -5.1875
+      },
+      {
+        "same": true,
+        "start": 1795993200,
+        "risk": 5.094988999999998,
+        "increment": 2.969526000000002
+      },
+      {
+        "same": true,
+        "start": 1795997100,
+        "risk": 5.145,
+        "increment": -5.145
+      },
+      {
+        "same": true,
+        "start": 1795998600,
+        "risk": 5.155000000000001,
+        "increment": -5.155000000000001
+      },
+      {
+        "same": true,
+        "start": 1795998900,
+        "risk": 5.217500000000001,
+        "increment": -5.217500000000001
+      },
+      {
+        "same": false,
+        "start": 1795999200,
+        "risk": -12.063879999999997,
+        "increment": -5.177500000000002
+      },
+      {
+        "same": true,
+        "start": 1795999500,
+        "risk": 5.1074,
+        "increment": 3.658635000000002
+      },
+      {
+        "same": false,
+        "start": 1796000400,
+        "risk": -8.356014000000002,
+        "increment": -5.157499999999999
+      },
+      {
+        "same": true,
+        "start": 1796000700,
+        "risk": 5.094988999999998,
+        "increment": -5.094988999999998
+      },
+      {
+        "same": false,
+        "start": 1796001000,
+        "risk": -2.9218230000000034,
+        "increment": 2.9218230000000034
+      },
+      {
+        "same": false,
+        "start": 1796004000,
+        "risk": -5.611021000000001,
+        "increment": 5.611021000000001
+      },
+      {
+        "same": true,
+        "start": 1796004300,
+        "risk": 5.149999999999999,
+        "increment": -5.149999999999999
+      },
+      {
+        "same": true,
+        "start": 1796004600,
+        "risk": 5.157820000000001,
+        "increment": 8.403974999999992
+      },
+      {
+        "same": true,
+        "start": 1796005200,
+        "risk": 5.137499999999999,
+        "increment": -5.137499999999999
+      },
+      {
+        "same": false,
+        "start": 1796005500,
+        "risk": 1.8077000000000003,
+        "increment": 1.789287
+      },
+      {
+        "same": false,
+        "start": 1796007900,
+        "risk": -7.243310000000001,
+        "increment": -5.1491299999999995
+      },
+      {
+        "same": false,
+        "start": 1796010600,
+        "risk": -16.936925,
+        "increment": -5.19351
+      },
+      {
+        "same": false,
+        "start": 1796011500,
+        "risk": -12.677143000000001,
+        "increment": -5.179999999999996
+      },
+      {
+        "same": true,
+        "start": 1796013600,
+        "risk": 5.247499999999999,
+        "increment": -5.247499999999999
+      },
+      {
+        "same": false,
+        "start": 1796016000,
+        "risk": -1.3552660000000039,
+        "increment": 1.3552660000000039
+      },
+      {
+        "same": true,
+        "start": 1796017200,
+        "risk": 5.177499999999998,
+        "increment": 12.063879999999994
+      },
+      {
+        "same": true,
+        "start": 1796018100,
+        "risk": 5.17286,
+        "increment": -5.17286
+      },
+      {
+        "same": false,
+        "start": 1796018700,
+        "risk": -12.677143000000001,
+        "increment": -5.18
+      },
+      {
+        "same": true,
+        "start": 1796020800,
+        "risk": 5.190000000000001,
+        "increment": -5.190000000000001
+      },
+      {
+        "same": false,
+        "start": 1796022600,
+        "risk": -20.10485,
+        "increment": -5.20476
+      },
+      {
+        "same": false,
+        "start": 1796027100,
+        "risk": -12.677143000000001,
+        "increment": -5.18
+      },
+      {
+        "same": false,
+        "start": 1796027700,
+        "risk": -7.047621999999999,
+        "increment": 7.047621999999999
+      },
+      {
+        "same": false,
+        "start": 1796028000,
+        "risk": -3.2333429999999996,
+        "increment": 3.2333429999999996
+      },
+      {
+        "same": false,
+        "start": 1796031300,
+        "risk": -1.604175999999999,
+        "increment": 1.604175999999999
+      },
+      {
+        "same": false,
+        "start": 1796032200,
+        "risk": -10.956532999999999,
+        "increment": 10.956532999999999
+      },
+      {
+        "same": false,
+        "start": 1796032800,
+        "risk": -0.778963000000001,
+        "increment": 0.778963000000001
+      },
+      {
+        "same": true,
+        "start": 1796036100,
+        "risk": 5.19103,
+        "increment": -5.19103
+      },
+      {
+        "same": false,
+        "start": 1796037600,
+        "risk": -4.793884,
+        "increment": 4.793884
+      },
+      {
+        "same": true,
+        "start": 1796037900,
+        "risk": 5.137499999999999,
+        "increment": 5.973611999999996
+      },
+      {
+        "same": true,
+        "start": 1796038500,
+        "risk": 5.094989000000002,
+        "increment": 2.9695259999999983
+      },
+      {
+        "same": true,
+        "start": 1796041800,
+        "risk": 5.137499999999999,
+        "increment": -5.137499999999999
+      },
+      {
+        "same": true,
+        "start": 1796042400,
+        "risk": 5.2402000000000015,
+        "increment": -5.2402000000000015
+      },
+      {
+        "same": true,
+        "start": 1796042700,
+        "risk": 5.181039999999999,
+        "increment": -5.181039999999999
+      },
+      {
+        "same": false,
+        "start": 1796045700,
+        "risk": -3.0992309999999996,
+        "increment": 3.0992309999999996
+      },
+      {
+        "same": false,
+        "start": 1796046000,
+        "risk": -7.668013,
+        "increment": 7.668013
+      },
+      {
+        "same": true,
+        "start": 1796048700,
+        "risk": 5.156130000000001,
+        "increment": 8.160186000000003
+      },
+      {
+        "same": false,
+        "start": 1796054700,
+        "risk": -6.759762000000002,
+        "increment": 6.759762000000002
+      },
+      {
+        "same": false,
+        "start": 1796055300,
+        "risk": -5.505797999999999,
+        "increment": 5.505797999999999
+      },
+      {
+        "same": true,
+        "start": 1796056200,
+        "risk": 5.1659700000000015,
+        "increment": -5.1659700000000015
+      },
+      {
+        "same": true,
+        "start": 1796058000,
+        "risk": 5.2075,
+        "increment": -5.2075
+      },
+      {
+        "same": false,
+        "start": 1796058300,
+        "risk": 0.8804639999999995,
+        "increment": 7.0476220000000005
+      },
+      {
+        "same": false,
+        "start": 1796061000,
+        "risk": -8.181230000000001,
+        "increment": 8.181230000000001
+      },
+      {
+        "same": false,
+        "start": 1796061300,
+        "risk": -10.261019999999998,
+        "increment": 10.261019999999998
+      },
+      {
+        "same": true,
+        "start": 1796062200,
+        "risk": 5.0974889999999995,
+        "increment": 3.0992309999999996
+      },
+      {
+        "same": false,
+        "start": 1796062500,
+        "risk": -8.356014000000002,
+        "increment": 8.356014000000002
+      },
+      {
+        "same": true,
+        "start": 1796064300,
+        "risk": 5.11633,
+        "increment": -5.11633
+      },
+      {
+        "same": false,
+        "start": 1796065200,
+        "risk": -2.272950999999999,
+        "increment": 2.272950999999999
+      },
+      {
+        "same": true,
+        "start": 1796066400,
+        "risk": 5.09,
+        "increment": 2.7225
+      },
+      {
+        "same": false,
+        "start": 1796067000,
+        "risk": -15.643334,
+        "increment": 15.643334
+      },
+      {
+        "same": false,
+        "start": 1796069400,
+        "risk": -2.935670000000002,
+        "increment": -5.094329999999999
+      },
+      {
+        "same": true,
+        "start": 1796070000,
+        "risk": 5.192500000000001,
+        "increment": -5.192500000000001
+      },
+      {
+        "same": false,
+        "start": 1796075100,
+        "risk": -2.6048079999999985,
+        "increment": 2.6048079999999985
+      },
+      {
+        "same": true,
+        "start": 1796075400,
+        "risk": 5.145,
+        "increment": -5.145
+      },
+      {
+        "same": true,
+        "start": 1796076000,
+        "risk": 5.103950000000001,
+        "increment": 3.455203000000001
+      },
+      {
+        "same": true,
+        "start": 1796082000,
+        "risk": 5.125,
+        "increment": -5.125
+      },
+      {
+        "same": true,
+        "start": 1796082900,
+        "risk": 5.094989000000002,
+        "increment": 2.969526000000002
+      },
+      {
+        "same": false,
+        "start": 1796083500,
+        "risk": -15.643334,
+        "increment": -5.190000000000001
+      },
+      {
+        "same": false,
+        "start": 1796084100,
+        "risk": -8.176067999999999,
+        "increment": -5.15624
+      },
+      {
+        "same": true,
+        "start": 1796084400,
+        "risk": 5.1675,
+        "increment": -5.1675
+      },
+      {
+        "same": false,
+        "start": 1796085900,
+        "risk": -12.063880000000001,
+        "increment": 12.063880000000001
+      },
+      {
+        "same": false,
+        "start": 1796086200,
+        "risk": -8.356014000000002,
+        "increment": -5.157499999999999
+      },
+      {
+        "same": false,
+        "start": 1796087100,
+        "risk": -10.596165000000001,
+        "increment": -5.17071
+      },
+      {
+        "same": true,
+        "start": 1796088000,
+        "risk": 5.102499999999999,
+        "increment": 3.3720769999999973
+      },
+      {
+        "same": true,
+        "start": 1796088300,
+        "risk": 5.191510000000001,
+        "increment": -5.191510000000001
+      },
+      {
+        "same": false,
+        "start": 1796088900,
+        "risk": -6.786589000000003,
+        "increment": -5.145229999999998
+      },
+      {
+        "same": true,
+        "start": 1796089200,
+        "risk": 5.154409999999999,
+        "increment": -5.154409999999999
+      },
+      {
+        "same": true,
+        "start": 1796090400,
+        "risk": 5.137499999999999,
+        "increment": -5.137499999999999
+      },
+      {
+        "same": true,
+        "start": 1796090700,
+        "risk": 5.165990000000001,
+        "increment": -5.165990000000001
+      },
+      {
+        "same": false,
+        "start": 1796094600,
+        "risk": -6.223637,
+        "increment": -5.140000000000001
+      },
+      {
+        "same": true,
+        "start": 1796095500,
+        "risk": 5.132249999999999,
+        "increment": -5.132249999999999
+      },
+      {
+        "same": true,
+        "start": 1796096400,
+        "risk": 5.095790000000001,
+        "increment": -5.095790000000001
+      },
+      {
+        "same": true,
+        "start": 1796097600,
+        "risk": 5.193840000000002,
+        "increment": -5.193840000000002
+      },
+      {
+        "same": false,
+        "start": 1796097900,
+        "risk": -1.9483339999999991,
+        "increment": 1.9483339999999991
+      },
+      {
+        "same": false,
+        "start": 1796100000,
+        "risk": -4.144259999999996,
+        "increment": 4.144259999999996
+      },
+      {
+        "same": true,
+        "start": 1796100300,
+        "risk": 5.127500000000001,
+        "increment": -5.127500000000001
+      },
+      {
+        "same": true,
+        "start": 1796101800,
+        "risk": 5.120000000000001,
+        "increment": 4.495385000000002
+      },
+      {
+        "same": false,
+        "start": 1796102700,
+        "risk": -2.272950999999999,
+        "increment": -5.079989000000001
+      },
+      {
+        "same": false,
+        "start": 1796103000,
+        "risk": -2.3801869999999994,
+        "increment": 2.3801869999999994
+      },
+      {
+        "same": false,
+        "start": 1796103900,
+        "risk": -1.1999999999999993,
+        "increment": 1.1999999999999993
+      },
+      {
+        "same": true,
+        "start": 1796104500,
+        "risk": 5.12055,
+        "increment": -5.12055
+      },
+      {
+        "same": false,
+        "start": 1796104800,
+        "risk": 5.077500000000001,
+        "increment": -5.0875
+      },
+      {
+        "same": true,
+        "start": 1796107200,
+        "risk": 5.074999999999999,
+        "increment": 2.067858000000008
+      },
+      {
+        "same": false,
+        "start": 1796112600,
+        "risk": -4.144259999999997,
+        "increment": -5.115000000000002
+      },
+      {
+        "same": true,
+        "start": 1796113200,
+        "risk": 5.157499999999999,
+        "increment": -5.157499999999999
+      },
+      {
+        "same": false,
+        "start": 1796113500,
+        "risk": -8.624474000000001,
+        "increment": 8.624474000000001
+      },
+      {
+        "same": true,
+        "start": 1796114700,
+        "risk": 5.129999999999999,
+        "increment": 5.286667000000008
+      },
+      {
+        "same": true,
+        "start": 1796115000,
+        "risk": 5.077500000000001,
+        "increment": 2.1688769999999984
+      },
+      {
+        "same": false,
+        "start": 1796115300,
+        "risk": -11.491667,
+        "increment": -5.175000000000001
+      },
+      {
+        "same": false,
+        "start": 1796116500,
+        "risk": -12.063880000000001,
+        "increment": -5.177500000000002
+      },
+      {
+        "same": false,
+        "start": 1796118000,
+        "risk": -13.336019,
+        "increment": -5.182500000000001
+      },
+      {
+        "same": true,
+        "start": 1796118300,
+        "risk": 5.185090000000001,
+        "increment": -5.185090000000001
+      },
+      {
+        "same": true,
+        "start": 1796119200,
+        "risk": 5.195539999999999,
+        "increment": -5.195539999999999
+      },
+      {
+        "same": true,
+        "start": 1796119800,
+        "risk": 5.094988999999998,
+        "increment": 2.969526000000002
+      },
+      {
+        "same": true,
+        "start": 1796120400,
+        "risk": 5.164999999999999,
+        "increment": 9.540883000000008
+      },
+      {
+        "same": true,
+        "start": 1796121900,
+        "risk": 5.137499999999999,
+        "increment": -5.137499999999999
+      },
+      {
+        "same": false,
+        "start": 1796122800,
+        "risk": -4.495384999999999,
+        "increment": 4.495384999999999
+      },
+      {
+        "same": true,
+        "start": 1796123100,
+        "risk": 5.1525,
+        "increment": -5.1525
+      },
+      {
+        "same": false,
+        "start": 1796123700,
+        "risk": -2.0817599999999996,
+        "increment": -5.2282399999999996
+      },
+      {
+        "same": true,
+        "start": 1796124900,
+        "risk": 5.18295,
+        "increment": -5.18295
+      },
+      {
+        "same": true,
+        "start": 1796125200,
+        "risk": 5.18871,
+        "increment": -5.18871
+      },
+      {
+        "same": true,
+        "start": 1796126400,
+        "risk": 5.120000000000001,
+        "increment": 4.495385000000006
+      },
+      {
+        "same": false,
+        "start": 1796127000,
+        "risk": -1.9697630000000004,
+        "increment": -5.072488
+      },
+      {
+        "same": false,
+        "start": 1796127600,
+        "risk": -0.43055600000000016,
+        "increment": 4.875
+      },
+      {
+        "same": false,
+        "start": 1796127900,
+        "risk": -2.3801869999999994,
+        "increment": -5.0825
+      },
+      {
+        "same": false,
+        "start": 1796128500,
+        "risk": -4.875,
+        "increment": 4.875
+      },
+      {
+        "same": false,
+        "start": 1796129100,
+        "risk": -23.41011,
+        "increment": -5.222249999999999
+      },
+      {
+        "same": false,
+        "start": 1796130000,
+        "risk": -2.7225,
+        "increment": 2.7225
+      },
+      {
+        "same": false,
+        "start": 1796130300,
+        "risk": -14.8125,
+        "increment": -5.1875
+      },
+      {
+        "same": false,
+        "start": 1796133600,
+        "risk": -3.0992309999999996,
+        "increment": 3.0992309999999996
+      },
+      {
+        "same": true,
+        "start": 1796133900,
+        "risk": 5.1357099999999996,
+        "increment": 5.8017900000000004
+      },
+      {
+        "same": false,
+        "start": 1796140200,
+        "risk": -7.668013,
+        "increment": 7.668013
+      },
+      {
+        "same": true,
+        "start": 1796141100,
+        "risk": 5.099989000000001,
+        "increment": -5.099989000000001
+      },
+      {
+        "same": false,
+        "start": 1796141700,
+        "risk": -4.797559,
+        "increment": -5.124009999999998
+      },
+      {
+        "same": false,
+        "start": 1796142300,
+        "risk": -12.063879999999997,
+        "increment": 12.063879999999997
+      },
+      {
+        "same": true,
+        "start": 1796144400,
+        "risk": 5.0975,
+        "increment": 3.099222000000001
+      },
+      {
+        "same": true,
+        "start": 1796145000,
+        "risk": 5.217500000000001,
+        "increment": -5.217500000000001
+      },
+      {
+        "same": false,
+        "start": 1796145300,
+        "risk": -2.7225,
+        "increment": 2.7225
+      },
+      {
+        "same": false,
+        "start": 1796145900,
+        "risk": -6.193633999999999,
+        "increment": 6.193633999999999
+      },
+      {
+        "same": false,
+        "start": 1796146200,
+        "risk": -4.707553000000001,
+        "increment": -5.12284
+      },
+      {
+        "same": true,
+        "start": 1796150400,
+        "risk": 5.2075,
+        "increment": -5.2075
+      },
+      {
+        "same": true,
+        "start": 1796153400,
+        "risk": 5.1775,
+        "increment": -5.1775
+      },
+      {
+        "same": true,
+        "start": 1796153700,
+        "risk": 5.230090000000001,
+        "increment": -5.230090000000001
+      },
+      {
+        "same": true,
+        "start": 1796154000,
+        "risk": 5.099989000000001,
+        "increment": -5.099989000000001
+      },
+      {
+        "same": true,
+        "start": 1796155500,
+        "risk": 5.154209999999999,
+        "increment": 7.896303000000007
+      },
+      {
+        "same": false,
+        "start": 1796155800,
+        "risk": -17.91028,
+        "increment": 22.952295
+      },
+      {
+        "same": false,
+        "start": 1796156100,
+        "risk": -2.4907579999999996,
+        "increment": -5.085000000000001
+      },
+      {
+        "same": false,
+        "start": 1796158200,
+        "risk": -21.25417,
+        "increment": -5.2075
+      },
+      {
+        "same": false,
+        "start": 1796158800,
+        "risk": -3.2333339999999993,
+        "increment": -5.100000000000001
+      },
+      {
+        "same": true,
+        "start": 1796162100,
+        "risk": 5.20871,
+        "increment": -5.20871
+      },
+      {
+        "same": true,
+        "start": 1796162700,
+        "risk": 5.22,
+        "increment": -5.22
+      },
+      {
+        "same": true,
+        "start": 1796166600,
+        "risk": 5.162500000000001,
+        "increment": -5.162500000000001
+      },
+      {
+        "same": true,
+        "start": 1796170800,
+        "risk": 5.247499999999999,
+        "increment": -5.247499999999999
+      },
+      {
+        "same": false,
+        "start": 1796171100,
+        "risk": -11.277603,
+        "increment": -5.174009999999999
+      },
+      {
+        "same": true,
+        "start": 1796171400,
+        "risk": 5.21049,
+        "increment": -5.21049
+      },
+      {
+        "same": true,
+        "start": 1796172000,
+        "risk": 5.094989,
+        "increment": 2.969525999999995
+      },
+      {
+        "same": true,
+        "start": 1796174400,
+        "risk": 5.1175,
+        "increment": -5.1175
+      },
+      {
+        "same": false,
+        "start": 1796174700,
+        "risk": -3.2333430000000014,
+        "increment": -5.099989000000001
+      },
+      {
+        "same": false,
+        "start": 1796175000,
+        "risk": -4.6092,
+        "increment": -5.162499999999999
+      },
+      {
+        "same": false,
+        "start": 1796175300,
+        "risk": -2.272951,
+        "increment": 2.272951
+      },
+      {
+        "same": false,
+        "start": 1796175600,
+        "risk": -1.784358000000001,
+        "increment": -5.06756
+      },
+      {
+        "same": true,
+        "start": 1796175900,
+        "risk": 5.229809999999999,
+        "increment": 56.71119000000001
+      },
+      {
+        "same": true,
+        "start": 1796178000,
+        "risk": 5.2385100000000016,
+        "increment": -5.2385100000000016
+      },
+      {
+        "same": true,
+        "start": 1796181600,
+        "risk": 5.094988999999998,
+        "increment": 2.969526000000002
+      },
+      {
+        "same": true,
+        "start": 1796182500,
+        "risk": 5.169110000000002,
+        "increment": -5.169110000000002
+      },
+      {
+        "same": true,
+        "start": 1796183100,
+        "risk": 5.105,
+        "increment": 3.5156899999999958
+      },
+      {
+        "same": true,
+        "start": 1796184300,
+        "risk": 5.163360000000001,
+        "increment": -5.163360000000001
+      },
+      {
+        "same": true,
+        "start": 1796186100,
+        "risk": 5.129999999999999,
+        "increment": -5.129999999999999
+      },
+      {
+        "same": true,
+        "start": 1796186400,
+        "risk": 5.1616800000000005,
+        "increment": -5.1616800000000005
+      },
+      {
+        "same": false,
+        "start": 1796187900,
+        "risk": -1.9697630000000004,
+        "increment": 1.9697630000000004
+      },
+      {
+        "same": false,
+        "start": 1796190900,
+        "risk": -3.0992219999999993,
+        "increment": -5.0975
+      },
+      {
+        "same": true,
+        "start": 1796196000,
+        "risk": 5.151030000000002,
+        "increment": -5.151030000000002
+      },
+      {
+        "same": true,
+        "start": 1796200500,
+        "risk": 5.142499999999998,
+        "increment": -5.142499999999998
+      },
+      {
+        "same": false,
+        "start": 1796202900,
+        "risk": -15.011890000000001,
+        "increment": -5.188109999999998
+      },
+      {
+        "same": true,
+        "start": 1796203200,
+        "risk": 5.157499999999999,
+        "increment": -5.157499999999999
+      },
+      {
+        "same": true,
+        "start": 1796203800,
+        "risk": 5.122499999999999,
+        "increment": -5.122499999999999
+      },
+      {
+        "same": true,
+        "start": 1796204400,
+        "risk": 5.164210000000001,
+        "increment": -5.164210000000001
+      },
+      {
+        "same": true,
+        "start": 1796205000,
+        "risk": 5.170000000000002,
+        "increment": -5.170000000000002
+      },
+      {
+        "same": true,
+        "start": 1796205600,
+        "risk": 5.112500000000001,
+        "increment": 3.9784100000000038
+      },
+      {
+        "same": false,
+        "start": 1796206500,
+        "risk": -2.302682000000001,
+        "increment": -5.080698999999999
+      },
+      {
+        "same": true,
+        "start": 1796207400,
+        "risk": 5.16,
+        "increment": -5.16
+      },
+      {
+        "same": true,
+        "start": 1796208600,
+        "risk": 5.059018,
+        "increment": -5.059018
+      },
+      {
+        "same": true,
+        "start": 1796211000,
+        "risk": 5.057500000000001,
+        "increment": 1.436007
+      },
+      {
+        "same": true,
+        "start": 1796214000,
+        "risk": 5.19,
+        "increment": -5.19
+      },
+      {
+        "same": true,
+        "start": 1796214900,
+        "risk": 5.19403,
+        "increment": -5.19403
+      },
+      {
+        "same": true,
+        "start": 1796215500,
+        "risk": 5.195449999999999,
+        "increment": 17.721217000000003
+      },
+      {
+        "same": true,
+        "start": 1796216700,
+        "risk": 5.145769999999999,
+        "increment": 6.847411999999991
+      },
+      {
+        "same": true,
+        "start": 1796217000,
+        "risk": 5.16037,
+        "increment": 8.786999000000002
+      },
+      {
+        "same": true,
+        "start": 1796217300,
+        "risk": 5.162499999999998,
+        "increment": -5.162499999999998
+      },
+      {
+        "same": false,
+        "start": 1796217600,
+        "risk": -7.772607999999998,
+        "increment": 7.772607999999998
+      },
+      {
+        "same": true,
+        "start": 1796218800,
+        "risk": 5.19116,
+        "increment": 16.055507
+      },
+      {
+        "same": false,
+        "start": 1796219700,
+        "risk": -5.480034999999999,
+        "increment": 5.480034999999999
+      },
+      {
+        "same": false,
+        "start": 1796220000,
+        "risk": -1.7818249999999978,
+        "increment": 1.7818249999999978
+      },
+      {
+        "same": true,
+        "start": 1796222400,
+        "risk": 5.15992,
+        "increment": -5.15992
+      },
+      {
+        "same": true,
+        "start": 1796222700,
+        "risk": 5.149999999999999,
+        "increment": -5.149999999999999
+      },
+      {
+        "same": true,
+        "start": 1796225700,
+        "risk": 5.175000000000001,
+        "increment": -5.175000000000001
+      },
+      {
+        "same": false,
+        "start": 1796226000,
+        "risk": -10.995133,
+        "increment": -5.172679999999996
+      },
+      {
+        "same": false,
+        "start": 1796226600,
+        "risk": -9.540883000000001,
+        "increment": -5.164999999999999
+      },
+      {
+        "same": true,
+        "start": 1796227800,
+        "risk": 5.114999999999998,
+        "increment": -5.114999999999998
+      },
+      {
+        "same": true,
+        "start": 1796228700,
+        "risk": 5.074989000000002,
+        "increment": 2.0678669999999997
+      },
+      {
+        "same": true,
+        "start": 1796229300,
+        "risk": 5.164999999999999,
+        "increment": -5.164999999999999
+      },
+      {
+        "same": false,
+        "start": 1796229900,
+        "risk": -22.96817,
+        "increment": 120.23997
+      },
+      {
+        "same": true,
+        "start": 1796234700,
+        "risk": 5.183150000000001,
+        "increment": 13.517590999999992
+      },
+      {
+        "same": true,
+        "start": 1796235600,
+        "risk": 5.169999999999998,
+        "increment": 10.455000000000002
+      },
+      {
+        "same": true,
+        "start": 1796236500,
+        "risk": 5.057487999999999,
+        "increment": -5.057487999999999
+      },
+      {
+        "same": false,
+        "start": 1796238900,
+        "risk": -17.00189,
+        "increment": -5.197499999999998
+      },
+      {
+        "same": true,
+        "start": 1796239500,
+        "risk": 5.184460000000001,
+        "increment": -5.184460000000001
+      },
+      {
+        "same": true,
+        "start": 1796240100,
+        "risk": 5.072488,
+        "increment": 1.9697630000000004
+      },
+      {
+        "same": true,
+        "start": 1796240400,
+        "risk": 5.226959999999998,
+        "increment": -5.226959999999998
+      },
+      {
+        "same": true,
+        "start": 1796240700,
+        "risk": 5.177500000000002,
+        "increment": -5.177500000000002
+      },
+      {
+        "same": false,
+        "start": 1796241000,
+        "risk": -2.6048079999999985,
+        "increment": 2.6048079999999985
+      },
+      {
+        "same": true,
+        "start": 1796241300,
+        "risk": 5.0299879999999995,
+        "increment": 0.6518279999999983
+      },
+      {
+        "same": true,
+        "start": 1796242200,
+        "risk": 5.216260000000002,
+        "increment": -5.216260000000002
+      },
+      {
+        "same": false,
+        "start": 1796242500,
+        "risk": -4.972818999999998,
+        "increment": -5.12622
+      },
+      {
+        "same": true,
+        "start": 1796242800,
+        "risk": 5.177500000000002,
+        "increment": -5.177500000000002
+      },
+      {
+        "same": true,
+        "start": 1796243100,
+        "risk": 5.195599999999999,
+        "increment": -5.195599999999999
+      },
+      {
+        "same": true,
+        "start": 1796243400,
+        "risk": 5.1226400000000005,
+        "increment": -5.1226400000000005
+      },
+      {
+        "same": false,
+        "start": 1796244300,
+        "risk": -2.604808000000002,
+        "increment": 2.604808000000002
+      },
+      {
+        "same": true,
+        "start": 1796244600,
+        "risk": 5.141079999999999,
+        "increment": -5.141079999999999
+      },
+      {
+        "same": true,
+        "start": 1796244900,
+        "risk": 5.219999999999999,
+        "increment": -5.219999999999999
+      },
+      {
+        "same": true,
+        "start": 1796246700,
+        "risk": 5.130449999999998,
+        "increment": -5.130449999999998
+      },
+      {
+        "same": true,
+        "start": 1796247600,
+        "risk": 5.105,
+        "increment": -5.105
+      },
+      {
+        "same": true,
+        "start": 1796247900,
+        "risk": 5.2175,
+        "increment": -5.2175
+      },
+      {
+        "same": false,
+        "start": 1796249100,
+        "risk": -8.866887999999998,
+        "increment": -5.160890000000002
+      },
+      {
+        "same": true,
+        "start": 1796249700,
+        "risk": 5.100000000000001,
+        "increment": 3.2333339999999993
+      },
+      {
+        "same": true,
+        "start": 1796251200,
+        "risk": 5.172499999999999,
+        "increment": 10.956532999999993
+      },
+      {
+        "same": true,
+        "start": 1796251500,
+        "risk": 5.205879999999999,
+        "increment": -5.205879999999999
+      },
+      {
+        "same": true,
+        "start": 1796254200,
+        "risk": 5.1675,
+        "increment": -5.1675
+      },
+      {
+        "same": false,
+        "start": 1796254500,
+        "risk": -1.2766139999999986,
+        "increment": 1.2766139999999986
+      },
+      {
+        "same": true,
+        "start": 1796256300,
+        "risk": 5.214999999999998,
+        "increment": 30.499285999999998
+      },
+      {
+        "same": false,
+        "start": 1796256600,
+        "risk": -14.045770000000001,
+        "increment": -5.184999999999999
+      },
+      {
+        "same": true,
+        "start": 1796256900,
+        "risk": 5.145,
+        "increment": 6.759762
+      },
+      {
+        "same": false,
+        "start": 1796257500,
+        "risk": -1.8089320000000022,
+        "increment": -5.068229000000002
+      },
+      {
+        "same": true,
+        "start": 1796257800,
+        "risk": 5.17625,
+        "increment": -5.17625
+      },
+      {
+        "same": false,
+        "start": 1796258100,
+        "risk": -4.495384999999999,
+        "increment": 4.495384999999999
+      },
+      {
+        "same": true,
+        "start": 1796258400,
+        "risk": 5.09,
+        "increment": -5.09
+      },
+      {
+        "same": false,
+        "start": 1796258700,
+        "risk": -8.728889,
+        "increment": -5.16
+      },
+      {
+        "same": true,
+        "start": 1796261700,
+        "risk": 5.122499999999999,
+        "increment": 4.681421999999998
+      },
+      {
+        "same": false,
+        "start": 1796262900,
+        "risk": -1.4360160000000022,
+        "increment": -5.057487999999999
+      },
+      {
+        "same": false,
+        "start": 1796264400,
+        "risk": -11.033797,
+        "increment": -5.17287
+      },
+      {
+        "same": true,
+        "start": 1796265900,
+        "risk": 5.094988999999998,
+        "increment": -5.094988999999998
+      },
+      {
+        "same": false,
+        "start": 1796266800,
+        "risk": -4.495384999999999,
+        "increment": -5.120000000000001
+      },
+      {
+        "same": true,
+        "start": 1796268600,
+        "risk": 5.20012,
+        "increment": -5.20012
+      },
+      {
+        "same": true,
+        "start": 1796269800,
+        "risk": 5.134999999999998,
+        "increment": 5.734566000000001
+      },
+      {
+        "same": true,
+        "start": 1796270100,
+        "risk": 5.19778,
+        "increment": 18.740316000000007
+      },
+      {
+        "same": true,
+        "start": 1796272800,
+        "risk": 5.099989000000001,
+        "increment": -5.099989000000001
+      },
+      {
+        "same": false,
+        "start": 1796288400,
+        "risk": -3.3720859999999995,
+        "increment": 3.3720859999999995
+      },
+      {
+        "same": false,
+        "start": 1796316600,
+        "risk": -1.4360160000000022,
+        "increment": 1.4360160000000022
+      },
+      {
+        "same": true,
+        "start": 1796361900,
+        "risk": 5.190000000000001,
+        "increment": -5.190000000000001
+      },
+      {
+        "same": true,
+        "start": 1796362200,
+        "risk": 5.162500000000001,
+        "increment": 9.123214999999995
+      },
+      {
+        "same": false,
+        "start": 1796363400,
+        "risk": -3.5750350000000033,
+        "increment": 3.5750350000000033
+      },
+      {
+        "same": false,
+        "start": 1796385600,
+        "risk": -3.372086000000003,
+        "increment": 3.372086000000003
+      },
+      {
+        "same": true,
+        "start": 1796385900,
+        "risk": 5.120000000000001,
+        "increment": -5.120000000000001
+      },
+      {
+        "same": true,
+        "start": 1796390400,
+        "risk": 5.199999999999999,
+        "increment": -5.199999999999999
+      },
+      {
+        "same": true,
+        "start": 1796390700,
+        "risk": 5.087500000000002,
+        "increment": 2.604807999999995
+      },
+      {
+        "same": true,
+        "start": 1796403900,
+        "risk": 5.172499999999999,
+        "increment": 10.956533
+      },
+      {
+        "same": true,
+        "start": 1796405400,
+        "risk": 5.132349999999999,
+        "increment": -5.132349999999999
+      },
+      {
+        "same": true,
+        "start": 1796406300,
+        "risk": 5.1175,
+        "increment": -5.1175
+      },
+      {
+        "same": false,
+        "start": 1796406600,
+        "risk": -4.316462999999999,
+        "increment": 4.316462999999999
+      },
+      {
+        "same": false,
+        "start": 1796458800,
+        "risk": -6.681291999999999,
+        "increment": -5.144290000000002
+      },
+      {
+        "same": false,
+        "start": 1796504400,
+        "risk": -7.2728259999999985,
+        "increment": -5.149370000000001
+      },
+      {
+        "same": true,
+        "start": 1796517300,
+        "risk": 5.129999999999999,
+        "increment": 5.286667000000001
+      },
+      {
+        "same": true,
+        "start": 1796517600,
+        "risk": 5.122499999999999,
+        "increment": 4.681422000000001
+      },
+      {
+        "same": true,
+        "start": 1796524500,
+        "risk": 5.145129999999999,
+        "increment": -5.145129999999999
+      },
+      {
+        "same": true,
+        "start": 1796529900,
+        "risk": 5.135,
+        "increment": 5.734566000000002
+      },
+      {
+        "same": false,
+        "start": 1796535000,
+        "risk": -3.3720859999999995,
+        "increment": 3.3720859999999995
+      },
+      {
+        "same": false,
+        "start": 1796536200,
+        "risk": -21.35693,
+        "increment": -5.2075
+      },
+      {
+        "same": true,
+        "start": 1796536800,
+        "risk": 5.145,
+        "increment": -5.145
+      },
+      {
+        "same": true,
+        "start": 1796538000,
+        "risk": 5.127500000000001,
+        "increment": 5.076581999999998
+      },
+      {
+        "same": false,
+        "start": 1796538600,
+        "risk": 5.138049999999998,
+        "increment": -5.138049999999998
+      },
+      {
+        "same": false,
+        "start": 1796540100,
+        "risk": -7.47401,
+        "increment": 7.47401
+      },
+      {
+        "same": true,
+        "start": 1796545200,
+        "risk": 5.127500000000001,
+        "increment": 5.076582000000002
+      },
+      {
+        "same": true,
+        "start": 1796547000,
+        "risk": 5.155000000000001,
+        "increment": 8.002894999999995
+      },
+      {
+        "same": false,
+        "start": 1796547300,
+        "risk": -3.6987820000000013,
+        "increment": -5.108059000000001
+      },
+      {
+        "same": true,
+        "start": 1796567100,
+        "risk": 5.153130000000001,
+        "increment": -5.153130000000001
+      },
+      {
+        "same": true,
+        "start": 1796577600,
+        "risk": 5.099989000000001,
+        "increment": -5.099989000000001
+      },
+      {
+        "same": false,
+        "start": 1796578200,
+        "risk": -9.123215000000002,
+        "increment": 9.123215000000002
+      },
+      {
+        "same": true,
+        "start": 1796584200,
+        "risk": 5.0961099999999995,
+        "increment": 3.0269549999999974
+      },
+      {
+        "same": true,
+        "start": 1796584500,
+        "risk": 5.099989,
+        "increment": 3.2333429999999987
+      },
+      {
+        "same": true,
+        "start": 1796584800,
+        "risk": 5.1525,
+        "increment": -5.1525
+      },
+      {
+        "same": false,
+        "start": 1796585100,
+        "risk": -2.6048079999999985,
+        "increment": -5.087500000000002
+      },
+      {
+        "same": true,
+        "start": 1796585400,
+        "risk": 5.155000000000001,
+        "increment": -5.155000000000001
+      },
+      {
+        "same": false,
+        "start": 1796585700,
+        "risk": -23.11875,
+        "increment": -5.219270000000002
+      },
+      {
+        "same": true,
+        "start": 1796588700,
+        "risk": 5.215,
+        "increment": 30.499286000000005
+      },
+      {
+        "same": true,
+        "start": 1796589300,
+        "risk": 5.157499999999999,
+        "increment": 8.356014000000002
+      },
+      {
+        "same": false,
+        "start": 1796592300,
+        "risk": -3.538678000000001,
+        "increment": -5.10539
+      },
+      {
+        "same": false,
+        "start": 1796592900,
+        "risk": -5.730919,
+        "increment": -5.192499999999999
+      },
+      {
+        "same": true,
+        "start": 1796593500,
+        "risk": 5.170000000000002,
+        "increment": -5.170000000000002
+      },
+      {
+        "same": false,
+        "start": 1796593800,
+        "risk": -1.4360160000000022,
+        "increment": 1.4360160000000022
+      },
+      {
+        "same": true,
+        "start": 1796601300,
+        "risk": 5.209999999999999,
+        "increment": 26.04
+      },
+      {
+        "same": true,
+        "start": 1796601600,
+        "risk": 5.164999999999999,
+        "increment": -5.164999999999999
+      },
+      {
+        "same": true,
+        "start": 1796603100,
+        "risk": 5.097489,
+        "increment": -5.097489
+      },
+      {
+        "same": true,
+        "start": 1796603400,
+        "risk": 5.099999999999998,
+        "increment": 3.233334000000003
+      },
+      {
+        "same": true,
+        "start": 1796603700,
+        "risk": 5.182500000000001,
+        "increment": 13.336018999999997
+      },
+      {
+        "same": true,
+        "start": 1796615400,
+        "risk": 5.202480000000001,
+        "increment": -5.202480000000001
+      },
+      {
+        "same": true,
+        "start": 1796616000,
+        "risk": 5.151019999999999,
+        "increment": -5.151019999999999
+      },
+      {
+        "same": true,
+        "start": 1796616300,
+        "risk": 5.129899999999999,
+        "increment": -5.129899999999999
+      },
+      {
+        "same": false,
+        "start": 1796623500,
+        "risk": -7.862707000000002,
+        "increment": 7.862707000000002
+      },
+      {
+        "same": true,
+        "start": 1796627400,
+        "risk": 5.1175,
+        "increment": 4.316462999999995
+      },
+      {
+        "same": true,
+        "start": 1796628000,
+        "risk": 5.145,
+        "increment": 6.759761999999995
+      },
+      {
+        "same": true,
+        "start": 1796628900,
+        "risk": 5.17,
+        "increment": -5.17
+      },
+      {
+        "same": true,
+        "start": 1796631600,
+        "risk": 5.175000000000001,
+        "increment": -5.175000000000001
+      },
+      {
+        "same": false,
+        "start": 1796634000,
+        "risk": -5.973611999999999,
+        "increment": 5.973611999999999
+      },
+      {
+        "same": false,
+        "start": 1796634600,
+        "risk": -6.759762,
+        "increment": 6.759762
+      },
+      {
+        "same": true,
+        "start": 1796634900,
+        "risk": 5.122340000000001,
+        "increment": -5.122340000000001
+      },
+      {
+        "same": true,
+        "start": 1796635800,
+        "risk": 5.101479999999999,
+        "increment": 3.3150200000000005
+      },
+      {
+        "same": false,
+        "start": 1796638500,
+        "risk": -7.349999999999998,
+        "increment": -5.150000000000002
+      },
+      {
+        "same": false,
+        "start": 1796639400,
+        "risk": -2.228066999999999,
+        "increment": 3.0992309999999983
+      },
+      {
+        "same": false,
+        "start": 1796642100,
+        "risk": -6.851342999999998,
+        "increment": -5.145800000000001
+      },
+      {
+        "same": false,
+        "start": 1796643600,
+        "risk": -5.286667000000001,
+        "increment": -5.129999999999999
+      },
+      {
+        "same": true,
+        "start": 1796651400,
+        "risk": 5.092500000000001,
+        "increment": 2.8440080000000023
+      },
+      {
+        "same": false,
+        "start": 1796651700,
+        "risk": 1.0725000000000011,
+        "increment": -5.1325
+      },
+      {
+        "same": true,
+        "start": 1796665500,
+        "risk": 5.151959999999999,
+        "increment": -5.151959999999999
+      },
+      {
+        "same": false,
+        "start": 1796672100,
+        "risk": -8.002894999999999,
+        "increment": 8.002894999999999
+      },
+      {
+        "same": true,
+        "start": 1796672700,
+        "risk": 5.085000000000001,
+        "increment": -5.085000000000001
+      },
+      {
+        "same": false,
+        "start": 1796674800,
+        "risk": -5.379144999999998,
+        "increment": -5.1310600000000015
+      },
+      {
+        "same": true,
+        "start": 1796675100,
+        "risk": 5.145,
+        "increment": -5.145
+      },
+      {
+        "same": false,
+        "start": 1796676000,
+        "risk": -3.0992309999999996,
+        "increment": -5.0974889999999995
+      },
+      {
+        "same": true,
+        "start": 1796677200,
+        "risk": 5.107499999999998,
+        "increment": 3.6644299999999994
+      },
+      {
+        "same": false,
+        "start": 1796677500,
+        "risk": -5.734566000000001,
+        "increment": 5.734566000000001
+      },
+      {
+        "same": false,
+        "start": 1796679000,
+        "risk": -6.223637,
+        "increment": -5.140000000000001
+      },
+      {
+        "same": true,
+        "start": 1796680800,
+        "risk": 5.1875,
+        "increment": 14.8125
+      },
+      {
+        "same": true,
+        "start": 1796681100,
+        "risk": 5.154050000000002,
+        "increment": -5.154050000000002
+      },
+      {
+        "same": false,
+        "start": 1796681700,
+        "risk": -2.604808000000002,
+        "increment": 2.604808000000002
+      },
+      {
+        "same": true,
+        "start": 1796682600,
+        "risk": 5.127500000000001,
+        "increment": 5.076581999999998
+      },
+      {
+        "same": true,
+        "start": 1796682900,
+        "risk": 5.202500000000001,
+        "increment": -5.202500000000001
+      },
+      {
+        "same": false,
+        "start": 1796683800,
+        "risk": -13.232879999999998,
+        "increment": -5.182120000000001
+      },
+      {
+        "same": true,
+        "start": 1796686800,
+        "risk": 5.129900000000001,
+        "increment": 5.2782639999999965
+      },
+      {
+        "same": true,
+        "start": 1796687100,
+        "risk": 5.220389999999998,
+        "increment": 37.00268700000001
+      },
+      {
+        "same": true,
+        "start": 1796688600,
+        "risk": 5.15,
+        "increment": -5.15
+      },
+      {
+        "same": true,
+        "start": 1796692500,
+        "risk": 5.125,
+        "increment": -5.125
+      },
+      {
+        "same": true,
+        "start": 1796693700,
+        "risk": 5.147500000000001,
+        "increment": 7.047621999999997
+      },
+      {
+        "same": false,
+        "start": 1796694900,
+        "risk": -9.984016,
+        "increment": -5.1675
+      },
+      {
+        "same": true,
+        "start": 1796703300,
+        "risk": 5.149999999999999,
+        "increment": 7.350000000000001
+      },
+      {
+        "same": true,
+        "start": 1796706000,
+        "risk": 5.17393,
+        "increment": -5.17393
+      },
+      {
+        "same": false,
+        "start": 1796710800,
+        "risk": -5.973611999999999,
+        "increment": 5.973611999999999
+      },
+      {
+        "same": false,
+        "start": 1796712300,
+        "risk": -5.4448570000000025,
+        "increment": -5.131809999999998
+      },
+      {
+        "same": true,
+        "start": 1796713800,
+        "risk": 5.125,
+        "increment": -5.125
+      },
+      {
+        "same": true,
+        "start": 1796715300,
+        "risk": 5.09,
+        "increment": 2.7225000000000037
+      },
+      {
+        "same": false,
+        "start": 1796721600,
+        "risk": -3.233334000000003,
+        "increment": -5.099999999999998
+      },
+      {
+        "same": true,
+        "start": 1796721900,
+        "risk": 5.112500000000001,
+        "increment": 3.9784100000000002
+      },
+      {
+        "same": false,
+        "start": 1796722200,
+        "risk": -6.7597619999999985,
+        "increment": 6.7597619999999985
+      },
+      {
+        "same": true,
+        "start": 1796722800,
+        "risk": 5.140000000000001,
+        "increment": -5.140000000000001
+      },
+      {
+        "same": true,
+        "start": 1796726700,
+        "risk": 5.079989000000001,
+        "increment": 2.272950999999999
+      },
+      {
+        "same": false,
+        "start": 1796734800,
+        "risk": -2.7225,
+        "increment": 2.7225
+      },
+      {
+        "same": true,
+        "start": 1796735400,
+        "risk": 5.075977999999999,
+        "increment": 2.107118
+      },
+      {
+        "same": true,
+        "start": 1796735700,
+        "risk": 5.199999999999999,
+        "increment": -5.199999999999999
+      },
+      {
+        "same": false,
+        "start": 1796736000,
+        "risk": -7.350000000000001,
+        "increment": -5.149999999999999
+      },
+      {
+        "same": true,
+        "start": 1796736300,
+        "risk": 5.1525,
+        "increment": -5.1525
+      },
+      {
+        "same": true,
+        "start": 1796736600,
+        "risk": 5.162500000000001,
+        "increment": 9.123214999999995
+      },
+      {
+        "same": false,
+        "start": 1796736900,
+        "risk": -2.969526000000002,
+        "increment": -5.094988999999998
+      },
+      {
+        "same": false,
+        "start": 1796737800,
+        "risk": -13.032916,
+        "increment": -5.181370000000001
+      },
+      {
+        "same": true,
+        "start": 1796739000,
+        "risk": 5.074999999999999,
+        "increment": -5.074999999999999
+      },
+      {
+        "same": false,
+        "start": 1796739900,
+        "risk": -9.02729,
+        "increment": -5.161899999999999
+      },
+      {
+        "same": true,
+        "start": 1796743500,
+        "risk": 5.147729999999999,
+        "increment": 7.0756039999999985
+      },
+      {
+        "same": false,
+        "start": 1796748300,
+        "risk": -3.818572000000003,
+        "increment": 3.818572000000003
+      },
+      {
+        "same": false,
+        "start": 1796749500,
+        "risk": -4.875,
+        "increment": -5.125
+      },
+      {
+        "same": true,
+        "start": 1796749800,
+        "risk": 5.160239999999998,
+        "increment": -5.160239999999998
+      },
+      {
+        "same": false,
+        "start": 1796750100,
+        "risk": -5.973612000000003,
+        "increment": 5.973612000000003
+      },
+      {
+        "same": false,
+        "start": 1796755500,
+        "risk": -2.8440080000000005,
+        "increment": -5.092499999999999
+      },
+      {
+        "same": false,
+        "start": 1796756400,
+        "risk": -4.495384999999999,
+        "increment": 4.495384999999999
+      },
+      {
+        "same": true,
+        "start": 1796756700,
+        "risk": 5.092500000000001,
+        "increment": 2.8440080000000023
+      },
+      {
+        "same": true,
+        "start": 1796760600,
+        "risk": 5.1325,
+        "increment": 5.505797999999999
+      },
+      {
+        "same": true,
+        "start": 1796760900,
+        "risk": 5.129999999999999,
+        "increment": -5.129999999999999
+      },
+      {
+        "same": true,
+        "start": 1796761200,
+        "risk": 5.113859999999999,
+        "increment": -5.113859999999999
+      },
+      {
+        "same": true,
+        "start": 1796761500,
+        "risk": 5.207639999999998,
+        "increment": -5.207639999999998
+      },
+      {
+        "same": false,
+        "start": 1796761800,
+        "risk": -2.067866999999998,
+        "increment": -5.074989000000002
+      },
+      {
+        "same": true,
+        "start": 1796763000,
+        "risk": 5.192499999999999,
+        "increment": -5.192499999999999
+      },
+      {
+        "same": true,
+        "start": 1796763600,
+        "risk": 5.18,
+        "increment": -5.18
+      },
+      {
+        "same": true,
+        "start": 1796764500,
+        "risk": 5.212500000000002,
+        "increment": -5.212500000000002
+      },
+      {
+        "same": true,
+        "start": 1796764800,
+        "risk": 5.132500000000001,
+        "increment": 5.505797999999999
+      },
+      {
+        "same": true,
+        "start": 1796765400,
+        "risk": 5.16,
+        "increment": 8.728888999999995
+      },
+      {
+        "same": false,
+        "start": 1796766000,
+        "risk": -1.2766140000000004,
+        "increment": 1.2766140000000004
+      },
+      {
+        "same": false,
+        "start": 1796766600,
+        "risk": -1.8771519999999988,
+        "increment": 1.8771519999999988
+      },
+      {
+        "same": true,
+        "start": 1796772600,
+        "risk": 5.212499999999999,
+        "increment": -5.212499999999999
+      },
+      {
+        "same": true,
+        "start": 1796772900,
+        "risk": 5.100000000000001,
+        "increment": -5.100000000000001
+      },
+      {
+        "same": true,
+        "start": 1796774700,
+        "risk": 5.155000000000001,
+        "increment": -5.155000000000001
+      },
+      {
+        "same": true,
+        "start": 1796775300,
+        "risk": 5.137499999999999,
+        "increment": 5.973611999999996
+      },
+      {
+        "same": true,
+        "start": 1796775600,
+        "risk": 5.0875,
+        "increment": 2.6048079999999985
+      },
+      {
+        "same": true,
+        "start": 1796775900,
+        "risk": 5.0875,
+        "increment": -5.0875
+      },
+      {
+        "same": false,
+        "start": 1796776200,
+        "risk": -3.2333339999999993,
+        "increment": 3.2333339999999993
+      },
+      {
+        "same": true,
+        "start": 1796779800,
+        "risk": 5.099989000000001,
+        "increment": 3.233343000000005
+      },
+      {
+        "same": false,
+        "start": 1796780400,
+        "risk": -14.045770000000001,
+        "increment": -5.184999999999999
+      },
+      {
+        "same": false,
+        "start": 1796781600,
+        "risk": -4.681422000000001,
+        "increment": 4.681422000000001
+      },
+      {
+        "same": false,
+        "start": 1796785200,
+        "risk": -3.0633509999999973,
+        "increment": -5.096809
+      },
+      {
+        "same": true,
+        "start": 1796786100,
+        "risk": 5.109999999999999,
+        "increment": 3.818572000000003
+      },
+      {
+        "same": true,
+        "start": 1796786400,
+        "risk": 5.190000000000001,
+        "increment": 15.643334000000003
+      },
+      {
+        "same": true,
+        "start": 1796787600,
+        "risk": 5.235680000000002,
+        "increment": -5.235680000000002
+      },
+      {
+        "same": true,
+        "start": 1796791200,
+        "risk": 5.045000000000002,
+        "increment": 1.0525609999999972
+      },
+      {
+        "same": true,
+        "start": 1796791500,
+        "risk": 5.120000000000001,
+        "increment": 4.495384999999995
+      },
+      {
+        "same": false,
+        "start": 1796791800,
+        "risk": -2.665066000000003,
+        "increment": 2.665066000000003
+      },
+      {
+        "same": false,
+        "start": 1796792700,
+        "risk": -1.7818249999999978,
+        "increment": -5.067489000000002
+      },
+      {
+        "same": true,
+        "start": 1796793600,
+        "risk": 5.033360000000002,
+        "increment": 0.7366399999999942
+      },
+      {
+        "same": true,
+        "start": 1796794200,
+        "risk": 5.147539999999999,
+        "increment": -5.147539999999999
+      },
+      {
+        "same": true,
+        "start": 1796796300,
+        "risk": 5.067499999999999,
+        "increment": 1.7818160000000027
+      },
+      {
+        "same": true,
+        "start": 1796796900,
+        "risk": 5.112489,
+        "increment": -5.112489
+      },
+      {
+        "same": true,
+        "start": 1796797800,
+        "risk": 5.142939999999999,
+        "increment": 6.533572000000003
+      },
+      {
+        "same": false,
+        "start": 1796802900,
+        "risk": -7.350000000000001,
+        "increment": -5.149999999999999
+      },
+      {
+        "same": true,
+        "start": 1796804100,
+        "risk": 5.141079999999999,
+        "increment": 6.3361930000000015
+      },
+      {
+        "same": true,
+        "start": 1796807700,
+        "risk": 5.169999999999998,
+        "increment": 10.455000000000002
+      },
+      {
+        "same": true,
+        "start": 1796809800,
+        "risk": 5.13636,
+        "increment": -5.13636
+      },
+      {
+        "same": false,
+        "start": 1796810100,
+        "risk": -1.1439780000000006,
+        "increment": -5.048116
+      },
+      {
+        "same": true,
+        "start": 1796811000,
+        "risk": 5.16,
+        "increment": -5.16
+      },
+      {
+        "same": true,
+        "start": 1796814000,
+        "risk": 5.125000000000002,
+        "increment": 4.875
+      },
+      {
+        "same": false,
+        "start": 1796814300,
+        "risk": -19.589,
+        "increment": -5.212499999999999
+      },
+      {
+        "same": true,
+        "start": 1796814900,
+        "risk": 5.190000000000001,
+        "increment": 15.643334000000007
+      },
+      {
+        "same": true,
+        "start": 1796815200,
+        "risk": 5.129999999999999,
+        "increment": -5.129999999999999
+      },
+      {
+        "same": true,
+        "start": 1796816700,
+        "risk": 5.177500000000002,
+        "increment": -5.177500000000002
+      },
+      {
+        "same": false,
+        "start": 1796817300,
+        "risk": -22.994719000000003,
+        "increment": -5.2225
+      },
+      {
+        "same": true,
+        "start": 1796817600,
+        "risk": 5.1675,
+        "increment": 9.984015999999997
+      },
+      {
+        "same": true,
+        "start": 1796817900,
+        "risk": 5.127500000000001,
+        "increment": 5.076581999999998
+      },
+      {
+        "same": false,
+        "start": 1796818200,
+        "risk": -5.505797999999999,
+        "increment": -5.1325
+      },
+      {
+        "same": true,
+        "start": 1796822700,
+        "risk": 5.16,
+        "increment": -5.16
+      },
+      {
+        "same": true,
+        "start": 1796823000,
+        "risk": 5.112489,
+        "increment": 3.978418999999999
+      },
+      {
+        "same": true,
+        "start": 1796825100,
+        "risk": 5.150000000000002,
+        "increment": -5.150000000000002
+      },
+      {
+        "same": true,
+        "start": 1796826000,
+        "risk": 5.216660000000001,
+        "increment": -5.216660000000001
+      },
+      {
+        "same": false,
+        "start": 1796829900,
+        "risk": -8.728889,
+        "increment": -5.16
+      },
+      {
+        "same": false,
+        "start": 1796832900,
+        "risk": -6.485407000000002,
+        "increment": 6.485407000000002
+      },
+      {
+        "same": true,
+        "start": 1796833200,
+        "risk": 5.037499999999998,
+        "increment": 0.8448530000000041
+      },
+      {
+        "same": false,
+        "start": 1796834400,
+        "risk": -4.906209999999998,
+        "increment": -5.1253899999999994
+      },
+      {
+        "same": true,
+        "start": 1796835000,
+        "risk": 5.115000000000002,
+        "increment": 4.144259999999996
+      },
+      {
+        "same": true,
+        "start": 1796835900,
+        "risk": 5.157499999999999,
+        "increment": -5.157499999999999
+      },
+      {
+        "same": false,
+        "start": 1796839800,
+        "risk": -18.612023999999998,
+        "increment": -5.197500000000002
+      },
+      {
+        "same": true,
+        "start": 1796840100,
+        "risk": 5.125,
+        "increment": -5.125
+      },
+      {
+        "same": true,
+        "start": 1796841600,
+        "risk": 5.155000000000001,
+        "increment": -5.155000000000001
+      },
+      {
+        "same": true,
+        "start": 1796851800,
+        "risk": 5.049999999999999,
+        "increment": -5.049999999999999
+      },
+      {
+        "same": false,
+        "start": 1796856900,
+        "risk": -8.356014000000002,
+        "increment": -5.157499999999999
+      },
+      {
+        "same": true,
+        "start": 1796857500,
+        "risk": 5.125,
+        "increment": 4.8750000000000036
+      },
+      {
+        "same": false,
+        "start": 1796858700,
+        "risk": -7.113950000000003,
+        "increment": 7.113950000000003
+      },
+      {
+        "same": false,
+        "start": 1796859900,
+        "risk": -9.123215,
+        "increment": -5.1625
+      },
+      {
+        "same": true,
+        "start": 1796860500,
+        "risk": 5.137499999999999,
+        "increment": -5.137499999999999
+      }
+    ]
+  },
+  "dec11": {
+    "p": {
+      "fills": 388,
+      "windows": 177,
+      "maker": 39,
+      "taker50": 130,
+      "bothFullMaker": 0,
+      "partialsWithMaker": 17,
+      "partialSame": 17,
+      "near50": 16,
+      "withinOneSecond": 15,
+      "smallMarkets": 55,
+      "afterBase": 48,
+      "firstOpposite": 22,
+      "firstSame": 26,
+      "noPrior": 7,
+      "smallFills": 114,
+      "sameFirst": {
+        "n": 8,
+        "reducedRisk": 0,
+        "increasedRisk": 8,
+        "increment": 28.341461999999993
+      },
+      "oppositeFirst": {
+        "n": 8,
+        "reducedRisk": 8,
+        "increasedRisk": 0,
+        "increment": 22.99938000000001
+      }
+    },
+    "examples": [
+      {
+        "start": 1796948400,
+        "qty": 50,
+        "same": true,
+        "maker": 17,
+        "taker": 33,
+        "delta": 0
+      },
+      {
+        "start": 1796953500,
+        "qty": 50,
+        "same": true,
+        "maker": 11.68,
+        "taker": 38.32,
+        "delta": 0
+      },
+      {
+        "start": 1796970900,
+        "qty": 50,
+        "same": true,
+        "maker": 45,
+        "taker": 5,
+        "delta": 0
+      },
+      {
+        "start": 1796987700,
+        "qty": 49.99185200000001,
+        "same": true,
+        "maker": 33.551852000000004,
+        "taker": 16.44,
+        "delta": 0
+      },
+      {
+        "start": 1796988600,
+        "qty": 49.504815,
+        "same": true,
+        "maker": 19.504815,
+        "taker": 30,
+        "delta": 0
+      },
+      {
+        "start": 1796989800,
+        "qty": 49.993704,
+        "same": true,
+        "maker": 19.913704000000003,
+        "taker": 30.08,
+        "delta": 0
+      },
+      {
+        "start": 1796990400,
+        "qty": 49.982963999999996,
+        "same": true,
+        "maker": 44.982963999999996,
+        "taker": 5,
+        "delta": 1
+      },
+      {
+        "start": 1797000000,
+        "qty": 49.972224,
+        "same": true,
+        "maker": 44.972224,
+        "taker": 5,
+        "delta": 0
+      },
+      {
+        "start": 1797003600,
+        "qty": 49.992964,
+        "same": true,
+        "maker": 46.352964,
+        "taker": 3.64,
+        "delta": 0
+      },
+      {
+        "start": 1797003900,
+        "qty": 50,
+        "same": true,
+        "maker": 21.27,
+        "taker": 28.73,
+        "delta": 0
+      },
+      {
+        "start": 1797004500,
+        "qty": 50,
+        "same": true,
+        "maker": 15,
+        "taker": 35,
+        "delta": 0
+      },
+      {
+        "start": 1797008400,
+        "qty": 49.993704,
+        "same": true,
+        "maker": 19.893704,
+        "taker": 30.1,
+        "delta": 1
+      },
+      {
+        "start": 1797012600,
+        "qty": 50,
+        "same": true,
+        "maker": 10,
+        "taker": 40,
+        "delta": 0
+      },
+      {
+        "start": 1797014400,
+        "qty": 50,
+        "same": true,
+        "maker": 31.53,
+        "taker": 18.47,
+        "delta": 0
+      },
+      {
+        "start": 1797015300,
+        "qty": 49.997408,
+        "same": true,
+        "maker": 33.247408,
+        "taker": 16.75,
+        "delta": 0
+      },
+      {
+        "start": 1797019200,
+        "qty": 49.984446,
+        "same": true,
+        "maker": 39.984446,
+        "taker": 10,
+        "delta": 2
+      },
+      {
+        "start": 1797020100,
+        "qty": 50,
+        "same": true,
+        "maker": 40,
+        "taker": 10,
+        "delta": 3
+      }
+    ],
+    "added": [
+      {
+        "same": true,
+        "start": 1796947200,
+        "risk": 5.102499999999999,
+        "increment": -5.102499999999999
+      },
+      {
+        "same": true,
+        "start": 1796947800,
+        "risk": 5.197500000000002,
+        "increment": 18.612023999999995
+      },
+      {
+        "same": true,
+        "start": 1796948100,
+        "risk": 5.0883600000000015,
+        "increment": 2.645024999999997
+      },
+      {
+        "same": true,
+        "start": 1796948700,
+        "risk": 5.114999999999998,
+        "increment": 4.144259999999999
+      },
+      {
+        "same": false,
+        "start": 1796951400,
+        "risk": -2.0678670000000032,
+        "increment": 2.0678670000000032
+      },
+      {
+        "same": true,
+        "start": 1796952900,
+        "risk": 5.125219999999999,
+        "increment": 4.892779999999998
+      },
+      {
+        "same": true,
+        "start": 1796954400,
+        "risk": 5.11448,
+        "increment": -5.11448
+      },
+      {
+        "same": false,
+        "start": 1796961600,
+        "risk": -5.286667000000001,
+        "increment": -5.129999999999999
+      },
+      {
+        "same": false,
+        "start": 1796963700,
+        "risk": -2.604808000000002,
+        "increment": -5.087499999999999
+      },
+      {
+        "same": false,
+        "start": 1796965500,
+        "risk": -12.063880000000001,
+        "increment": 12.063880000000001
+      },
+      {
+        "same": false,
+        "start": 1796967300,
+        "risk": -8.356014000000002,
+        "increment": 8.356014000000002
+      },
+      {
+        "same": true,
+        "start": 1796967900,
+        "risk": 5.174999999999999,
+        "increment": -5.174999999999999
+      },
+      {
+        "same": false,
+        "start": 1796969100,
+        "risk": -6.759762000000002,
+        "increment": 6.759762000000002
+      },
+      {
+        "same": true,
+        "start": 1796973000,
+        "risk": 5.182870000000001,
+        "increment": 13.439353000000004
+      },
+      {
+        "same": false,
+        "start": 1796973600,
+        "risk": -1.125348999999999,
+        "increment": 1.125348999999999
+      },
+      {
+        "same": false,
+        "start": 1796974500,
+        "risk": -2.8440079999999988,
+        "increment": 2.8440079999999988
+      }
+    ]
+  },
+  "50 shares": [
+    {
+      "shift": 0,
+      "n": 130,
+      "same": 107,
+      "above2bp": 53
+    },
+    {
+      "shift": 1,
+      "n": 130,
+      "same": 116,
+      "above2bp": 62
+    },
+    {
+      "shift": 2,
+      "n": 130,
+      "same": 111,
+      "above2bp": 49
+    },
+    {
+      "shift": 5,
+      "n": 130,
+      "same": 71,
+      "above2bp": 22
+    },
+    {
+      "shift": 10,
+      "n": 130,
+      "same": 46,
+      "above2bp": 9
+    }
+  ],
+  "5 USD": [
+    {
+      "shift": 0,
+      "n": 114,
+      "same": 100,
+      "above2bp": 58
+    },
+    {
+      "shift": 1,
+      "n": 114,
+      "same": 100,
+      "above2bp": 50
+    },
+    {
+      "shift": 2,
+      "n": 114,
+      "same": 80,
+      "above2bp": 36
+    },
+    {
+      "shift": 5,
+      "n": 114,
+      "same": 60,
+      "above2bp": 13
+    },
+    {
+      "shift": 10,
+      "n": 114,
+      "same": 50,
+      "above2bp": 10
+    }
+  ]
+}

@@ -1,0 +1,134 @@
+"""
+Model B 扣成本盈亏回测 —— 这个短周期方向信号，扣掉价差/手续费后到底能不能赚钱？
+
+    python -m training.backtest_b_pnl [--valid-frac 0.2] [--cost-frac 1.0] [--fee-bps 0]
+
+training/backtest_b.py 只看"确认后上涨率/分桶单调性"这类信号质量指标，logloss/AUC
+好看不代表能盈利。本脚本把信号翻译成真实交易并扣成本，给出净 ROI / 净 PnL。
+
+交易建模（样本外验证尾段，训练时未见）
+--------------------------------------
+Model B 输出 P(mid 在 horizon 内上涨)。对每个快照：
+  • P(up) ≥ 阈值        → 做多 token：按 ask 买入，持有 horizon，按 bid 卖出
+  • P(up) ≤ 1−阈值      → 做空(买对手 token)：对称，从 −Δmid 获利
+  • 否则不交易
+
+单份 P&L（绝对价格单位，每 1 share）：
+    做多： pnl = Δmid − 成本
+    做空： pnl = −Δmid − 成本
+其中 Δmid = mid · forward_mid_return（样本已实现的 mid 收益）。
+
+成本模型
+--------
+Polymarket 现货撮合当前无显式手续费，主要成本是买卖价差：taker 进场吃 ask、
+出场打 bid，一个来回穿越 ≈ 一个完整 spread。
+    成本 = cost_frac · spread  +  fee_bps/1e4 · 进场价
+  --cost-frac 1.0 (默认) = 双边全 taker 最保守；0.5 = 出场按 maker 只付半价差。
+
+每笔投入资本 ≈ 进场价(≈mid)，ROI = pnl / 进场价。报告 gross(不扣成本) 与 net
+对比，直观看到成本吃掉多少。若各阈值 net ROI 普遍 ≤ 0 → 没有可盈利 edge，别上实盘。
+"""
+import argparse
+import logging
+
+import numpy as np
+
+from training import dataset_b as ds_mod
+from model.market_flow_lgbm import MarketFlowLGBMModel
+from utils.logger import setup_logging
+
+log = logging.getLogger(__name__)
+
+_THRESHOLDS = [0.50, 0.52, 0.55, 0.58, 0.60, 0.65, 0.70]
+_MIN_PRICE, _MAX_PRICE = 0.10, 0.90
+_MAX_SPREAD = 0.10   # 跳过价差异常宽的快照（不可成交/脏数据）
+
+
+def _trades(rows, model, threshold, cost_frac, fee_bps, long_short):
+    """回放样本外，产出逐笔 (net_ret, gross_ret, win) 记录。"""
+    fee = fee_bps / 1e4
+    recs = []
+    for feats, fwd_ret in rows:
+        if fwd_ret is None or np.isnan(fwd_ret):
+            continue
+        mid = float(feats.get("mid") or 0.0)
+        spread = float(feats.get("spread") or 0.0)
+        if not (_MIN_PRICE <= mid <= _MAX_PRICE) or spread <= 0 or spread > _MAX_SPREAD:
+            continue
+
+        p_up = model.predict_prob_up_move(feats)
+        if p_up >= threshold:
+            direction = +1                      # 做多
+        elif long_short and p_up <= (1.0 - threshold):
+            direction = -1                      # 做空(买对手 token)
+        else:
+            continue
+
+        entry = mid + spread / 2.0              # 吃 ask 进场
+        d_mid = mid * fwd_ret                   # 已实现 mid 变动(绝对)
+        cost = cost_frac * spread + fee * entry
+        gross = direction * d_mid               # 不扣成本的方向盈亏
+        net = gross - cost
+        recs.append((net / entry, gross / entry, 1 if net > 0 else 0))
+    return recs
+
+
+def _summ(recs):
+    if not recs:
+        return dict(n=0, hit=0.0, net_roi=0.0, gross_roi=0.0, net_pnl=0.0, sharpe=0.0)
+    a = np.array(recs, dtype=float)
+    net, gross, win = a[:, 0], a[:, 1], a[:, 2]
+    return dict(
+        n=len(recs),
+        hit=float(win.mean()),
+        net_roi=float(net.mean()),          # 每笔平均净收益率(=ROI/笔)
+        gross_roi=float(gross.mean()),
+        net_pnl=float(net.sum()),           # 以"每笔投入1单位资本"计的累计净盈亏
+        sharpe=float(net.mean() / net.std()) if net.std() > 0 else 0.0,
+    )
+
+
+def run(valid_frac=0.2, cost_frac=1.0, fee_bps=0.0) -> None:
+    full = ds_mod.load()
+    _, valid = ds_mod.time_split(full, valid_frac)
+    model = MarketFlowLGBMModel()
+
+    rows = list(zip(
+        [valid.X.iloc[i].to_dict() for i in range(len(valid))],
+        valid.meta["forward_mid_return"].tolist(),
+    ))
+    base_up = float(valid.y.mean())
+    log.info(f"回测样本(样本外): {len(rows)}  上涨基准={base_up:.1%}  "
+             f"成本模型: cost_frac={cost_frac}×spread + fee={fee_bps}bps")
+
+    for mode, ls in (("做多+做空", True), ("仅做多", False)):
+        log.info("=" * 78)
+        log.info(f"[{mode}] 阈值扫描 (net = 扣成本, gross = 不扣成本):")
+        log.info(f"{'阈值':>6} {'笔数':>7} {'占比':>7} {'胜率':>7} "
+                 f"{'gross ROI/笔':>13} {'net ROI/笔':>12} {'净累计PnL':>11} {'Sharpe':>8}")
+        for th in _THRESHOLDS:
+            recs = _trades(rows, model, th, cost_frac, fee_bps, ls)
+            s = _summ(recs)
+            share = s["n"] / len(rows) if rows else 0.0
+            log.info(f"{th:>6.2f} {s['n']:>7d} {share:>6.1%} {s['hit']:>6.1%} "
+                     f"{s['gross_roi']:>+12.3%} {s['net_roi']:>+11.3%} "
+                     f"{s['net_pnl']:>+10.2f} {s['sharpe']:>8.2f}")
+    log.info("=" * 78)
+    log.info("解读: net ROI/笔 = 单笔平均净收益率。若各阈值 net ROI ≤ 0 或随阈值上升不改善，"
+             "说明扣掉价差后无可盈利 edge —— 别上实盘。对比 gross vs net 可看出成本吃掉多少。")
+
+
+def main() -> None:
+    setup_logging()
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--valid-frac", type=float, default=0.2)
+    ap.add_argument("--cost-frac", type=float, default=1.0,
+                    help="价差成本系数: 1.0=双边全taker(默认), 0.5=出场按maker只付半价差")
+    ap.add_argument("--fee-bps", type=float, default=0.0,
+                    help="额外手续费(基点, 按进场名义), Polymarket 现货默认 0")
+    args = ap.parse_args()
+    run(valid_frac=args.valid_frac, cost_frac=args.cost_frac, fee_bps=args.fee_bps)
+
+
+if __name__ == "__main__":
+    main()

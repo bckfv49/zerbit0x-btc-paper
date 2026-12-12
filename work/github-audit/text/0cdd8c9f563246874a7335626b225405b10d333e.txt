@@ -1,0 +1,67 @@
+import os
+import sys
+from pathlib import Path
+
+from dotenv import load_dotenv
+
+parent_dir = Path(__file__).resolve().parent.parent
+load_dotenv(parent_dir / ".env")
+sys.path.insert(0, str(parent_dir))
+
+PRIVATE_KEY = os.getenv("PK")
+PROXY_ADDRESS = "0x45bfb3aB984aFDA6c801b4a3cD5126c16926E42E"
+CLOB_HOST = "https://clob.polymarket.com"
+GAMMA_HOST = "https://gamma-api.polymarket.com"
+CHAIN_ID = 137
+
+BINANCE_WS = "wss://stream.binance.com:9443/ws/btcusdt@trade"
+
+VOL_SAMPLE_INTERVAL = 5
+VOL_BUFFER_SIZE = 120
+VOL_MIN_OBSERVATIONS = 30
+VOL_EWMA_HALFLIFE = 24
+MEAN_REVERSION_DAMPEN = 0.85
+
+WINDOW_SECONDS = 300
+MIN_TAU_ENTER = 30
+MIN_TAU_TRADE = 10
+MAKER_WINDOW = 120
+STALE_ORDER_SECONDS = 15
+
+FEE_RATE = 0.02  # Polymarket charges ~2% on binary markets
+MIN_EDGE_TAKER = 0.03
+MIN_EDGE_MAKER = 0.015
+STOP_LOSS_EDGE = 0.03
+
+MAX_POSITION_FRACTION = 0.10
+KELLY_FRACTION = 0.5
+MIN_ORDER_SIZE = 5.0
+MIN_ORDER_DOLLARS = 1.0
+
+TICK_INTERVAL = 1.0
+ORDERBOOK_POLL_INTERVAL = 3.0
+
+DRY_RUN = os.getenv("DRY_RUN", "false").lower() == "true"
+TRADES_LOG = str(parent_dir / "btc-bot" / "trades.json")
+
+P_ENTRY = 0.84
+MAX_TAU = 250
+MIN_BUY_PRICE = 0.70
+MAX_BUY_PRICE = 0.90
+MAX_EFF_COST = 0.99
+MIN_EDGE = 0.00
+STOP_LOSS_PCT = 0.15
+MIN_TAU_FOR_EXIT = 0
+VOL_KILL_HIGH_PCT = 0.30
+VOL_KILL_LOW_PCT = 0.05
+REDEEM_SWEEP_INTERVAL = 600
+BALANCE_REFRESH_INTERVAL = 60
+MAX_BET_VERIFIED = 15.0
+MAX_BET_UNVERIFIED = 5.0
+MAX_DRAWDOWN_PCT = 1.00
+MAX_CONSECUTIVE_LOSSES = 999
+STARTING_BANKROLL = 77.36
+KELLY_FRAC_MAX = 0.75
+KELLY_FRAC_MIN = 0.05
+KELLY_MIDPOINT = 5.0
+KELLY_STEEPNESS = 1.5

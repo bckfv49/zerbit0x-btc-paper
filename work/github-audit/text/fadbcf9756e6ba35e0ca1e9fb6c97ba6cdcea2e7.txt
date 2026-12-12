@@ -1,0 +1,39 @@
+"""
+Module 8 — Position Sizing (fractional Kelly).
+
+Binary payout: buying a token at `price` pays $1 if right, $0 if wrong.
+Net odds b = (1 - price) / price. With win prob p and q = 1 - p:
+
+    f* = (p·b - q) / b          (full Kelly fraction of bankroll)
+
+We stake KELLY_FRACTION of f* (quarter-Kelly by default — full Kelly is far too
+aggressive for a noisy edge estimate), clamp to [0, KELLY_MAX_STAKE_PCT] of
+equity, and to [KELLY_MIN_STAKE_USD, TRADE_SIZE_CAP_USD] in absolute terms.
+Returns 0.0 when Kelly is non-positive (no edge → no bet).
+"""
+from config import (
+    KELLY_FRACTION, KELLY_MAX_STAKE_PCT, KELLY_MIN_STAKE_USD, TRADE_SIZE_CAP_USD,
+)
+
+
+def kelly_stake(fair_prob: float, price: float, equity: float) -> dict:
+    """fair_prob = P(win) for the side taken; price = its cost (implied prob)."""
+    if price <= 0 or price >= 1:
+        return {"stake": 0.0, "kelly_full": 0.0, "reason": "价格越界"}
+    b = (1 - price) / price
+    p = max(0.0, min(1.0, fair_prob))
+    q = 1 - p
+    kelly_full = (p * b - q) / b        # can be negative → no edge
+    if kelly_full <= 0:
+        return {"stake": 0.0, "kelly_full": round(kelly_full, 4), "reason": "Kelly≤0，无正期望"}
+
+    frac = kelly_full * KELLY_FRACTION
+    frac = min(frac, KELLY_MAX_STAKE_PCT)          # clamp to equity cap
+    stake = equity * frac
+    stake = min(stake, TRADE_SIZE_CAP_USD)         # absolute cap
+    if stake < KELLY_MIN_STAKE_USD:
+        return {"stake": 0.0, "kelly_full": round(kelly_full, 4),
+                "kelly_frac": round(frac, 4), "reason": f"仓位 {stake:.2f} < 最小 {KELLY_MIN_STAKE_USD}"}
+
+    return {"stake": round(stake, 2), "kelly_full": round(kelly_full, 4),
+            "kelly_frac": round(frac, 4), "b": round(b, 3), "reason": "OK"}

@@ -1,0 +1,241 @@
+"""Fake-money portfolio. Fills are simulated by walking the REAL order book."""
+import csv
+import json
+import os
+import threading
+import time
+from dataclasses import dataclass, field
+
+
+@dataclass
+class Position:
+    id: int
+    timeframe: str
+    market_slug: str
+    market_title: str
+    side: str                # "Up" / "Down"
+    token_id: str
+    shares: float
+    entry_price: float       # avg fill price
+    cost: float              # $ spent on shares (fees tracked separately)
+    opened_at: float
+    reason: str
+    mark_bid: float | None = None
+    status: str = "open"     # open / sold / settled
+    close_price: float | None = None
+    proceeds: float | None = None
+    closed_at: float | None = None
+    close_reason: str | None = None
+    fees_paid: float = 0.0   # real Polymarket taker fees (entry + exit)
+    fees_enabled: bool = False
+    fee_rate: float = 0.0
+    fee_exponent: float = 1.0
+
+    def taker_fee(self, price: float, shares: float) -> float:
+        if not self.fees_enabled or shares <= 0:
+            return 0.0
+        return self.fee_rate * (min(price, 1.0 - price) ** self.fee_exponent) * shares
+
+    @property
+    def pnl(self) -> float | None:
+        """Profit/loss net of fees."""
+        if self.proceeds is not None:
+            return self.proceeds - self.cost - self.fees_paid
+        if self.mark_bid is not None:
+            return self.shares * self.mark_bid - self.cost - self.fees_paid
+        return None
+
+
+def walk_asks(asks, budget):
+    """Simulate a market buy of $budget against real ask levels.
+    Returns (shares, cost, avg_price) — partial fill if the book is thin."""
+    shares = cost = 0.0
+    for price, size in asks:
+        if budget - cost <= 0.005:
+            break
+        take = min(size, (budget - cost) / price)
+        shares += take
+        cost += take * price
+    if shares <= 0:
+        return 0.0, 0.0, None
+    return shares, cost, cost / shares
+
+
+def walk_bids(bids, shares):
+    """Simulate selling `shares` into real bid levels. Returns (proceeds, avg_price)."""
+    remaining = shares
+    proceeds = 0.0
+    for price, size in bids:
+        if remaining <= 1e-9:
+            break
+        take = min(size, remaining)
+        proceeds += take * price
+        remaining -= take
+    sold = shares - remaining
+    if sold <= 0:
+        return 0.0, None
+    # anything the book can't absorb goes at the last (worst) bid
+    if remaining > 0 and bids:
+        proceeds += remaining * bids[-1][0]
+        sold = shares
+    return proceeds, proceeds / shares
+
+
+class Portfolio:
+    def __init__(self, bankroll: float, state_dir: str):
+        self.starting_bankroll = bankroll
+        self.cash = bankroll
+        self.positions: list[Position] = []
+        self._next_id = 1
+        self._lock = threading.Lock()
+        self.state_dir = state_dir
+        os.makedirs(state_dir, exist_ok=True)
+        self.trades_csv = os.path.join(state_dir, "trades.csv")
+        if not os.path.exists(self.trades_csv):
+            with open(self.trades_csv, "w", newline="", encoding="utf-8") as f:
+                csv.writer(f).writerow([
+                    "time", "action", "timeframe", "market", "side", "shares",
+                    "price", "amount", "fees_total", "pnl", "cash_after", "reason",
+                ])
+
+    # ------------------------------------------------------------- trading
+    def open_position(self, market, side, book, stake, reason) -> Position | None:
+        with self._lock:
+            budget = min(stake, self.cash * 0.95)  # leave headroom for the fee
+            if budget < 1.0:
+                return None
+            shares, cost, avg = walk_asks(book["asks"], budget)
+            if avg is None or shares <= 0:
+                return None
+            fee = market.taker_fee(avg, shares)
+            if cost + fee > self.cash:
+                return None
+            self.cash -= cost + fee
+            pos = Position(
+                id=self._next_id, timeframe=market.timeframe,
+                market_slug=market.slug, market_title=market.title,
+                side=side, token_id=market.token_for(side),
+                shares=shares, entry_price=avg, cost=cost,
+                opened_at=time.time(), reason=reason,
+                fees_paid=fee, fees_enabled=market.fees_enabled,
+                fee_rate=market.fee_rate, fee_exponent=market.fee_exponent,
+            )
+            self._next_id += 1
+            self.positions.append(pos)
+        self._log("BUY", pos, avg, -(cost + fee), None, reason)
+        return pos
+
+    def sell_position(self, pos: Position, book, reason: str):
+        with self._lock:
+            if pos.status != "open":
+                return
+            proceeds, avg = walk_bids(book["bids"], pos.shares)
+            if avg is None:
+                return
+            fee = pos.taker_fee(avg, pos.shares)
+            pos.fees_paid += fee
+            self.cash += proceeds - fee
+            pos.status = "sold"
+            pos.close_price = avg
+            pos.proceeds = proceeds  # gross; fees tracked in fees_paid
+            pos.closed_at = time.time()
+            pos.close_reason = reason
+        self._log("SELL", pos, avg, proceeds - fee, pos.pnl, reason)
+
+    def settle_position(self, pos: Position, won: bool, how: str):
+        with self._lock:
+            if pos.status != "open":
+                return
+            payout = pos.shares * (1.0 if won else 0.0)
+            self.cash += payout
+            pos.status = "settled"
+            pos.close_price = 1.0 if won else 0.0
+            pos.proceeds = payout
+            pos.closed_at = time.time()
+            pos.close_reason = f"settled {'WIN' if won else 'LOSS'} ({how})"
+        self._log("SETTLE", pos, pos.close_price, payout, pos.pnl,
+                  pos.close_reason)
+
+    # ------------------------------------------------------------- queries
+    def open_positions(self, market_slug: str | None = None):
+        with self._lock:
+            return [p for p in self.positions
+                    if p.status == "open"
+                    and (market_slug is None or p.market_slug == market_slug)]
+
+    def closed_positions(self):
+        with self._lock:
+            return [p for p in self.positions if p.status != "open"]
+
+    @property
+    def realized_pnl(self) -> float:
+        """Net of fees."""
+        with self._lock:
+            return sum((p.proceeds or 0) - p.cost - p.fees_paid
+                       for p in self.positions if p.status != "open")
+
+    @property
+    def fees_paid(self) -> float:
+        with self._lock:
+            return sum(p.fees_paid for p in self.positions)
+
+    @property
+    def unrealized_pnl(self) -> float:
+        with self._lock:
+            return sum(p.pnl or 0.0 for p in self.positions if p.status == "open")
+
+    @property
+    def equity(self) -> float:
+        with self._lock:
+            open_val = sum(
+                p.shares * (p.mark_bid if p.mark_bid is not None else p.entry_price)
+                for p in self.positions if p.status == "open")
+            return self.cash + open_val
+
+    def stats(self):
+        closed = self.closed_positions()
+        wins = sum(1 for p in closed
+                   if (p.proceeds or 0) - p.cost - p.fees_paid > 0)
+        return {
+            "trades": len(closed),
+            "wins": wins,
+            "losses": len(closed) - wins,
+            "win_rate": wins / len(closed) if closed else 0.0,
+            "realized_pnl": self.realized_pnl,
+            "fees_paid": self.fees_paid,
+        }
+
+    # ------------------------------------------------------------- persistence
+    def _log(self, action, pos, price, amount, pnl, reason):
+        with open(self.trades_csv, "a", newline="", encoding="utf-8") as f:
+            csv.writer(f).writerow([
+                time.strftime("%Y-%m-%d %H:%M:%S"), action, pos.timeframe,
+                pos.market_title, pos.side, f"{pos.shares:.2f}",
+                f"{price:.3f}" if price is not None else "",
+                f"{amount:.2f}", f"{pos.fees_paid:.3f}",
+                f"{pnl:.2f}" if pnl is not None else "",
+                f"{self.cash:.2f}", reason,
+            ])
+        self.save()
+
+    def save(self):
+        snap = {
+            "time": time.strftime("%Y-%m-%d %H:%M:%S"),
+            "starting_bankroll": self.starting_bankroll,
+            "cash": round(self.cash, 2),
+            "equity": round(self.equity, 2),
+            "realized_pnl": round(self.realized_pnl, 2),
+            "stats": self.stats(),
+            "open_positions": [
+                {"market": p.market_title, "side": p.side,
+                 "shares": round(p.shares, 2), "entry": p.entry_price,
+                 "cost": round(p.cost, 2)}
+                for p in self.open_positions()
+            ],
+        }
+        try:
+            with open(os.path.join(self.state_dir, "portfolio.json"), "w",
+                      encoding="utf-8") as f:
+                json.dump(snap, f, indent=2)
+        except OSError:
+            pass

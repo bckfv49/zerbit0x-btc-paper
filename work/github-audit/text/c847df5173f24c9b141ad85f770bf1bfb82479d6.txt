@@ -1,0 +1,102 @@
+"""
+Risk engine — daily loss limit, concurrency cap, consecutive-loss circuit
+breaker, and paper-mode balance ledger. Ported from the 5m bot (this logic is
+period-independent) with 15m circuit-breaker pause.
+"""
+import time
+from dataclasses import dataclass, field
+from datetime import datetime, timezone
+from typing import Optional
+import logging
+
+from config import (
+    MAX_DAILY_LOSS_USD, MAX_CONCURRENT_POSITIONS,
+    CIRCUIT_BREAKER_CONSECUTIVE_LOSSES, CIRCUIT_BREAKER_PAUSE_SECONDS,
+)
+
+log = logging.getLogger(__name__)
+
+
+@dataclass
+class OpenPosition:
+    market_id: str
+    token_id: str
+    side: str
+    entry_price: float
+    shares: float
+    opened_at: float
+    order_id: str
+    market_end_ts: float = 0.0
+    usd_size: float = 0.0
+    fair_prob: float = 0.0
+    edge: float = 0.0
+
+
+@dataclass
+class RiskState:
+    open_positions: list = field(default_factory=list)
+    daily_pnl: float = 0.0
+    _day_key: str = field(default_factory=lambda: datetime.now(timezone.utc).strftime("%Y-%m-%d"))
+    trades_today: int = 0
+    wins_today: int = 0
+    losses_today: int = 0
+    balance: float = 0.0
+    consecutive_losses: int = 0
+    circuit_breaker_until: float = 0.0
+
+    def _refresh_day(self) -> None:
+        today = datetime.now(timezone.utc).strftime("%Y-%m-%d")
+        if today != self._day_key:
+            log.info(f"新的一天 {today} — 重置日盈亏(前值 {self.daily_pnl:+.2f})")
+            self.daily_pnl = 0.0
+            self._day_key = today
+            self.trades_today = self.wins_today = self.losses_today = 0
+
+    def can_trade(self, trade_size_usd: float = 0.0) -> tuple[bool, str]:
+        self._refresh_day()
+        if len(self.open_positions) >= MAX_CONCURRENT_POSITIONS:
+            return False, f"已有 {len(self.open_positions)} 个持仓"
+        if self.daily_pnl <= -MAX_DAILY_LOSS_USD:
+            return False, f"日亏损上限已触发: {self.daily_pnl:.2f} USD"
+        if trade_size_usd > 0 and self.balance < trade_size_usd:
+            return False, f"余额不足: {self.balance:.2f} < {trade_size_usd:.2f}"
+        if self.circuit_breaker_until > 0 and time.time() < self.circuit_breaker_until:
+            remaining = int(self.circuit_breaker_until - time.time())
+            return False, f"熔断中: {remaining}s 后恢复"
+        return True, "OK"
+
+    def record_open(self, pos: OpenPosition) -> None:
+        self.open_positions.append(pos)
+        self.trades_today += 1
+        self.balance -= pos.usd_size
+
+    def record_close(self, market_id: str, exit_price: float) -> Optional[float]:
+        for i, pos in enumerate(self.open_positions):
+            if pos.market_id == market_id:
+                pnl = (exit_price - pos.entry_price) * pos.shares
+                self.daily_pnl += pnl
+                self.balance += pos.usd_size + pnl
+                self.open_positions.pop(i)
+                if pnl > 0:
+                    self.wins_today += 1
+                    self.consecutive_losses = 0
+                else:
+                    self.losses_today += 1
+                    self.consecutive_losses += 1
+                    if self.consecutive_losses >= CIRCUIT_BREAKER_CONSECUTIVE_LOSSES:
+                        self.circuit_breaker_until = time.time() + CIRCUIT_BREAKER_PAUSE_SECONDS
+                        log.warning(f"熔断触发: 连续 {self.consecutive_losses} 亏 — 暂停 {CIRCUIT_BREAKER_PAUSE_SECONDS:.0f}s")
+                log.info(f"平仓 {pos.side} {market_id[:12]}… 入={pos.entry_price:.3f} 出={exit_price:.3f} "
+                         f"盈亏={pnl:+.4f} 日累计={self.daily_pnl:+.4f} 余额={self.balance:.2f}")
+                return pnl
+        return None
+
+    def position_for_market(self, market_id: str) -> Optional[OpenPosition]:
+        return next((p for p in self.open_positions if p.market_id == market_id), None)
+
+
+_state = RiskState()
+
+
+def get_state() -> RiskState:
+    return _state

@@ -1,0 +1,234 @@
+#!/usr/bin/env python3
+"""
+Calibrate MEAN_REVERSION_DAMPEN using 433K BTC ticks across 1767 windows.
+
+Evaluates model at every tick in every window across all P levels, then
+checks calibration: when model says P(up)=X%, does up actually happen X%?
+"""
+
+import csv
+import math
+import os
+from collections import defaultdict, deque
+from datetime import datetime
+
+import numpy as np
+from scipy.stats import norm
+
+DATA_DIR = os.path.join(os.path.dirname(__file__), "data")
+
+VOL_SAMPLE_INTERVAL = 5
+VOL_BUFFER_SIZE = 120
+VOL_MIN_OBSERVATIONS = 30
+VOL_EWMA_HALFLIFE = 24
+WINDOW_SECONDS = 300
+
+DAMPEN_VALUES = [0.70, 0.75, 0.80, 0.85, 0.88, 0.90, 0.92, 0.95, 1.00]
+
+VOL_KILL_HIGH_SIGMA = 0.30 / 100 / math.sqrt(300)
+VOL_KILL_LOW_SIGMA = 0.05 / 100 / math.sqrt(300)
+
+
+class VolatilityEngine:
+    def __init__(self):
+        self._buffer = deque(maxlen=VOL_BUFFER_SIZE)
+        self._last_sample = 0.0
+
+    def feed(self, ts, price):
+        if ts - self._last_sample >= VOL_SAMPLE_INTERVAL:
+            self._buffer.append(price)
+            self._last_sample = ts
+
+    def sigma(self):
+        if len(self._buffer) < VOL_MIN_OBSERVATIONS:
+            return None
+        prices = np.array(self._buffer)
+        lr = np.diff(np.log(prices))
+        n = len(lr)
+        if n < 2:
+            return None
+        w = np.exp(-np.log(2) * np.arange(n)[::-1] / VOL_EWMA_HALFLIFE)
+        w /= w.sum()
+        wm = np.average(lr, weights=w)
+        wv = np.average((lr - wm) ** 2, weights=w)
+        s = np.sqrt(wv) / np.sqrt(VOL_SAMPLE_INTERVAL)
+        return float(s) if s > 0 else None
+
+
+def calc_probability(s0, st, tau, sigma_s, dampen):
+    if tau <= 0:
+        return 1.0 if st >= s0 else 0.0
+    if sigma_s <= 0 or s0 <= 0 or st <= 0:
+        return 0.5
+    delta = np.log(st / s0)
+    d = delta / (sigma_s * np.sqrt(tau))
+    d *= dampen
+    return float(norm.cdf(d))
+
+
+def load_btc_prices():
+    path = os.path.join(DATA_DIR, "btc_prices.csv")
+    data = []
+    with open(path) as f:
+        reader = csv.reader(f)
+        next(reader)
+        for row in reader:
+            dt = datetime.strptime(row[0], "%Y-%m-%d %H:%M:%S")
+            data.append((dt.timestamp(), float(row[1])))
+    data.sort(key=lambda x: x[0])
+    return data
+
+
+def build_windows(prices):
+    windows = {}
+    for ts, price in prices:
+        wts = int(ts) // WINDOW_SECONDS * WINDOW_SECONDS
+        slug = f"w-{wts}"
+        if slug not in windows:
+            windows[slug] = {"wts": wts, "ticks": [], "s0": None, "s_final": None}
+        windows[slug]["ticks"].append((ts, price))
+
+    for slug, w in windows.items():
+        w["s0"] = w["ticks"][0][1]
+        w["s_final"] = w["ticks"][-1][1]
+        w["went_up"] = w["s_final"] >= w["s0"]
+
+    return {s: w for s, w in windows.items() if len(w["ticks"]) >= 10}
+
+
+def main():
+    print("Loading prices...")
+    prices = load_btc_prices()
+    print(f"  {len(prices):,} ticks")
+
+    windows = build_windows(prices)
+    window_list = sorted(windows.values(), key=lambda w: w["wts"])
+    print(f"  {len(window_list)} windows")
+
+    vol_engine = VolatilityEngine()
+
+    # For each dampening, collect (p_predicted, actual_outcome) pairs
+    # Sample one evaluation per window at tau=150 (mid-window, most relevant)
+    TARGET_TAU_MIN = 30
+    TARGET_TAU_MAX = 250
+    SAMPLE_INTERVAL = 10  # sample every 10s within qualifying tau range
+
+    results = {d: [] for d in DAMPEN_VALUES}
+
+    for wi, window in enumerate(window_list):
+        ticks = window["ticks"]
+        s0 = window["s0"]
+        went_up = window["went_up"]
+        last_sample_ts = 0
+
+        for ts, price in ticks:
+            vol_engine.feed(ts, price)
+
+            tau = (window["wts"] + WINDOW_SECONDS) - ts
+            if tau < TARGET_TAU_MIN or tau > TARGET_TAU_MAX:
+                continue
+
+            if ts - last_sample_ts < SAMPLE_INTERVAL:
+                continue
+            last_sample_ts = ts
+
+            sigma = vol_engine.sigma()
+            if sigma is None:
+                continue
+            if sigma < VOL_KILL_LOW_SIGMA or sigma > VOL_KILL_HIGH_SIGMA:
+                continue
+
+            for dampen in DAMPEN_VALUES:
+                p_up = calc_probability(s0, price, tau, sigma, dampen)
+                p_win = max(p_up, 1 - p_up)
+                side_up = p_up >= 0.5
+                won = (side_up and went_up) or (not side_up and not went_up)
+                results[dampen].append((p_win, won))
+
+    print(f"\n{'='*90}")
+    print("FULL CALIBRATION (all P levels, sampled every 10s per window)")
+    print(f"{'='*90}")
+
+    for dampen in DAMPEN_VALUES:
+        data = results[dampen]
+        if not data:
+            continue
+
+        # Bucket by predicted P in 5pp bins
+        buckets = defaultdict(lambda: {"total": 0, "correct": 0})
+        for p, won in data:
+            bucket = round(p * 20) / 20
+            buckets[bucket]["total"] += 1
+            if won:
+                buckets[bucket]["correct"] += 1
+
+        total_correct = sum(1 for _, w in data if w)
+        total = len(data)
+        overall_wr = total_correct / total * 100
+
+        # Weighted mean predicted P
+        mean_pred = sum(p for p, _ in data) / total * 100
+
+        # Brier score (lower = better calibrated)
+        brier = sum((p - (1.0 if w else 0.0)) ** 2 for p, w in data) / total
+
+        # Calibration error: mean |predicted - actual| across buckets
+        cal_errors = []
+        for bucket, bd in buckets.items():
+            if bd["total"] >= 20:
+                actual = bd["correct"] / bd["total"]
+                cal_errors.append(abs(bucket - actual))
+        mean_cal_error = np.mean(cal_errors) * 100 if cal_errors else 0
+
+        print(f"\nDAMPEN = {dampen:.2f} | n={total:,} | WR={overall_wr:.1f}% | predicted={mean_pred:.1f}% | Brier={brier:.4f} | cal_error={mean_cal_error:.1f}pp")
+
+        # Only show trading range (P >= 0.80)
+        for bucket in sorted(buckets.keys()):
+            bd = buckets[bucket]
+            if bd["total"] < 20 or bucket < 0.50:
+                continue
+            actual = bd["correct"] / bd["total"] * 100
+            predicted = bucket * 100
+            gap = predicted - actual
+            bar_len = int(actual / 2)
+            marker = " ***" if bucket >= 0.84 else ""
+            print(f"  P={predicted:5.1f}% | n={bd['total']:5d} | actual={actual:5.1f}% | gap={gap:+5.1f}pp | {'#' * bar_len}{marker}")
+
+    # Summary table
+    print(f"\n{'='*90}")
+    print("SUMMARY (trading range P >= 0.84 only)")
+    print(f"{'='*90}")
+    best_brier = 999
+    best_d = 0.95
+    for dampen in DAMPEN_VALUES:
+        data = results[dampen]
+        if not data:
+            continue
+
+        # Filter to trading range
+        trading = [(p, w) for p, w in data if p >= 0.84]
+        if len(trading) < 50:
+            print(f"  dampen={dampen:.2f} | too few entries in trading range ({len(trading)})")
+            continue
+
+        total = len(trading)
+        correct = sum(1 for _, w in trading if w)
+        wr = correct / total * 100
+        mean_pred = sum(p for p, _ in trading) / total * 100
+        brier = sum((p - (1.0 if w else 0.0)) ** 2 for p, w in trading) / total
+        gap = mean_pred - wr
+
+        marker = ""
+        if brier < best_brier:
+            best_brier = brier
+            best_d = dampen
+            marker = " <-- BEST"
+
+        print(f"  dampen={dampen:.2f} | n={total:4d} | WR={wr:.1f}% | predicted={mean_pred:.1f}% | gap={gap:+.1f}pp | Brier={brier:.4f}{marker}")
+
+    print(f"\nRecommended MEAN_REVERSION_DAMPEN = {best_d:.2f}")
+    print(f"(Current value: 0.95)")
+
+
+if __name__ == "__main__":
+    main()

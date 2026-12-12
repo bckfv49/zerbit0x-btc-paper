@@ -1,0 +1,144 @@
+"""
+Model B (market-flow) feature contract — the Phase-3 analogue of
+model/feature_spec.py.
+
+Model B predicts the short-horizon (MODELB_HORIZON_SECONDS) move of the
+Polymarket book itself, so its features come from the ORDER BOOK microstructure
+(imbalance, depth, very-short mid momentum, token trade flow) — NOT from BTC
+spot TA. `MODELB_FEATURE_COLUMNS` is the single source of truth for the column
+set + order; the trainer and the inference wrapper both project stored feature
+dicts through `row_from_features()`.
+
+`live_features()` builds the feature dict at decision/record time from a live
+OrderBook plus the WS feed's per-token mid history and trade flow. It is the
+one place that computes the features, shared by recorder_b (logging) and the
+decision-engine gate (inference), so training and serving stay consistent.
+"""
+import time
+
+# Order matters: LightGBM trains on this order; inference feeds the same order.
+MODELB_FEATURE_COLUMNS: list[str] = [
+    # Relative price state (normalized — no absolute price level)
+    "spread",           # best_ask - best_bid
+    "mid_vs_model",     # mid - model_prob_up  (book vs Model A fair value)
+    "mid_vs_market",    # mid - market_prob_up (book vs market implied prob)
+    # Book imbalance at increasing depth (+ = bid-heavy → upward pressure)
+    "imbalance_l1", "imbalance_l3", "imbalance_l5",
+    # Depth
+    "bid_depth", "ask_depth", "depth_ratio",
+    # Very-short mid momentum (the core short-horizon signal)
+    "mid_change_5s", "mid_change_15s", "mid_change_30s",
+    # Token-level trade flow (last-trade prints)
+    "trade_flow_imbalance_token", "trade_count_token",
+    # Market timing
+    "seconds_to_resolution", "time_progress",
+    # Model A / market context
+    "model_prob_up", "market_prob_up",
+]
+
+# Neutral fallbacks per column when a value is missing/NaN.
+_DEFAULTS = {
+    "spread": 0.0, "mid_vs_model": 0.0, "mid_vs_market": 0.0,
+    "depth_ratio": 0.5, "market_prob_up": 0.5, "model_prob_up": 0.5,
+}
+
+
+def row_from_features(features: dict) -> list[float]:
+    """Project a stored/live feature dict onto the ordered
+    MODELB_FEATURE_COLUMNS vector, substituting neutral defaults.
+
+    Backcompat: older stored rows carry raw 'mid'/'model_prob_up'/'market_prob_up'
+    but not the derived 'mid_vs_model'/'mid_vs_market'. Compute them on-the-fly
+    so legacy samples train correctly with the new feature set.
+    """
+    feats = features
+    if "mid_vs_model" not in features or "mid_vs_market" not in features:
+        mid = features.get("mid")
+        if mid is not None:
+            mp = features.get("model_prob_up", 0.5) or 0.5
+            mktp = features.get("market_prob_up", 0.5) or 0.5
+            feats = dict(features)
+            feats.setdefault("mid_vs_model", float(mid) - float(mp))
+            feats.setdefault("mid_vs_market", float(mid) - float(mktp))
+
+    out: list[float] = []
+    for col in MODELB_FEATURE_COLUMNS:
+        v = feats.get(col, None)
+        if v is None:
+            v = _DEFAULTS.get(col, 0.0)
+        try:
+            out.append(float(v))
+        except (TypeError, ValueError):
+            out.append(_DEFAULTS.get(col, 0.0))
+    return out
+
+
+def live_features(token_id: str, book, seconds_to_resolution: float,
+                  time_progress: float, model_prob_up=None, market_prob_up=None) -> dict:
+    """Build the Model B feature dict from a live OrderBook + WS state.
+
+    Returns (features_dict, completeness) where completeness ∈ [0,1] is the
+    fraction of core signals backed by real data (used to decide whether to
+    trust Model B or fall back to the rule-based gate).
+    """
+    from feeds import polymarket_ws  # lazy: keeps the training path import-light
+
+    now = time.time()
+    mid = book.mid if book else None
+    have = 0
+    total = 0
+
+    def track(v):
+        nonlocal have, total
+        total += 1
+        if v is not None:
+            have += 1
+        return v
+
+    # Mid momentum over 5/15/30s from the WS mid-history buffer.
+    def mid_change(secs: float):
+        past = polymarket_ws.get_mid_at(token_id, now - secs, tolerance=min(secs, 8.0))
+        if mid is None or past is None or past <= 0:
+            return None
+        return (mid - past) / past
+
+    mc5 = track(mid_change(5))
+    mc15 = track(mid_change(15))
+    mc30 = track(mid_change(30))
+
+    flow = polymarket_ws.get_token_trade_flow(token_id)
+    track(book.mid if book else None)
+
+    bid_depth = sum(l.size for l in book.bids) if book and book.bids else 0.0
+    ask_depth = sum(l.size for l in book.asks) if book and book.asks else 0.0
+    total_depth = bid_depth + ask_depth
+
+    # Relative features: deviation of the book mid from fair-value anchors.
+    # These are normalized by construction so they generalise across price levels.
+    _model_prob = model_prob_up if model_prob_up is not None else 0.5
+    _market_prob = market_prob_up if market_prob_up is not None else 0.5
+    mid_vs_model = (mid - _model_prob) if mid is not None else 0.0
+    mid_vs_market = (mid - _market_prob) if mid is not None else 0.0
+
+    feats = {
+        "spread": book.spread if book else None,
+        "mid_vs_model": mid_vs_model,
+        "mid_vs_market": mid_vs_market,
+        "imbalance_l1": book.imbalance(levels=1) if book else 0.0,
+        "imbalance_l3": book.imbalance(levels=3) if book else 0.0,
+        "imbalance_l5": book.imbalance(levels=5) if book else 0.0,
+        "bid_depth": bid_depth,
+        "ask_depth": ask_depth,
+        "depth_ratio": (bid_depth / total_depth) if total_depth > 0 else 0.5,
+        "mid_change_5s": mc5 if mc5 is not None else 0.0,
+        "mid_change_15s": mc15 if mc15 is not None else 0.0,
+        "mid_change_30s": mc30 if mc30 is not None else 0.0,
+        "trade_flow_imbalance_token": flow.get("imbalance", 0.0),
+        "trade_count_token": float(flow.get("trade_count", 0)),
+        "seconds_to_resolution": max(0.0, seconds_to_resolution),
+        "time_progress": time_progress,
+        "model_prob_up": model_prob_up,
+        "market_prob_up": market_prob_up,
+    }
+    completeness = have / total if total else 0.0
+    return feats, completeness

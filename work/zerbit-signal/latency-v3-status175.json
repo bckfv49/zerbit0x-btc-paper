@@ -1,0 +1,106 @@
+{
+  "paper": true,
+  "time": 1797051663897,
+  "started": 1797051428429,
+  "ends": 1797224228429,
+  "market": 1797051600,
+  "rate": 0.05,
+  "ready": true,
+  "age": 38,
+  "session": {
+    "valid": 234,
+    "late": 0,
+    "gaps": 0,
+    "readySamples": 608,
+    "samples": 940
+  },
+  "spotRx": 1797051663178,
+  "spotLag": 178,
+  "changes": 84820,
+  "blocked": null,
+  "quarantines": 25,
+  "recoveries": 25,
+  "rows": 2,
+  "skips": {
+    "cooldown_or_limit": 5,
+    "price_band": 14,
+    "no_fresh_book": 3
+  },
+  "faults": {
+    "resync_timeout": 1
+  },
+  "summary": {
+    "early": {
+      "fills": 2,
+      "wins": 0,
+      "settled": 1,
+      "spend": 11.164530000000001,
+      "fees": 0.46733,
+      "open": 7.9221,
+      "available": 4102.83547,
+      "realized": -3.2424300000002404,
+      "dd": 3.2424300000002404,
+      "reasons": {
+        "filled": 2
+      },
+      "ms50": 176,
+      "ms95": 176,
+      "stop50": {
+        "fills": 2,
+        "wins": 0,
+        "settled": 1,
+        "spend": 11.164530000000001,
+        "fees": 0.46733,
+        "open": 7.9221,
+        "available": 4102.83547,
+        "realized": -3.2424300000002404,
+        "dd": 3.2424300000002404
+      }
+    },
+    "late": {
+      "fills": 0,
+      "wins": 0,
+      "settled": 0,
+      "spend": 0,
+      "fees": 0,
+      "open": 0,
+      "available": 4114,
+      "realized": 0,
+      "dd": 0,
+      "reasons": {},
+      "stop50": {
+        "fills": 0,
+        "wins": 0,
+        "settled": 0,
+        "spend": 0,
+        "fees": 0,
+        "open": 0,
+        "available": 4114,
+        "realized": 0,
+        "dd": 0
+      },
+      "first": {
+        "fills": 0,
+        "wins": 0,
+        "settled": 0,
+        "spend": 0,
+        "fees": 0,
+        "open": 0,
+        "available": 4114,
+        "realized": 0,
+        "dd": 0
+      },
+      "guarded": {
+        "fills": 0,
+        "wins": 0,
+        "settled": 0,
+        "spend": 0,
+        "fees": 0,
+        "open": 0,
+        "available": 4114,
+        "realized": 0,
+        "dd": 0
+      }
+    }
+  }
+}

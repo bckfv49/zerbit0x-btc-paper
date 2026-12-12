@@ -1,0 +1,127 @@
+# Polymarket BTC Paper-Trading Bot (5m / 15m / 1h)
+
+A **paper-trading** bot for Polymarket's *"Bitcoin Up or Down"* markets on the
+**5-minute**, **15-minute** and **1-hour** timeframes.
+
+Everything is **real and live** — real BTC prices, real Polymarket markets,
+real order books, the algorithm running in real time — except the money.
+Trades are simulated with a fake bankroll, so you can watch exactly how the
+strategy would perform without risking a cent.
+
+```
+  POLYMARKET BTC PAPER-TRADING BOT   (fake money / real live data)
+  ──────────────────────────────────────────────────────────────────
+  BTC $63,980.00 (binance)   |   Cash $91.20   Equity $101.35   P&L +$1.35
+  Trades 4  (W 4 / L 0, win rate 100%)   Realized +$1.05   Uptime 42m
+
+  TF   MARKET                            LEFT      BEAT $    UP¢  DOWN¢  MODEL  POS
+  ──────────────────────────────────────────────────────────────────
+  5m   July 18, 9:25AM-9:30AM ET         1:12      63,999      6     94     1%↑  Down @0.93 +$0.30
+  15m  July 18, 9:15AM-9:30AM ET         8:12      64,012     18     82    15%↑  none
+  1h   July 18, 9AM ET                  42:12     64,218      61     39    58%↑  none
+```
+
+## What's real, what's fake
+
+| Real (live)                                          | Simulated              |
+|------------------------------------------------------|------------------------|
+| BTC/USD price (Binance → Coinbase → Kraken fallback)  | Your bankroll ($)      |
+| Polymarket market discovery (Gamma API)               | Order fills (walked against the real book) |
+| Order books, bids/asks, spreads (CLOB API)            | Nothing else           |
+| Market resolution (Polymarket's official outcome)     |                        |
+| Taker fees (each market's own published fee schedule) |                        |
+
+No wallet, no API keys, no orders are ever sent. All Polymarket/exchange
+endpoints used are public and read-only.
+
+## The algorithm — "sniper" mode
+
+The goal is **not** big wins: it's collecting a few near-certain cents per
+window (~$0.25–$1 per trade) while avoiding losses as hard as possible. The
+signal engine (price-to-beat probability model + momentum + TWAP deviation,
+built from the ideas in the open-source PTB/VWAP-momentum bots) runs every
+~3s, but a trade fires **only when every one of these bars clears at once**:
+
+1. **Model near-certainty** — the fused probability for a side is ≥ 96%
+   (`--certainty`, Black-Scholes-style binary pricing of live BTC vs. the
+   window's opening price, scaled by realized volatility and time left).
+2. **The real market agrees** — that side's book mid is ≥ 0.90.
+3. **The gap is decisive** — BTC sits ≥ 2.5 remaining-volatility standard
+   deviations away from the price to beat.
+4. **Liquid, sane pricing** — spread ≤ 3¢ and the ask is between 0.85 and
+   0.97, and the trade must still be profitable **after Polymarket's real
+   taker fee** (these fast crypto markets charge one — the bot reads each
+   market's published fee schedule, charges it on every simulated buy/sell,
+   and reports P&L net of fees).
+5. **Late in the window only** — the last 40% of the window, but never the
+   final 20 seconds.
+
+**Stake sizing**: $5 on the riskiest qualifying setups up to $15 on the very
+safest, scaled by how far past the minimum bars the setup sits. One entry per
+market window. Winners are cashed out the moment the book pays 99¢
+(max-price exit) instead of waiting for settlement; it bails immediately if
+the model's certainty cracks (flip-stop at 85%) or the book collapses 25%
+against the entry. Settlement runs in the background, so the next window
+starts instantly when one ends.
+
+**Be aware**: no trade is ever mathematically 100% certain. When a 95¢
+favorite does lose (it happens), the whole $5–$15 stake is gone — roughly
+10–40 winning trades' worth. The filters make that rare, not impossible, and
+quiet stretches with zero trades are normal — that's the bot being picky.
+
+**Settlement**: at window end, positions are settled against Polymarket's
+official resolution; if it isn't posted yet, the bot falls back to the Binance
+kline (open vs. close) for that exact window.
+
+## Quick start (Windows)
+
+Double-click **`Launch-Bot.bat`** — it finds Python, installs the two small
+dependencies on first run, asks a few questions (timeframes, bankroll, stake)
+and starts the live dashboard.
+
+## Quick start (command line, any OS)
+
+```bash
+pip install -r requirements.txt
+python main.py                            # all timeframes, $100 fake bankroll
+python main.py -t 5m 15m                  # 5m + 15m only
+python main.py --certainty 0.97           # even pickier entries
+python main.py --stake-min 5 --stake-max 15 -b 100
+```
+
+Press `Ctrl+C` to stop — you'll get a session summary, and every trade is
+logged to `state/trades.csv` (with a live snapshot in `state/portfolio.json`).
+
+## Web dashboard
+
+While the bot is running, open **http://localhost:8000** for a live web view:
+equity chart for the session, live market cards (countdown, price to beat,
+real Up/Down prices vs. the model), open positions, full trade history and
+the activity feed. It refreshes every 2 seconds, works in light and dark
+mode, and is served locally only (127.0.0.1 — nothing is exposed to the
+network). Use `--port 9000` to change the port or `--no-web` to disable it.
+
+## Project layout
+
+```
+main.py             CLI entry point + live dashboard loop
+launcher.py         interactive launcher (used by Launch-Bot.bat)
+Launch-Bot.bat      Windows double-click launcher
+bot/
+  config.py         all tunable parameters
+  price_feed.py     live BTC price (Binance/Coinbase/Kraken) + kline lookups
+  polymarket.py     market discovery (Gamma) + real order books (CLOB)
+  strategy.py       signal fusion, entries, exits
+  portfolio.py      fake wallet, simulated fills, trade log
+  engine.py         per-timeframe trading loop (discover → trade → settle)
+  dashboard.py      console dashboard
+  webserver.py      local web dashboard (http://localhost:8000)
+```
+
+## Disclaimer
+
+Educational paper-trading simulator. Not financial advice. Past simulated
+performance says nothing about real trading — real execution has slippage,
+latency and adversarial flow that no simulator fully captures. Polymarket may
+not be available in your jurisdiction; check your local laws before ever
+trading for real.

@@ -1,0 +1,1175 @@
+{
+  "phase": "exact",
+  "period": [
+    "2026-12-09T00:00:00.000Z",
+    "2026-12-10T00:00:00.000Z"
+  ],
+  "feed": "Chainlink BTC/USD spot and official TWAP60 start",
+  "bankroll": 4114,
+  "coverage": {
+    "archived": 288,
+    "firstWindow": 1796774400,
+    "lastWindow": 1796860500,
+    "expected": 288,
+    "first90s": 288,
+    "lateBook": 285,
+    "makerWalletWindows": 51,
+    "takerWalletWindows": 51,
+    "takerWithNoPreviousMakerWindows": 52,
+    "makerComparableWalletWindows": 51,
+    "takerComparableWalletWindows": 51
+  },
+  "results": [
+    {
+      "variant": {
+        "id": "m-base",
+        "leg": "maker",
+        "minSec": 0,
+        "maxSec": 90,
+        "ttl": 120000
+      },
+      "base": {
+        "pnl": -1006.95,
+        "endingBalance": 3107.05,
+        "drawdown": 1038.77,
+        "fees": 0,
+        "cost": 3603.54,
+        "qty": 7833.79,
+        "fills": 1248,
+        "posts": 222,
+        "windows": 181,
+        "blocked": 0,
+        "daily": {
+          "2026-12-09": -1006.95
+        }
+      },
+      "stress": {
+        "pnl": -1087.96,
+        "endingBalance": 3026.04,
+        "drawdown": 1091.96,
+        "fees": 0,
+        "cost": 3240.88,
+        "qty": 7045.39,
+        "fills": 1034,
+        "posts": 208,
+        "windows": 159,
+        "blocked": 0,
+        "daily": {
+          "2026-12-09": -1087.96
+        }
+      },
+      "alignment": {
+        "posts": 222,
+        "windows": 181,
+        "fills": 1248,
+        "wallet": 51,
+        "overlap": 39,
+        "timeSide": 9,
+        "extra": 172
+      },
+      "daily": {
+        "2026-12-09": {
+          "posts": 222,
+          "windows": 181,
+          "fills": 1248,
+          "wallet": 51,
+          "overlap": 39,
+          "timeSide": 9,
+          "extra": 172
+        }
+      }
+    },
+    {
+      "variant": {
+        "id": "m-25s",
+        "leg": "maker",
+        "minSec": 0,
+        "maxSec": 90,
+        "ttl": 25000
+      },
+      "base": {
+        "pnl": -406.19,
+        "endingBalance": 3707.81,
+        "drawdown": 406.5,
+        "fees": 0,
+        "cost": 1432.18,
+        "qty": 3113.43,
+        "fills": 550,
+        "posts": 222,
+        "windows": 129,
+        "blocked": 0,
+        "daily": {
+          "2026-12-09": -406.19
+        }
+      },
+      "stress": {
+        "pnl": -475.06,
+        "endingBalance": 3638.94,
+        "drawdown": 475.06,
+        "fees": 0,
+        "cost": 1214.34,
+        "qty": 2639.86,
+        "fills": 439,
+        "posts": 208,
+        "windows": 111,
+        "blocked": 0,
+        "daily": {
+          "2026-12-09": -475.06
+        }
+      },
+      "alignment": {
+        "posts": 222,
+        "windows": 129,
+        "fills": 550,
+        "wallet": 51,
+        "overlap": 25,
+        "timeSide": 8,
+        "extra": 121
+      },
+      "daily": {
+        "2026-12-09": {
+          "posts": 222,
+          "windows": 129,
+          "fills": 550,
+          "wallet": 51,
+          "overlap": 25,
+          "timeSide": 8,
+          "extra": 121
+        }
+      }
+    },
+    {
+      "variant": {
+        "id": "m-12s",
+        "leg": "maker",
+        "minSec": 0,
+        "maxSec": 90,
+        "ttl": 12000
+      },
+      "base": {
+        "pnl": -158.99,
+        "endingBalance": 3955.01,
+        "drawdown": 170,
+        "fees": 0,
+        "cost": 726.8,
+        "qty": 1579.99,
+        "fills": 285,
+        "posts": 222,
+        "windows": 97,
+        "blocked": 0,
+        "daily": {
+          "2026-12-09": -158.99
+        }
+      },
+      "stress": {
+        "pnl": -267.5,
+        "endingBalance": 3846.5,
+        "drawdown": 267.5,
+        "fees": 0,
+        "cost": 578.23,
+        "qty": 1257.02,
+        "fills": 203,
+        "posts": 208,
+        "windows": 75,
+        "blocked": 0,
+        "daily": {
+          "2026-12-09": -267.5
+        }
+      },
+      "alignment": {
+        "posts": 222,
+        "windows": 97,
+        "fills": 285,
+        "wallet": 51,
+        "overlap": 18,
+        "timeSide": 7,
+        "extra": 90
+      },
+      "daily": {
+        "2026-12-09": {
+          "posts": 222,
+          "windows": 97,
+          "fills": 285,
+          "wallet": 51,
+          "overlap": 18,
+          "timeSide": 7,
+          "extra": 90
+        }
+      }
+    },
+    {
+      "variant": {
+        "id": "m-15to75-25s",
+        "leg": "maker",
+        "minSec": 15,
+        "maxSec": 75,
+        "ttl": 25000
+      },
+      "base": {
+        "pnl": -58.48,
+        "endingBalance": 4055.52,
+        "drawdown": 150.95,
+        "fees": 0,
+        "cost": 1000.84,
+        "qty": 2175.73,
+        "fills": 328,
+        "posts": 162,
+        "windows": 94,
+        "blocked": 0,
+        "daily": {
+          "2026-12-09": -58.48
+        }
+      },
+      "stress": {
+        "pnl": -147.53,
+        "endingBalance": 3966.47,
+        "drawdown": 147.53,
+        "fees": 0,
+        "cost": 858.21,
+        "qty": 1865.67,
+        "fills": 292,
+        "posts": 157,
+        "windows": 85,
+        "blocked": 0,
+        "daily": {
+          "2026-12-09": -147.53
+        }
+      },
+      "alignment": {
+        "posts": 162,
+        "windows": 94,
+        "fills": 328,
+        "wallet": 51,
+        "overlap": 28,
+        "timeSide": 9,
+        "extra": 85
+      },
+      "daily": {
+        "2026-12-09": {
+          "posts": 162,
+          "windows": 94,
+          "fills": 328,
+          "wallet": 51,
+          "overlap": 28,
+          "timeSide": 9,
+          "extra": 85
+        }
+      }
+    },
+    {
+      "variant": {
+        "id": "m-reclaim-25s",
+        "leg": "maker",
+        "minSec": 10,
+        "maxSec": 90,
+        "ttl": 25000,
+        "reclaim": true
+      },
+      "base": {
+        "pnl": -90.55,
+        "endingBalance": 4023.45,
+        "drawdown": 194.42,
+        "fees": 0,
+        "cost": 1241.27,
+        "qty": 2698.42,
+        "fills": 362,
+        "posts": 171,
+        "windows": 98,
+        "blocked": 0,
+        "daily": {
+          "2026-12-09": -90.55
+        }
+      },
+      "stress": {
+        "pnl": -181.36,
+        "endingBalance": 3932.64,
+        "drawdown": 181.36,
+        "fees": 0,
+        "cost": 961.11,
+        "qty": 2089.37,
+        "fills": 298,
+        "posts": 165,
+        "windows": 84,
+        "blocked": 0,
+        "daily": {
+          "2026-12-09": -181.36
+        }
+      },
+      "alignment": {
+        "posts": 171,
+        "windows": 98,
+        "fills": 362,
+        "wallet": 51,
+        "overlap": 29,
+        "timeSide": 11,
+        "extra": 87
+      },
+      "daily": {
+        "2026-12-09": {
+          "posts": 171,
+          "windows": 98,
+          "fills": 362,
+          "wallet": 51,
+          "overlap": 29,
+          "timeSide": 11,
+          "extra": 87
+        }
+      }
+    },
+    {
+      "variant": {
+        "id": "m-bounce-25s",
+        "leg": "maker",
+        "minSec": 10,
+        "maxSec": 90,
+        "ttl": 25000,
+        "bounce": true
+      },
+      "base": {
+        "pnl": -157.06,
+        "endingBalance": 3956.94,
+        "drawdown": 177.74,
+        "fees": 0,
+        "cost": 1090.64,
+        "qty": 2370.96,
+        "fills": 338,
+        "posts": 163,
+        "windows": 89,
+        "blocked": 0,
+        "daily": {
+          "2026-12-09": -157.06
+        }
+      },
+      "stress": {
+        "pnl": -288.9,
+        "endingBalance": 3825.1,
+        "drawdown": 291.79,
+        "fees": 0,
+        "cost": 870.02,
+        "qty": 1891.35,
+        "fills": 294,
+        "posts": 154,
+        "windows": 79,
+        "blocked": 0,
+        "daily": {
+          "2026-12-09": -288.9
+        }
+      },
+      "alignment": {
+        "posts": 163,
+        "windows": 89,
+        "fills": 338,
+        "wallet": 51,
+        "overlap": 25,
+        "timeSide": 7,
+        "extra": 82
+      },
+      "daily": {
+        "2026-12-09": {
+          "posts": 163,
+          "windows": 89,
+          "fills": 338,
+          "wallet": 51,
+          "overlap": 25,
+          "timeSide": 7,
+          "extra": 82
+        }
+      }
+    },
+    {
+      "variant": {
+        "id": "m-fair-25s",
+        "leg": "maker",
+        "minSec": 10,
+        "maxSec": 90,
+        "ttl": 25000,
+        "fair": 0.48
+      },
+      "base": {
+        "pnl": -315.47,
+        "endingBalance": 3798.53,
+        "drawdown": 317.49,
+        "fees": 0,
+        "cost": 892.17,
+        "qty": 1939.49,
+        "fills": 279,
+        "posts": 158,
+        "windows": 79,
+        "blocked": 0,
+        "daily": {
+          "2026-12-09": -315.47
+        }
+      },
+      "stress": {
+        "pnl": -294.42,
+        "endingBalance": 3819.58,
+        "drawdown": 322.28,
+        "fees": 0,
+        "cost": 823.29,
+        "qty": 1789.77,
+        "fills": 262,
+        "posts": 153,
+        "windows": 69,
+        "blocked": 0,
+        "daily": {
+          "2026-12-09": -294.42
+        }
+      },
+      "alignment": {
+        "posts": 158,
+        "windows": 79,
+        "fills": 279,
+        "wallet": 51,
+        "overlap": 22,
+        "timeSide": 7,
+        "extra": 72
+      },
+      "daily": {
+        "2026-12-09": {
+          "posts": 158,
+          "windows": 79,
+          "fills": 279,
+          "wallet": 51,
+          "overlap": 22,
+          "timeSide": 7,
+          "extra": 72
+        }
+      }
+    },
+    {
+      "variant": {
+        "id": "m-quiet-25s",
+        "leg": "maker",
+        "minSec": 10,
+        "maxSec": 90,
+        "ttl": 25000,
+        "quiet": 4
+      },
+      "base": {
+        "pnl": -47.74,
+        "endingBalance": 4066.26,
+        "drawdown": 171.35,
+        "fees": 0,
+        "cost": 982.9,
+        "qty": 2136.73,
+        "fills": 328,
+        "posts": 172,
+        "windows": 84,
+        "blocked": 0,
+        "daily": {
+          "2026-12-09": -47.74
+        }
+      },
+      "stress": {
+        "pnl": -119.57,
+        "endingBalance": 3994.43,
+        "drawdown": 138.41,
+        "fees": 0,
+        "cost": 894.79,
+        "qty": 1945.19,
+        "fills": 296,
+        "posts": 166,
+        "windows": 75,
+        "blocked": 0,
+        "daily": {
+          "2026-12-09": -119.57
+        }
+      },
+      "alignment": {
+        "posts": 172,
+        "windows": 84,
+        "fills": 328,
+        "wallet": 51,
+        "overlap": 23,
+        "timeSide": 5,
+        "extra": 79
+      },
+      "daily": {
+        "2026-12-09": {
+          "posts": 172,
+          "windows": 84,
+          "fills": 328,
+          "wallet": 51,
+          "overlap": 23,
+          "timeSide": 5,
+          "extra": 79
+        }
+      }
+    },
+    {
+      "variant": {
+        "id": "m-thin-queue-25s",
+        "leg": "maker",
+        "minSec": 10,
+        "maxSec": 90,
+        "ttl": 25000,
+        "queue": 150
+      },
+      "base": {
+        "pnl": -321.22,
+        "endingBalance": 3792.78,
+        "drawdown": 366.28,
+        "fees": 0,
+        "cost": 1289.59,
+        "qty": 2803.45,
+        "fills": 414,
+        "posts": 160,
+        "windows": 98,
+        "blocked": 0,
+        "daily": {
+          "2026-12-09": -321.22
+        }
+      },
+      "stress": {
+        "pnl": -165.79,
+        "endingBalance": 3948.21,
+        "drawdown": 199.71,
+        "fees": 0,
+        "cost": 887.32,
+        "qty": 1928.96,
+        "fills": 282,
+        "posts": 141,
+        "windows": 75,
+        "blocked": 0,
+        "daily": {
+          "2026-12-09": -165.79
+        }
+      },
+      "alignment": {
+        "posts": 160,
+        "windows": 98,
+        "fills": 414,
+        "wallet": 51,
+        "overlap": 30,
+        "timeSide": 13,
+        "extra": 85
+      },
+      "daily": {
+        "2026-12-09": {
+          "posts": 160,
+          "windows": 98,
+          "fills": 414,
+          "wallet": 51,
+          "overlap": 30,
+          "timeSide": 13,
+          "extra": 85
+        }
+      }
+    },
+    {
+      "variant": {
+        "id": "t-base",
+        "leg": "taker",
+        "minSec": 150,
+        "maxSec": 290,
+        "threshold": 1,
+        "low": 0,
+        "high": 0.9
+      },
+      "base": {
+        "pnl": -450.62,
+        "endingBalance": 3663.38,
+        "drawdown": 496.07,
+        "fees": 83.63,
+        "cost": 2783.63,
+        "qty": 47612.6,
+        "fills": 540,
+        "posts": 0,
+        "windows": 278,
+        "blocked": 0,
+        "daily": {
+          "2026-12-09": -450.62
+        }
+      },
+      "stress": {
+        "pnl": -493.49,
+        "endingBalance": 3620.51,
+        "drawdown": 495.27,
+        "fees": 83.47,
+        "cost": 2748.47,
+        "qty": 47140.71,
+        "fills": 533,
+        "posts": 0,
+        "windows": 277,
+        "blocked": 0,
+        "daily": {
+          "2026-12-09": -493.49
+        }
+      },
+      "alignment": {
+        "posts": 0,
+        "windows": 278,
+        "fills": 540,
+        "wallet": 51,
+        "overlap": 51,
+        "timeSide": 18,
+        "extra": 260
+      },
+      "daily": {
+        "2026-12-09": {
+          "posts": 0,
+          "windows": 278,
+          "fills": 540,
+          "wallet": 51,
+          "overlap": 51,
+          "timeSide": 18,
+          "extra": 260
+        }
+      }
+    },
+    {
+      "variant": {
+        "id": "t-early-priceband",
+        "leg": "taker",
+        "minSec": 155,
+        "maxSec": 255,
+        "threshold": 1,
+        "low": 0.23,
+        "high": 0.75
+      },
+      "base": {
+        "pnl": -104.05,
+        "endingBalance": 4009.95,
+        "drawdown": 167.52,
+        "fees": 40.23,
+        "cost": 1415.23,
+        "qty": 3915.07,
+        "fills": 275,
+        "posts": 0,
+        "windows": 164,
+        "blocked": 0,
+        "daily": {
+          "2026-12-09": -104.05
+        }
+      },
+      "stress": {
+        "pnl": -85.37,
+        "endingBalance": 4028.63,
+        "drawdown": 164.87,
+        "fees": 40.92,
+        "cost": 1410.92,
+        "qty": 4058.2,
+        "fills": 274,
+        "posts": 0,
+        "windows": 162,
+        "blocked": 0,
+        "daily": {
+          "2026-12-09": -85.37
+        }
+      },
+      "alignment": {
+        "posts": 0,
+        "windows": 164,
+        "fills": 275,
+        "wallet": 51,
+        "overlap": 51,
+        "timeSide": 28,
+        "extra": 136
+      },
+      "daily": {
+        "2026-12-09": {
+          "posts": 0,
+          "windows": 164,
+          "fills": 275,
+          "wallet": 51,
+          "overlap": 51,
+          "timeSide": 28,
+          "extra": 136
+        }
+      }
+    },
+    {
+      "variant": {
+        "id": "t-fast-2bp",
+        "leg": "taker",
+        "minSec": 150,
+        "maxSec": 290,
+        "threshold": 2,
+        "low": 0,
+        "high": 0.9
+      },
+      "base": {
+        "pnl": -612.83,
+        "endingBalance": 3501.17,
+        "drawdown": 612.83,
+        "fees": 70.77,
+        "cost": 2365.77,
+        "qty": 38128.34,
+        "fills": 459,
+        "posts": 0,
+        "windows": 261,
+        "blocked": 0,
+        "daily": {
+          "2026-12-09": -612.83
+        }
+      },
+      "stress": {
+        "pnl": -714.02,
+        "endingBalance": 3399.98,
+        "drawdown": 714.93,
+        "fees": 71.87,
+        "cost": 2311.87,
+        "qty": 38079.34,
+        "fills": 448,
+        "posts": 0,
+        "windows": 256,
+        "blocked": 0,
+        "daily": {
+          "2026-12-09": -714.02
+        }
+      },
+      "alignment": {
+        "posts": 0,
+        "windows": 261,
+        "fills": 459,
+        "wallet": 51,
+        "overlap": 49,
+        "timeSide": 17,
+        "extra": 244
+      },
+      "daily": {
+        "2026-12-09": {
+          "posts": 0,
+          "windows": 261,
+          "fills": 459,
+          "wallet": 51,
+          "overlap": 49,
+          "timeSide": 17,
+          "extra": 244
+        }
+      }
+    },
+    {
+      "variant": {
+        "id": "t-fast-3bp",
+        "leg": "taker",
+        "minSec": 150,
+        "maxSec": 290,
+        "threshold": 3,
+        "low": 0,
+        "high": 0.9
+      },
+      "base": {
+        "pnl": -351.14,
+        "endingBalance": 3762.86,
+        "drawdown": 352.03,
+        "fees": 50.66,
+        "cost": 1670.66,
+        "qty": 23562.27,
+        "fills": 324,
+        "posts": 0,
+        "windows": 211,
+        "blocked": 0,
+        "daily": {
+          "2026-12-09": -351.14
+        }
+      },
+      "stress": {
+        "pnl": -350.89,
+        "endingBalance": 3763.11,
+        "drawdown": 352.01,
+        "fees": 51,
+        "cost": 1621,
+        "qty": 24499.26,
+        "fills": 314,
+        "posts": 0,
+        "windows": 203,
+        "blocked": 0,
+        "daily": {
+          "2026-12-09": -350.89
+        }
+      },
+      "alignment": {
+        "posts": 0,
+        "windows": 211,
+        "fills": 324,
+        "wallet": 51,
+        "overlap": 43,
+        "timeSide": 20,
+        "extra": 191
+      },
+      "daily": {
+        "2026-12-09": {
+          "posts": 0,
+          "windows": 211,
+          "fills": 324,
+          "wallet": 51,
+          "overlap": 43,
+          "timeSide": 20,
+          "extra": 191
+        }
+      }
+    },
+    {
+      "variant": {
+        "id": "t-reversal",
+        "leg": "taker",
+        "minSec": 150,
+        "maxSec": 290,
+        "threshold": 1,
+        "low": 0,
+        "high": 0.9,
+        "reverse": true
+      },
+      "base": {
+        "pnl": -666.87,
+        "endingBalance": 3447.13,
+        "drawdown": 672.41,
+        "fees": 79.25,
+        "cost": 2509.25,
+        "qty": 40172.51,
+        "fills": 486,
+        "posts": 0,
+        "windows": 270,
+        "blocked": 0,
+        "daily": {
+          "2026-12-09": -666.87
+        }
+      },
+      "stress": {
+        "pnl": -791.37,
+        "endingBalance": 3322.63,
+        "drawdown": 808.88,
+        "fees": 78.37,
+        "cost": 2443.37,
+        "qty": 38534.57,
+        "fills": 473,
+        "posts": 0,
+        "windows": 265,
+        "blocked": 0,
+        "daily": {
+          "2026-12-09": -791.37
+        }
+      },
+      "alignment": {
+        "posts": 0,
+        "windows": 270,
+        "fills": 486,
+        "wallet": 51,
+        "overlap": 51,
+        "timeSide": 14,
+        "extra": 256
+      },
+      "daily": {
+        "2026-12-09": {
+          "posts": 0,
+          "windows": 270,
+          "fills": 486,
+          "wallet": 51,
+          "overlap": 51,
+          "timeSide": 14,
+          "extra": 256
+        }
+      }
+    },
+    {
+      "variant": {
+        "id": "t-price-stable",
+        "leg": "taker",
+        "minSec": 150,
+        "maxSec": 290,
+        "threshold": 1,
+        "low": 0,
+        "high": 0.9,
+        "stable": true
+      },
+      "base": {
+        "pnl": -371.06,
+        "endingBalance": 3742.94,
+        "drawdown": 415.75,
+        "fees": 81.24,
+        "cost": 2711.24,
+        "qty": 43942.12,
+        "fills": 526,
+        "posts": 0,
+        "windows": 277,
+        "blocked": 0,
+        "daily": {
+          "2026-12-09": -371.06
+        }
+      },
+      "stress": {
+        "pnl": -437.55,
+        "endingBalance": 3676.45,
+        "drawdown": 455.14,
+        "fees": 82.07,
+        "cost": 2702.07,
+        "qty": 43539.65,
+        "fills": 524,
+        "posts": 0,
+        "windows": 276,
+        "blocked": 0,
+        "daily": {
+          "2026-12-09": -437.55
+        }
+      },
+      "alignment": {
+        "posts": 0,
+        "windows": 277,
+        "fills": 526,
+        "wallet": 51,
+        "overlap": 51,
+        "timeSide": 18,
+        "extra": 259
+      },
+      "daily": {
+        "2026-12-09": {
+          "posts": 0,
+          "windows": 277,
+          "fills": 526,
+          "wallet": 51,
+          "overlap": 51,
+          "timeSide": 18,
+          "extra": 259
+        }
+      }
+    },
+    {
+      "variant": {
+        "id": "t-edge",
+        "leg": "taker",
+        "minSec": 150,
+        "maxSec": 290,
+        "threshold": 1,
+        "low": 0,
+        "high": 0.9,
+        "edge": 0.04
+      },
+      "base": {
+        "pnl": 33.6,
+        "endingBalance": 4147.6,
+        "drawdown": 94.93,
+        "fees": 23.4,
+        "cost": 1468.4,
+        "qty": 3495.25,
+        "fills": 289,
+        "posts": 0,
+        "windows": 179,
+        "blocked": 0,
+        "daily": {
+          "2026-12-09": 33.6
+        }
+      },
+      "stress": {
+        "pnl": 74.65,
+        "endingBalance": 4188.65,
+        "drawdown": 75.67,
+        "fees": 21.47,
+        "cost": 1316.47,
+        "qty": 3027.55,
+        "fills": 259,
+        "posts": 0,
+        "windows": 167,
+        "blocked": 0,
+        "daily": {
+          "2026-12-09": 74.65
+        }
+      },
+      "alignment": {
+        "posts": 0,
+        "windows": 179,
+        "fills": 289,
+        "wallet": 51,
+        "overlap": 48,
+        "timeSide": 15,
+        "extra": 164
+      },
+      "daily": {
+        "2026-12-09": {
+          "posts": 0,
+          "windows": 179,
+          "fills": 289,
+          "wallet": 51,
+          "overlap": 48,
+          "timeSide": 15,
+          "extra": 164
+        }
+      }
+    },
+    {
+      "variant": {
+        "id": "t-sustained",
+        "leg": "taker",
+        "minSec": 150,
+        "maxSec": 290,
+        "threshold": 1.5,
+        "low": 0,
+        "high": 0.9,
+        "prior": 0.25
+      },
+      "base": {
+        "pnl": -484.2,
+        "endingBalance": 3629.8,
+        "drawdown": 484.2,
+        "fees": 63.86,
+        "cost": 2203.86,
+        "qty": 33189.87,
+        "fills": 428,
+        "posts": 0,
+        "windows": 252,
+        "blocked": 0,
+        "daily": {
+          "2026-12-09": -484.2
+        }
+      },
+      "stress": {
+        "pnl": -463.99,
+        "endingBalance": 3650.01,
+        "drawdown": 463.99,
+        "fees": 63.78,
+        "cost": 2143.78,
+        "qty": 32674.23,
+        "fills": 416,
+        "posts": 0,
+        "windows": 250,
+        "blocked": 0,
+        "daily": {
+          "2026-12-09": -463.99
+        }
+      },
+      "alignment": {
+        "posts": 0,
+        "windows": 252,
+        "fills": 428,
+        "wallet": 51,
+        "overlap": 50,
+        "timeSide": 22,
+        "extra": 230
+      },
+      "daily": {
+        "2026-12-09": {
+          "posts": 0,
+          "windows": 252,
+          "fills": 428,
+          "wallet": 51,
+          "overlap": 50,
+          "timeSide": 22,
+          "extra": 230
+        }
+      }
+    },
+    {
+      "variant": {
+        "id": "t-2bp-priceband",
+        "leg": "taker",
+        "minSec": 155,
+        "maxSec": 255,
+        "threshold": 2,
+        "low": 0.23,
+        "high": 0.75
+      },
+      "base": {
+        "pnl": -58.29,
+        "endingBalance": 4055.71,
+        "drawdown": 125.22,
+        "fees": 31,
+        "cost": 1096,
+        "qty": 2987.27,
+        "fills": 213,
+        "posts": 0,
+        "windows": 135,
+        "blocked": 0,
+        "daily": {
+          "2026-12-09": -58.29
+        }
+      },
+      "stress": {
+        "pnl": -71.79,
+        "endingBalance": 4042.21,
+        "drawdown": 106.77,
+        "fees": 31.44,
+        "cost": 1066.44,
+        "qty": 3127.59,
+        "fills": 207,
+        "posts": 0,
+        "windows": 132,
+        "blocked": 0,
+        "daily": {
+          "2026-12-09": -71.79
+        }
+      },
+      "alignment": {
+        "posts": 0,
+        "windows": 135,
+        "fills": 213,
+        "wallet": 51,
+        "overlap": 46,
+        "timeSide": 25,
+        "extra": 110
+      },
+      "daily": {
+        "2026-12-09": {
+          "posts": 0,
+          "windows": 135,
+          "fills": 213,
+          "wallet": 51,
+          "overlap": 46,
+          "timeSide": 25,
+          "extra": 110
+        }
+      }
+    },
+    {
+      "variant": {
+        "id": "t-reversal-priceband",
+        "leg": "taker",
+        "minSec": 155,
+        "maxSec": 255,
+        "threshold": 1,
+        "low": 0.23,
+        "high": 0.75,
+        "reverse": true
+      },
+      "base": {
+        "pnl": -164.23,
+        "endingBalance": 3949.77,
+        "drawdown": 249.6,
+        "fees": 29.23,
+        "cost": 1064.23,
+        "qty": 2770.78,
+        "fills": 207,
+        "posts": 0,
+        "windows": 127,
+        "blocked": 0,
+        "daily": {
+          "2026-12-09": -164.23
+        }
+      },
+      "stress": {
+        "pnl": -149.58,
+        "endingBalance": 3964.42,
+        "drawdown": 235.39,
+        "fees": 29.96,
+        "cost": 1044.96,
+        "qty": 2934.31,
+        "fills": 203,
+        "posts": 0,
+        "windows": 126,
+        "blocked": 0,
+        "daily": {
+          "2026-12-09": -149.58
+        }
+      },
+      "alignment": {
+        "posts": 0,
+        "windows": 127,
+        "fills": 207,
+        "wallet": 51,
+        "overlap": 43,
+        "timeSide": 19,
+        "extra": 108
+      },
+      "daily": {
+        "2026-12-09": {
+          "posts": 0,
+          "windows": 127,
+          "fills": 207,
+          "wallet": 51,
+          "overlap": 43,
+          "timeSide": 19,
+          "extra": 108
+        }
+      }
+    }
+  ]
+}

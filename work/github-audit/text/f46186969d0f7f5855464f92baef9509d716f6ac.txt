@@ -1,0 +1,9 @@
+# Ignore data and models
+data/
+
+
+# Python environment
+__pycache__/
+*.pyc
+venv/
+.env

@@ -1,0 +1,20 @@
+{
+  "selectionPeriods": ["training", "validation", "exact", "previous"],
+  "reservedPeriods": ["unseen", "latest"],
+  "maker": {
+    "reference": "m-base",
+    "rules": {
+      "m-15to75-25s": "Cuts filled windows, ties the baseline count of 9 exact-day matches, and materially reduces exact-day loss.",
+      "m-reclaim-25s": "Tests whether placing after the ask recovers above 46 cents retains execution-time matches with fewer windows.",
+      "m-thin-queue-25s": "Tests a small or absent bid at the 46-cent level. Most same-side-and-time matches of the maker variants on the complete Dec 9 tape."
+    }
+  },
+  "taker": {
+    "reference": "t-base",
+    "rules": {
+      "t-edge": "Positive on all old slices at 750 ms. Adds a four-cent modeled probability advantage after costs to the BTC impulse.",
+      "t-2bp-priceband": "The strongest exact-time-and-side match count in Dec 3–8 of the tested taker rules. Requires at least two basis points, plus price and time filters.",
+      "t-early-priceband": "Control for the price and time filter without raising the momentum requirement."
+    }
+  }
+}

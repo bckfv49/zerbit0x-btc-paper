@@ -1,0 +1,310 @@
+"""
+Polymarket BTC 15-min Probability Bot — Main Loop
+==================================================
+
+Pipeline (see docs / module headers):
+  BTC data (spot WS + multi-TF klines + futures funding/OI/liq)
+    → features → fair probability → edge → regime & order-flow filter
+    → decision → Kelly sizing → order
+  + ML recorder logging (features → outcome) for the Phase-2 LightGBM model.
+
+Phase 1: the fair-probability model is a transparent heuristic placeholder; the
+recorder is accumulating the training set. See README §路线图.
+"""
+import asyncio
+import logging
+import time
+from typing import Optional
+
+import aiohttp
+
+from config import (
+    PAPER_TRADING, ACCOUNT_BALANCE_USD, TOTAL_DEPOSITS_USD, FUNDER_ADDRESS,
+    MARKET_DURATION_SECONDS, RECORDER_SNAPSHOT_INTERVAL,
+    ORDERBOOK_WS_ENABLED, ORDERBOOK_WS_STALE_SECONDS,
+)
+from feeds import btc_price, btc_derivatives, polymarket_ws
+from feeds.polymarket_clob import (
+    create_session, run_scanner, get_active_markets, fetch_both_books,
+    fetch_user_pnl_series,
+)
+from features import engine as feature_engine
+from model.fair_probability import get_model
+from model.market_flow import get_market_flow_model
+from execution import decision as decision_engine
+from execution import order_manager
+from execution.risk import get_state
+from recorder import recorder, recorder_b
+from storage import db
+from utils.logger import setup_logging, attach_web_logger
+from web import server as web_server
+
+log = logging.getLogger(__name__)
+
+_traded_markets: set = set()
+_history: dict = {}
+_recent_closed: list = []
+_start_time: float = 0.0
+_wallet_balance: Optional[float] = None
+_pnl_series_remote: Optional[list] = None
+_ml_counts: dict = {}
+_model_b_counts: dict = {}
+_last_eval: dict = {}          # market_id → last eval summary (for dashboard)
+_stats_last_report: float = 0.0
+
+
+async def _get_books(session: aiohttp.ClientSession, market):
+    """Prefer the WS-maintained local books (sub-second fresh); fall back to
+    REST /book when the WS book is missing or staler than the threshold."""
+    if ORDERBOOK_WS_ENABLED:
+        yb = polymarket_ws.get_book(market.yes_token_id)
+        nb = polymarket_ws.get_book(market.no_token_id)
+        ya = polymarket_ws.book_age(market.yes_token_id)
+        na = polymarket_ws.book_age(market.no_token_id)
+        fresh = (yb is not None and nb is not None
+                 and ya is not None and ya <= ORDERBOOK_WS_STALE_SECONDS
+                 and na is not None and na <= ORDERBOOK_WS_STALE_SECONDS)
+        if fresh:
+            return yb, nb
+    return await fetch_both_books(session, market)
+
+
+async def evaluate_market(session: aiohttp.ClientSession, market) -> Optional[dict]:
+    """Run the pipeline for one market. Records an ML snapshot, executes a
+    trade if the decision engine says BUY, and returns a summary dict for the
+    dashboard's 'current evaluation' table."""
+    market_id = market.market_id
+    mid = market_id[:10]
+
+    state = get_state()
+    if state.position_for_market(market_id) or market_id in _traded_markets:
+        return None
+    if web_server.is_trading_paused():
+        return None
+
+    yes_book, no_book = await _get_books(session, market)
+    if yes_book is None or no_book is None:
+        return None
+
+    # Feature snapshot + model prob (also used by the recorder), independent of
+    # whether we end up trading — this is the ML data-collection path.
+    fv = feature_engine.build(market.remaining_seconds)
+    market_prob_up = yes_book.best_ask
+    pred = get_model().predict(fv, market_prob=market_prob_up)
+    await recorder.snapshot(market, fv, pred["prob_up"], market_prob_up)
+    # Model B (market-flow) data collection — per-token book microstructure.
+    await recorder_b.snapshot_b(market, yes_book, no_book, pred["prob_up"], market_prob_up)
+
+    decision = decision_engine.evaluate(market, yes_book, no_book)
+
+    summary = {
+        "market_id": market_id,
+        "remaining": market.remaining_seconds,
+        "fair_prob_up": pred["prob_up"],
+        "market_prob_up": market_prob_up,
+        "edge": (decision.edge if decision.side else None),
+        "regime": decision.regime,
+        "reason": (decision.skip_reason or f"BUY {decision.side} conf={decision.confidence}"),
+    }
+
+    if not decision.should_trade:
+        log.debug(f"[{mid}] PASS: {decision.skip_reason}")
+        return summary
+
+    log.info(f"SIGNAL {'^ ' if decision.side=='YES' else 'v '}{decision.side} "
+             f"@ {decision.entry_price:.3f} fair={decision.fair_prob:.3f} "
+             f"市场={decision.market_prob:.3f} edge={decision.edge:+.3f} "
+             f"conf={decision.confidence} regime={decision.regime} "
+             f"${decision.trade_size_usd:.2f} t={market.elapsed_seconds:.0f}s/{market.remaining_seconds:.0f}s")
+
+    filled = await order_manager.execute(decision)
+    if filled:
+        _traded_markets.add(market_id)
+    return summary
+
+
+def _build_web_state() -> dict:
+    state = get_state()
+    now = time.time()
+    positions = []
+    for pos in state.open_positions:
+        positions.append({
+            "side": pos.side, "entry": pos.entry_price, "qty": pos.shares,
+            "fair_prob": pos.fair_prob, "edge": pos.edge,
+            "hold": int(now - pos.opened_at),
+            "expiry": max(0, int(pos.market_end_ts - now)) if pos.market_end_ts > 0 else 0,
+        })
+
+    if not PAPER_TRADING and _pnl_series_remote:
+        pnl_series = _pnl_series_remote
+    else:
+        pnl_series, running = [], 0.0
+        for h in reversed(_recent_closed):
+            running += h["pnl"] or 0.0
+            ts = int(h["closed_at"] or h["opened_at"] or 0)
+            if not ts:
+                continue
+            if pnl_series and pnl_series[-1]["t"] == ts:
+                pnl_series[-1]["v"] = round(running, 4)
+            else:
+                pnl_series.append({"t": ts, "v": round(running, 4)})
+
+    # Most recent eval (whichever market was evaluated last) for the headline tiles.
+    evals = list(_last_eval.values())
+    evals.sort(key=lambda e: e["remaining"])
+    current = evals[0] if evals else {}
+
+    return {
+        "btc_price": btc_price.get_latest(),
+        "btc_connected": btc_price.is_connected(),
+        "paper_trading": PAPER_TRADING,
+        "trading_paused": web_server.is_trading_paused(),
+        "total_deposits": TOTAL_DEPOSITS_USD,
+        "account_balance": state.balance if PAPER_TRADING else _wallet_balance,
+        "markets_count": len(get_active_markets()),
+        "fair_kind": get_model().kind,
+        "model_b_kind": get_market_flow_model().kind,
+        "ws_connected": polymarket_ws.is_connected(),
+        "ml_counts": _ml_counts,
+        "model_b_counts": _model_b_counts,
+        "current_eval": current,
+        "evals": evals,
+        "today": {"trades": state.trades_today, "wins": state.wins_today,
+                  "losses": state.losses_today, "pnl": round(state.daily_pnl, 4)},
+        "all_time": {"trades": _history.get("total_trades", 0), "wins": _history.get("wins", 0),
+                     "losses": _history.get("losses", 0), "pnl": round(_history.get("total_pnl", 0.0), 4)},
+        "positions": positions,
+        "pnl_series": pnl_series,
+        "history": [{
+            "side": h["side"], "entry": h["entry_price"], "exit": h["exit_price"],
+            "fair_prob": h.get("fair_prob"), "edge": h.get("edge"),
+            "confidence": h.get("confidence"), "regime": h.get("regime"),
+            "pnl": round(h["pnl"], 4), "result": h["result"], "reason": h["exit_reason"],
+        } for h in _recent_closed],
+        "uptime": int(now - _start_time),
+    }
+
+
+async def main_loop() -> None:
+    global _history, _start_time, _recent_closed, _wallet_balance, _pnl_series_remote, _ml_counts, _model_b_counts, _stats_last_report
+    _start_time = time.time()
+    _stats_last_report = _start_time
+    loop = asyncio.get_event_loop()
+
+    await loop.run_in_executor(None, db.init_schema)
+
+    try:
+        prior_logs = await loop.run_in_executor(None, db.get_recent_logs)
+        if prior_logs:
+            web_server.preload_logs(prior_logs)
+    except Exception as exc:
+        log.debug(f"历史日志加载失败: {exc}")
+
+    _history = await loop.run_in_executor(None, db.get_stats)
+    log.info(f"历史记录: 共{_history['total_trades']}笔 W={_history['wins']} L={_history['losses']} "
+             f"PnL={_history['total_pnl']:+.2f}")
+
+    state = get_state()
+    state.trades_today = _history.get("today_trades", 0)
+    state.wins_today = _history.get("today_wins", 0)
+    state.losses_today = _history.get("today_losses", 0)
+    state.daily_pnl = _history.get("today_pnl", 0.0)
+    state.balance = await loop.run_in_executor(None, db.get_or_init_balance, ACCOUNT_BALANCE_USD)
+    log.info(f"账户余额: ${state.balance:.2f}")
+
+    state.open_positions = await loop.run_in_executor(None, db.load_open_positions)
+    if state.open_positions:
+        log.info(f"恢复 {len(state.open_positions)} 个未平仓仓位")
+    _recent_closed = await loop.run_in_executor(None, db.get_recent_closed, None)
+
+    await web_server.start_web_server()
+    await btc_price.start_feed()
+    await btc_derivatives.start_feed()
+
+    async with create_session() as session:
+        if not PAPER_TRADING:
+            await order_manager.reconcile_positions(session)
+        asyncio.create_task(run_scanner(session), name="market_scanner")
+        await asyncio.sleep(3.0)
+        # Start the realtime orderbook WS after the scanner has found the first
+        # markets, so the initial subscription covers them.
+        await polymarket_ws.start_feed()
+        log.info("主循环已启动")
+
+        loop_count = 0
+        while True:
+            loop_count += 1
+            markets = get_active_markets()
+
+            if not markets:
+                web_server.update_state(_build_web_state())
+                await web_server.broadcast()
+                await asyncio.sleep(5.0)
+                continue
+
+            try:
+                market_list = list(markets.values())
+                results = await asyncio.gather(
+                    *[evaluate_market(session, m) for m in market_list], return_exceptions=True)
+                for m, res in zip(market_list, results):
+                    if isinstance(res, Exception):
+                        log.error(f"[{m.market_id[:10]}] evaluate 异常: {res!r}", exc_info=res)
+                    elif res:
+                        _last_eval[m.market_id] = res
+
+                await order_manager.check_early_exits(session)
+                await order_manager.resolve_expired_positions()
+                await recorder.label_resolved()
+                await recorder_b.label_b_matured()
+
+                if loop_count % 5 == 1:
+                    _recent_closed = await loop.run_in_executor(None, db.get_recent_closed, None)
+                    _ml_counts = await loop.run_in_executor(None, db.get_ml_sample_counts)
+                    _model_b_counts = await loop.run_in_executor(None, db.get_model_b_sample_counts)
+                if not PAPER_TRADING and loop_count % 15 == 1:
+                    _wallet_balance = await order_manager.get_funder_onchain_balance_usdc(session)
+                    if _wallet_balance is None:
+                        _wallet_balance = await loop.run_in_executor(None, order_manager.get_wallet_balance_usdc)
+                    remote = await fetch_user_pnl_series(session, FUNDER_ADDRESS)
+                    if remote is not None:
+                        _pnl_series_remote = remote
+                if not PAPER_TRADING and loop_count % 30 == 1:
+                    await order_manager.reconcile_positions(session)
+            except (ConnectionResetError, aiohttp.ClientError, OSError) as exc:
+                log.warning(f"网络异常，跳过本轮: {exc}")
+
+            # Recompute all-time from session deltas (same approach as 5m bot).
+            _history["total_trades"] = _history.get("total_trades", 0) + max(0, state.trades_today - _history.get("today_trades", 0))
+            _history["wins"] = _history.get("wins", 0) + max(0, state.wins_today - _history.get("today_wins", 0))
+            _history["losses"] = _history.get("losses", 0) + max(0, state.losses_today - _history.get("today_losses", 0))
+            _history["total_pnl"] = _history.get("total_pnl", 0.0) + (state.daily_pnl - _history.get("today_pnl", 0.0))
+            _history["today_trades"] = state.trades_today
+            _history["today_wins"] = state.wins_today
+            _history["today_losses"] = state.losses_today
+            _history["today_pnl"] = state.daily_pnl
+
+            web_server.update_state(_build_web_state())
+            await web_server.broadcast()
+
+            active_ids = set(markets.keys())
+            _traded_markets.difference_update(_traded_markets - active_ids)
+            for m in [m for m in _last_eval if m not in active_ids]:
+                del _last_eval[m]
+                recorder.cleanup_market(m)
+
+            await asyncio.sleep(2.0)
+
+
+def main() -> None:
+    setup_logging()
+    attach_web_logger()
+    mode = "PAPER" if PAPER_TRADING else "LIVE"
+    log.info(f"Polymarket BTC 15分钟概率机器人启动中 ({mode} 模式)")
+    try:
+        asyncio.run(main_loop())
+    except KeyboardInterrupt:
+        log.info("已退出。")
+
+
+if __name__ == "__main__":
+    main()

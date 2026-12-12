@@ -1,0 +1,3056 @@
+{
+  "phase": "training",
+  "period": [
+    "2026-11-23T00:00:00.000Z",
+    "2026-12-03T00:00:00.000Z"
+  ],
+  "feed": "Binance BTCUSDT 1s closes",
+  "bankroll": 4114,
+  "coverage": {
+    "archived": 2460,
+    "firstWindow": 1795392300,
+    "lastWindow": 1796255700,
+    "expected": 2880,
+    "first90s": 724,
+    "lateBook": 1917,
+    "makerWalletWindows": 336,
+    "takerWalletWindows": 680,
+    "takerWithNoPreviousMakerWindows": 705,
+    "makerComparableWalletWindows": 105,
+    "takerComparableWalletWindows": 594
+  },
+  "results": [
+    {
+      "variant": {
+        "id": "m-base",
+        "leg": "maker",
+        "minSec": 0,
+        "maxSec": 90,
+        "ttl": 120000
+      },
+      "base": {
+        "pnl": -169.89,
+        "endingBalance": 3944.11,
+        "drawdown": 442.64,
+        "fees": 0,
+        "cost": 4732.41,
+        "qty": 10287.84,
+        "fills": 240,
+        "posts": 296,
+        "windows": 240,
+        "blocked": 0,
+        "daily": {
+          "2026-11-23": -61.59,
+          "2026-11-24": -18.24,
+          "2026-11-25": 29.61,
+          "2026-11-26": 148.47,
+          "2026-11-27": -53.38,
+          "2026-11-28": -119.59,
+          "2026-11-29": 45.79,
+          "2026-11-30": 120.66,
+          "2026-12-01": -100.04,
+          "2026-12-02": -161.56
+        }
+      },
+      "stress": {
+        "pnl": -7.05,
+        "endingBalance": 4106.95,
+        "drawdown": 385.6,
+        "fees": 0,
+        "cost": 4316.56,
+        "qty": 9383.83,
+        "fills": 217,
+        "posts": 279,
+        "windows": 217,
+        "blocked": 0,
+        "daily": {
+          "2026-11-23": -50.05,
+          "2026-11-24": 19.86,
+          "2026-11-25": 24.04,
+          "2026-11-26": 155.05,
+          "2026-11-27": 15.68,
+          "2026-11-28": -102.9,
+          "2026-11-29": -22.03,
+          "2026-11-30": 121.94,
+          "2026-12-01": -76.86,
+          "2026-12-02": -91.77
+        }
+      },
+      "alignment": {
+        "posts": 296,
+        "windows": 240,
+        "fills": 240,
+        "wallet": 336,
+        "overlap": 50,
+        "timeSide": 10,
+        "extra": 230
+      },
+      "daily": {
+        "2026-11-23": {
+          "posts": 35,
+          "windows": 30,
+          "fills": 30,
+          "wallet": 25,
+          "overlap": 4,
+          "timeSide": 0,
+          "extra": 30
+        },
+        "2026-11-24": {
+          "posts": 24,
+          "windows": 22,
+          "fills": 22,
+          "wallet": 21,
+          "overlap": 2,
+          "timeSide": 0,
+          "extra": 22
+        },
+        "2026-11-25": {
+          "posts": 27,
+          "windows": 19,
+          "fills": 19,
+          "wallet": 38,
+          "overlap": 7,
+          "timeSide": 0,
+          "extra": 19
+        },
+        "2026-11-26": {
+          "posts": 30,
+          "windows": 27,
+          "fills": 27,
+          "wallet": 36,
+          "overlap": 3,
+          "timeSide": 0,
+          "extra": 27
+        },
+        "2026-11-27": {
+          "posts": 24,
+          "windows": 20,
+          "fills": 20,
+          "wallet": 41,
+          "overlap": 5,
+          "timeSide": 1,
+          "extra": 19
+        },
+        "2026-11-28": {
+          "posts": 28,
+          "windows": 21,
+          "fills": 21,
+          "wallet": 23,
+          "overlap": 3,
+          "timeSide": 0,
+          "extra": 21
+        },
+        "2026-11-29": {
+          "posts": 26,
+          "windows": 22,
+          "fills": 22,
+          "wallet": 37,
+          "overlap": 11,
+          "timeSide": 5,
+          "extra": 17
+        },
+        "2026-11-30": {
+          "posts": 33,
+          "windows": 24,
+          "fills": 24,
+          "wallet": 36,
+          "overlap": 5,
+          "timeSide": 1,
+          "extra": 23
+        },
+        "2026-12-01": {
+          "posts": 34,
+          "windows": 27,
+          "fills": 27,
+          "wallet": 41,
+          "overlap": 5,
+          "timeSide": 2,
+          "extra": 25
+        },
+        "2026-12-02": {
+          "posts": 35,
+          "windows": 28,
+          "fills": 28,
+          "wallet": 38,
+          "overlap": 5,
+          "timeSide": 1,
+          "extra": 27
+        }
+      }
+    },
+    {
+      "variant": {
+        "id": "m-25s",
+        "leg": "maker",
+        "minSec": 0,
+        "maxSec": 90,
+        "ttl": 25000
+      },
+      "base": {
+        "pnl": -257.2,
+        "endingBalance": 3856.8,
+        "drawdown": 374.33,
+        "fees": 0,
+        "cost": 3776.42,
+        "qty": 8209.61,
+        "fills": 191,
+        "posts": 296,
+        "windows": 191,
+        "blocked": 0,
+        "daily": {
+          "2026-11-23": -142.83,
+          "2026-11-24": -76.24,
+          "2026-11-25": 60.57,
+          "2026-11-26": 102.42,
+          "2026-11-27": -3.46,
+          "2026-11-28": -120.11,
+          "2026-11-29": 43.04,
+          "2026-11-30": 83.66,
+          "2026-12-01": -107.16,
+          "2026-12-02": -97.08
+        }
+      },
+      "stress": {
+        "pnl": -1.59,
+        "endingBalance": 4112.41,
+        "drawdown": 320.51,
+        "fees": 0,
+        "cost": 3317.8,
+        "qty": 7212.6,
+        "fills": 166,
+        "posts": 279,
+        "windows": 166,
+        "blocked": 0,
+        "daily": {
+          "2026-11-23": -85.28,
+          "2026-11-24": -11.14,
+          "2026-11-25": 78,
+          "2026-11-26": 109,
+          "2026-11-27": 50.88,
+          "2026-11-28": -103.42,
+          "2026-11-29": -24.78,
+          "2026-11-30": 84.94,
+          "2026-12-01": -72.49,
+          "2026-12-02": -27.29
+        }
+      },
+      "alignment": {
+        "posts": 296,
+        "windows": 191,
+        "fills": 191,
+        "wallet": 336,
+        "overlap": 35,
+        "timeSide": 10,
+        "extra": 181
+      },
+      "daily": {
+        "2026-11-23": {
+          "posts": 35,
+          "windows": 18,
+          "fills": 18,
+          "wallet": 25,
+          "overlap": 2,
+          "timeSide": 0,
+          "extra": 18
+        },
+        "2026-11-24": {
+          "posts": 24,
+          "windows": 18,
+          "fills": 18,
+          "wallet": 21,
+          "overlap": 2,
+          "timeSide": 0,
+          "extra": 18
+        },
+        "2026-11-25": {
+          "posts": 27,
+          "windows": 15,
+          "fills": 15,
+          "wallet": 38,
+          "overlap": 6,
+          "timeSide": 0,
+          "extra": 15
+        },
+        "2026-11-26": {
+          "posts": 30,
+          "windows": 21,
+          "fills": 21,
+          "wallet": 36,
+          "overlap": 1,
+          "timeSide": 0,
+          "extra": 21
+        },
+        "2026-11-27": {
+          "posts": 24,
+          "windows": 16,
+          "fills": 16,
+          "wallet": 41,
+          "overlap": 2,
+          "timeSide": 1,
+          "extra": 15
+        },
+        "2026-11-28": {
+          "posts": 28,
+          "windows": 19,
+          "fills": 19,
+          "wallet": 23,
+          "overlap": 2,
+          "timeSide": 0,
+          "extra": 19
+        },
+        "2026-11-29": {
+          "posts": 26,
+          "windows": 19,
+          "fills": 19,
+          "wallet": 37,
+          "overlap": 9,
+          "timeSide": 5,
+          "extra": 14
+        },
+        "2026-11-30": {
+          "posts": 33,
+          "windows": 17,
+          "fills": 17,
+          "wallet": 36,
+          "overlap": 4,
+          "timeSide": 1,
+          "extra": 16
+        },
+        "2026-12-01": {
+          "posts": 34,
+          "windows": 25,
+          "fills": 25,
+          "wallet": 41,
+          "overlap": 3,
+          "timeSide": 2,
+          "extra": 23
+        },
+        "2026-12-02": {
+          "posts": 35,
+          "windows": 23,
+          "fills": 23,
+          "wallet": 38,
+          "overlap": 4,
+          "timeSide": 1,
+          "extra": 22
+        }
+      }
+    },
+    {
+      "variant": {
+        "id": "m-12s",
+        "leg": "maker",
+        "minSec": 0,
+        "maxSec": 90,
+        "ttl": 12000
+      },
+      "base": {
+        "pnl": -347.23,
+        "endingBalance": 3766.77,
+        "drawdown": 353.59,
+        "fees": 0,
+        "cost": 3047.17,
+        "qty": 6624.28,
+        "fills": 157,
+        "posts": 296,
+        "windows": 157,
+        "blocked": 0,
+        "daily": {
+          "2026-11-23": -119.83,
+          "2026-11-24": -94.81,
+          "2026-11-25": 102.57,
+          "2026-11-26": 48.42,
+          "2026-11-27": -76.36,
+          "2026-11-28": -82.11,
+          "2026-11-29": 58.09,
+          "2026-11-30": 75.66,
+          "2026-12-01": -107.16,
+          "2026-12-02": -151.69
+        }
+      },
+      "stress": {
+        "pnl": -187.82,
+        "endingBalance": 3926.18,
+        "drawdown": 292.35,
+        "fees": 0,
+        "cost": 2522.21,
+        "qty": 5483.06,
+        "fills": 129,
+        "posts": 279,
+        "windows": 129,
+        "blocked": 0,
+        "daily": {
+          "2026-11-23": -62.28,
+          "2026-11-24": -92.14,
+          "2026-11-25": 120,
+          "2026-11-26": 55,
+          "2026-11-27": 4.98,
+          "2026-11-28": -107,
+          "2026-11-29": -9.73,
+          "2026-11-30": 76.94,
+          "2026-12-01": -72.49,
+          "2026-12-02": -101.09
+        }
+      },
+      "alignment": {
+        "posts": 296,
+        "windows": 157,
+        "fills": 157,
+        "wallet": 336,
+        "overlap": 31,
+        "timeSide": 10,
+        "extra": 147
+      },
+      "daily": {
+        "2026-11-23": {
+          "posts": 35,
+          "windows": 17,
+          "fills": 17,
+          "wallet": 25,
+          "overlap": 2,
+          "timeSide": 0,
+          "extra": 17
+        },
+        "2026-11-24": {
+          "posts": 24,
+          "windows": 16,
+          "fills": 16,
+          "wallet": 21,
+          "overlap": 2,
+          "timeSide": 0,
+          "extra": 16
+        },
+        "2026-11-25": {
+          "posts": 27,
+          "windows": 11,
+          "fills": 11,
+          "wallet": 38,
+          "overlap": 6,
+          "timeSide": 0,
+          "extra": 11
+        },
+        "2026-11-26": {
+          "posts": 30,
+          "windows": 19,
+          "fills": 19,
+          "wallet": 36,
+          "overlap": 1,
+          "timeSide": 0,
+          "extra": 19
+        },
+        "2026-11-27": {
+          "posts": 24,
+          "windows": 8,
+          "fills": 8,
+          "wallet": 41,
+          "overlap": 2,
+          "timeSide": 1,
+          "extra": 7
+        },
+        "2026-11-28": {
+          "posts": 28,
+          "windows": 13,
+          "fills": 13,
+          "wallet": 23,
+          "overlap": 2,
+          "timeSide": 0,
+          "extra": 13
+        },
+        "2026-11-29": {
+          "posts": 26,
+          "windows": 18,
+          "fills": 18,
+          "wallet": 37,
+          "overlap": 9,
+          "timeSide": 5,
+          "extra": 13
+        },
+        "2026-11-30": {
+          "posts": 33,
+          "windows": 13,
+          "fills": 13,
+          "wallet": 36,
+          "overlap": 2,
+          "timeSide": 1,
+          "extra": 12
+        },
+        "2026-12-01": {
+          "posts": 34,
+          "windows": 25,
+          "fills": 25,
+          "wallet": 41,
+          "overlap": 3,
+          "timeSide": 2,
+          "extra": 23
+        },
+        "2026-12-02": {
+          "posts": 35,
+          "windows": 17,
+          "fills": 17,
+          "wallet": 38,
+          "overlap": 2,
+          "timeSide": 1,
+          "extra": 16
+        }
+      }
+    },
+    {
+      "variant": {
+        "id": "m-15to75-25s",
+        "leg": "maker",
+        "minSec": 15,
+        "maxSec": 75,
+        "ttl": 25000
+      },
+      "base": {
+        "pnl": -116.99,
+        "endingBalance": 3997.01,
+        "drawdown": 249.03,
+        "fees": 0,
+        "cost": 3064.44,
+        "qty": 6661.83,
+        "fills": 155,
+        "posts": 244,
+        "windows": 155,
+        "blocked": 0,
+        "daily": {
+          "2026-11-23": -130.75,
+          "2026-11-24": -60.74,
+          "2026-11-25": 83.57,
+          "2026-11-26": 59.42,
+          "2026-11-27": -8.3,
+          "2026-11-28": -55.11,
+          "2026-11-29": 29.93,
+          "2026-11-30": 129.66,
+          "2026-12-01": -86.59,
+          "2026-12-02": -78.08
+        }
+      },
+      "stress": {
+        "pnl": 222.08,
+        "endingBalance": 4336.08,
+        "drawdown": 190.34,
+        "fees": 0,
+        "cost": 2676.91,
+        "qty": 5819.37,
+        "fills": 134,
+        "posts": 230,
+        "windows": 134,
+        "blocked": 0,
+        "daily": {
+          "2026-11-23": -50.2,
+          "2026-11-24": 4.36,
+          "2026-11-25": 101,
+          "2026-11-26": 97,
+          "2026-11-27": 64.7,
+          "2026-11-28": -42.42,
+          "2026-11-29": -10.89,
+          "2026-11-30": 107.94,
+          "2026-12-01": -41.12,
+          "2026-12-02": -8.29
+        }
+      },
+      "alignment": {
+        "posts": 244,
+        "windows": 155,
+        "fills": 155,
+        "wallet": 336,
+        "overlap": 25,
+        "timeSide": 8,
+        "extra": 147
+      },
+      "daily": {
+        "2026-11-23": {
+          "posts": 26,
+          "windows": 16,
+          "fills": 16,
+          "wallet": 25,
+          "overlap": 2,
+          "timeSide": 0,
+          "extra": 16
+        },
+        "2026-11-24": {
+          "posts": 24,
+          "windows": 19,
+          "fills": 19,
+          "wallet": 21,
+          "overlap": 1,
+          "timeSide": 0,
+          "extra": 19
+        },
+        "2026-11-25": {
+          "posts": 24,
+          "windows": 14,
+          "fills": 14,
+          "wallet": 38,
+          "overlap": 5,
+          "timeSide": 0,
+          "extra": 14
+        },
+        "2026-11-26": {
+          "posts": 21,
+          "windows": 12,
+          "fills": 12,
+          "wallet": 36,
+          "overlap": 0,
+          "timeSide": 0,
+          "extra": 12
+        },
+        "2026-11-27": {
+          "posts": 21,
+          "windows": 13,
+          "fills": 13,
+          "wallet": 41,
+          "overlap": 2,
+          "timeSide": 1,
+          "extra": 12
+        },
+        "2026-11-28": {
+          "posts": 23,
+          "windows": 14,
+          "fills": 14,
+          "wallet": 23,
+          "overlap": 1,
+          "timeSide": 0,
+          "extra": 14
+        },
+        "2026-11-29": {
+          "posts": 19,
+          "windows": 12,
+          "fills": 12,
+          "wallet": 37,
+          "overlap": 4,
+          "timeSide": 4,
+          "extra": 8
+        },
+        "2026-11-30": {
+          "posts": 30,
+          "windows": 15,
+          "fills": 15,
+          "wallet": 36,
+          "overlap": 4,
+          "timeSide": 1,
+          "extra": 14
+        },
+        "2026-12-01": {
+          "posts": 26,
+          "windows": 20,
+          "fills": 20,
+          "wallet": 41,
+          "overlap": 3,
+          "timeSide": 1,
+          "extra": 19
+        },
+        "2026-12-02": {
+          "posts": 30,
+          "windows": 20,
+          "fills": 20,
+          "wallet": 38,
+          "overlap": 3,
+          "timeSide": 1,
+          "extra": 19
+        }
+      }
+    },
+    {
+      "variant": {
+        "id": "m-reclaim-25s",
+        "leg": "maker",
+        "minSec": 10,
+        "maxSec": 90,
+        "ttl": 25000,
+        "reclaim": true
+      },
+      "base": {
+        "pnl": -81.75,
+        "endingBalance": 4032.25,
+        "drawdown": 362.33,
+        "fees": 0,
+        "cost": 3016.35,
+        "qty": 6557.28,
+        "fills": 147,
+        "posts": 232,
+        "windows": 147,
+        "blocked": 0,
+        "daily": {
+          "2026-11-23": -85.05,
+          "2026-11-24": 31.79,
+          "2026-11-25": 96.21,
+          "2026-11-26": 82.79,
+          "2026-11-27": -23.1,
+          "2026-11-28": -51.7,
+          "2026-11-29": -28.6,
+          "2026-11-30": 120.01,
+          "2026-12-01": -188.75,
+          "2026-12-02": -35.35
+        }
+      },
+      "stress": {
+        "pnl": -85.94,
+        "endingBalance": 4028.06,
+        "drawdown": 329.55,
+        "fees": 0,
+        "cost": 2484.54,
+        "qty": 5401.18,
+        "fills": 122,
+        "posts": 216,
+        "windows": 122,
+        "blocked": 0,
+        "daily": {
+          "2026-11-23": -70.6,
+          "2026-11-24": 50.79,
+          "2026-11-25": 42.21,
+          "2026-11-26": 43.37,
+          "2026-11-27": -0.1,
+          "2026-11-28": -28.7,
+          "2026-11-29": -64.22,
+          "2026-11-30": 37.61,
+          "2026-12-01": -111.55,
+          "2026-12-02": 15.25
+        }
+      },
+      "alignment": {
+        "posts": 232,
+        "windows": 147,
+        "fills": 147,
+        "wallet": 336,
+        "overlap": 28,
+        "timeSide": 8,
+        "extra": 139
+      },
+      "daily": {
+        "2026-11-23": {
+          "posts": 30,
+          "windows": 17,
+          "fills": 17,
+          "wallet": 25,
+          "overlap": 1,
+          "timeSide": 0,
+          "extra": 17
+        },
+        "2026-11-24": {
+          "posts": 22,
+          "windows": 15,
+          "fills": 15,
+          "wallet": 21,
+          "overlap": 1,
+          "timeSide": 0,
+          "extra": 15
+        },
+        "2026-11-25": {
+          "posts": 23,
+          "windows": 17,
+          "fills": 17,
+          "wallet": 38,
+          "overlap": 6,
+          "timeSide": 0,
+          "extra": 17
+        },
+        "2026-11-26": {
+          "posts": 20,
+          "windows": 14,
+          "fills": 14,
+          "wallet": 36,
+          "overlap": 2,
+          "timeSide": 0,
+          "extra": 14
+        },
+        "2026-11-27": {
+          "posts": 18,
+          "windows": 10,
+          "fills": 10,
+          "wallet": 41,
+          "overlap": 2,
+          "timeSide": 1,
+          "extra": 9
+        },
+        "2026-11-28": {
+          "posts": 22,
+          "windows": 14,
+          "fills": 14,
+          "wallet": 23,
+          "overlap": 2,
+          "timeSide": 0,
+          "extra": 14
+        },
+        "2026-11-29": {
+          "posts": 19,
+          "windows": 13,
+          "fills": 13,
+          "wallet": 37,
+          "overlap": 5,
+          "timeSide": 3,
+          "extra": 10
+        },
+        "2026-11-30": {
+          "posts": 23,
+          "windows": 11,
+          "fills": 11,
+          "wallet": 36,
+          "overlap": 3,
+          "timeSide": 1,
+          "extra": 10
+        },
+        "2026-12-01": {
+          "posts": 26,
+          "windows": 20,
+          "fills": 20,
+          "wallet": 41,
+          "overlap": 4,
+          "timeSide": 2,
+          "extra": 18
+        },
+        "2026-12-02": {
+          "posts": 29,
+          "windows": 16,
+          "fills": 16,
+          "wallet": 38,
+          "overlap": 2,
+          "timeSide": 1,
+          "extra": 15
+        }
+      }
+    },
+    {
+      "variant": {
+        "id": "m-bounce-25s",
+        "leg": "maker",
+        "minSec": 10,
+        "maxSec": 90,
+        "ttl": 25000,
+        "bounce": true
+      },
+      "base": {
+        "pnl": -227.1,
+        "endingBalance": 3886.9,
+        "drawdown": 376.65,
+        "fees": 0,
+        "cost": 2747.34,
+        "qty": 5972.48,
+        "fills": 141,
+        "posts": 199,
+        "windows": 141,
+        "blocked": 0,
+        "daily": {
+          "2026-11-23": -123.78,
+          "2026-11-24": -17.44,
+          "2026-11-25": 59.93,
+          "2026-11-26": 86.42,
+          "2026-11-27": -2.93,
+          "2026-11-28": -74.28,
+          "2026-11-29": 14.3,
+          "2026-11-30": 91.63,
+          "2026-12-01": -206.74,
+          "2026-12-02": -54.21
+        }
+      },
+      "stress": {
+        "pnl": -24.93,
+        "endingBalance": 4089.07,
+        "drawdown": 290.85,
+        "fees": 0,
+        "cost": 2162.15,
+        "qty": 4700.33,
+        "fills": 112,
+        "posts": 177,
+        "windows": 112,
+        "blocked": 0,
+        "daily": {
+          "2026-11-23": -47.88,
+          "2026-11-24": 42.57,
+          "2026-11-25": 110.8,
+          "2026-11-26": 16,
+          "2026-11-27": 59.17,
+          "2026-11-28": -54.85,
+          "2026-11-29": -25.92,
+          "2026-11-30": 33.63,
+          "2026-12-01": -129.54,
+          "2026-12-02": -28.91
+        }
+      },
+      "alignment": {
+        "posts": 199,
+        "windows": 141,
+        "fills": 141,
+        "wallet": 336,
+        "overlap": 31,
+        "timeSide": 11,
+        "extra": 130
+      },
+      "daily": {
+        "2026-11-23": {
+          "posts": 22,
+          "windows": 14,
+          "fills": 14,
+          "wallet": 25,
+          "overlap": 1,
+          "timeSide": 1,
+          "extra": 13
+        },
+        "2026-11-24": {
+          "posts": 22,
+          "windows": 16,
+          "fills": 16,
+          "wallet": 21,
+          "overlap": 1,
+          "timeSide": 0,
+          "extra": 16
+        },
+        "2026-11-25": {
+          "posts": 20,
+          "windows": 16,
+          "fills": 16,
+          "wallet": 38,
+          "overlap": 5,
+          "timeSide": 0,
+          "extra": 16
+        },
+        "2026-11-26": {
+          "posts": 19,
+          "windows": 13,
+          "fills": 13,
+          "wallet": 36,
+          "overlap": 1,
+          "timeSide": 0,
+          "extra": 13
+        },
+        "2026-11-27": {
+          "posts": 15,
+          "windows": 10,
+          "fills": 10,
+          "wallet": 41,
+          "overlap": 2,
+          "timeSide": 0,
+          "extra": 10
+        },
+        "2026-11-28": {
+          "posts": 12,
+          "windows": 9,
+          "fills": 9,
+          "wallet": 23,
+          "overlap": 2,
+          "timeSide": 0,
+          "extra": 9
+        },
+        "2026-11-29": {
+          "posts": 17,
+          "windows": 14,
+          "fills": 14,
+          "wallet": 37,
+          "overlap": 7,
+          "timeSide": 5,
+          "extra": 9
+        },
+        "2026-11-30": {
+          "posts": 24,
+          "windows": 12,
+          "fills": 12,
+          "wallet": 36,
+          "overlap": 5,
+          "timeSide": 2,
+          "extra": 10
+        },
+        "2026-12-01": {
+          "posts": 25,
+          "windows": 21,
+          "fills": 21,
+          "wallet": 41,
+          "overlap": 3,
+          "timeSide": 2,
+          "extra": 19
+        },
+        "2026-12-02": {
+          "posts": 23,
+          "windows": 16,
+          "fills": 16,
+          "wallet": 38,
+          "overlap": 4,
+          "timeSide": 1,
+          "extra": 15
+        }
+      }
+    },
+    {
+      "variant": {
+        "id": "m-fair-25s",
+        "leg": "maker",
+        "minSec": 10,
+        "maxSec": 90,
+        "ttl": 25000,
+        "fair": 0.48
+      },
+      "base": {
+        "pnl": 19.1,
+        "endingBalance": 4133.1,
+        "drawdown": 256.46,
+        "fees": 0,
+        "cost": 2688.34,
+        "qty": 5844.22,
+        "fills": 134,
+        "posts": 249,
+        "windows": 134,
+        "blocked": 0,
+        "daily": {
+          "2026-11-23": -159.15,
+          "2026-11-24": -11.64,
+          "2026-11-25": 114.76,
+          "2026-11-26": 148.7,
+          "2026-11-27": 4.74,
+          "2026-11-28": -39.28,
+          "2026-11-29": -51.28,
+          "2026-11-30": 100.05,
+          "2026-12-01": -111.36,
+          "2026-12-02": 23.56
+        }
+      },
+      "stress": {
+        "pnl": 29.81,
+        "endingBalance": 4143.81,
+        "drawdown": 280.63,
+        "fees": 0,
+        "cost": 2499.75,
+        "qty": 5434.25,
+        "fills": 125,
+        "posts": 242,
+        "windows": 125,
+        "blocked": 0,
+        "daily": {
+          "2026-11-23": -124.6,
+          "2026-11-24": -11.64,
+          "2026-11-25": 114.76,
+          "2026-11-26": 144.7,
+          "2026-11-27": 13.08,
+          "2026-11-28": -105.7,
+          "2026-11-29": -24.28,
+          "2026-11-30": 123.05,
+          "2026-12-01": -88.36,
+          "2026-12-02": -11.19
+        }
+      },
+      "alignment": {
+        "posts": 249,
+        "windows": 134,
+        "fills": 134,
+        "wallet": 336,
+        "overlap": 28,
+        "timeSide": 6,
+        "extra": 128
+      },
+      "daily": {
+        "2026-11-23": {
+          "posts": 30,
+          "windows": 14,
+          "fills": 14,
+          "wallet": 25,
+          "overlap": 2,
+          "timeSide": 0,
+          "extra": 14
+        },
+        "2026-11-24": {
+          "posts": 20,
+          "windows": 11,
+          "fills": 11,
+          "wallet": 21,
+          "overlap": 1,
+          "timeSide": 0,
+          "extra": 11
+        },
+        "2026-11-25": {
+          "posts": 25,
+          "windows": 10,
+          "fills": 10,
+          "wallet": 38,
+          "overlap": 4,
+          "timeSide": 0,
+          "extra": 10
+        },
+        "2026-11-26": {
+          "posts": 25,
+          "windows": 14,
+          "fills": 14,
+          "wallet": 36,
+          "overlap": 0,
+          "timeSide": 0,
+          "extra": 14
+        },
+        "2026-11-27": {
+          "posts": 22,
+          "windows": 12,
+          "fills": 12,
+          "wallet": 41,
+          "overlap": 2,
+          "timeSide": 1,
+          "extra": 11
+        },
+        "2026-11-28": {
+          "posts": 23,
+          "windows": 14,
+          "fills": 14,
+          "wallet": 23,
+          "overlap": 2,
+          "timeSide": 0,
+          "extra": 14
+        },
+        "2026-11-29": {
+          "posts": 19,
+          "windows": 10,
+          "fills": 10,
+          "wallet": 37,
+          "overlap": 6,
+          "timeSide": 3,
+          "extra": 7
+        },
+        "2026-11-30": {
+          "posts": 28,
+          "windows": 14,
+          "fills": 14,
+          "wallet": 36,
+          "overlap": 4,
+          "timeSide": 0,
+          "extra": 14
+        },
+        "2026-12-01": {
+          "posts": 23,
+          "windows": 11,
+          "fills": 11,
+          "wallet": 41,
+          "overlap": 2,
+          "timeSide": 1,
+          "extra": 10
+        },
+        "2026-12-02": {
+          "posts": 34,
+          "windows": 24,
+          "fills": 24,
+          "wallet": 38,
+          "overlap": 5,
+          "timeSide": 1,
+          "extra": 23
+        }
+      }
+    },
+    {
+      "variant": {
+        "id": "m-quiet-25s",
+        "leg": "maker",
+        "minSec": 10,
+        "maxSec": 90,
+        "ttl": 25000,
+        "quiet": 4
+      },
+      "base": {
+        "pnl": -313.55,
+        "endingBalance": 3800.45,
+        "drawdown": 466.26,
+        "fees": 0,
+        "cost": 3490.74,
+        "qty": 7588.57,
+        "fills": 173,
+        "posts": 263,
+        "windows": 173,
+        "blocked": 0,
+        "daily": {
+          "2026-11-23": -72.75,
+          "2026-11-24": -100.73,
+          "2026-11-25": 42.77,
+          "2026-11-26": 148.42,
+          "2026-11-27": -8.3,
+          "2026-11-28": -39.62,
+          "2026-11-29": -0.16,
+          "2026-11-30": 47.99,
+          "2026-12-01": -121.8,
+          "2026-12-02": -209.36
+        }
+      },
+      "stress": {
+        "pnl": -168.2,
+        "endingBalance": 3945.8,
+        "drawdown": 430.35,
+        "fees": 0,
+        "cost": 2926.93,
+        "qty": 6362.9,
+        "fills": 144,
+        "posts": 243,
+        "windows": 144,
+        "blocked": 0,
+        "daily": {
+          "2026-11-23": 7.8,
+          "2026-11-24": -45,
+          "2026-11-25": 51,
+          "2026-11-26": 105,
+          "2026-11-27": 10.7,
+          "2026-11-28": -57.42,
+          "2026-11-29": -58.78,
+          "2026-11-30": 62.99,
+          "2026-12-01": -104.92,
+          "2026-12-02": -139.57
+        }
+      },
+      "alignment": {
+        "posts": 263,
+        "windows": 173,
+        "fills": 173,
+        "wallet": 336,
+        "overlap": 31,
+        "timeSide": 8,
+        "extra": 165
+      },
+      "daily": {
+        "2026-11-23": {
+          "posts": 29,
+          "windows": 20,
+          "fills": 20,
+          "wallet": 25,
+          "overlap": 2,
+          "timeSide": 0,
+          "extra": 20
+        },
+        "2026-11-24": {
+          "posts": 22,
+          "windows": 17,
+          "fills": 17,
+          "wallet": 21,
+          "overlap": 0,
+          "timeSide": 0,
+          "extra": 17
+        },
+        "2026-11-25": {
+          "posts": 26,
+          "windows": 14,
+          "fills": 14,
+          "wallet": 38,
+          "overlap": 6,
+          "timeSide": 0,
+          "extra": 14
+        },
+        "2026-11-26": {
+          "posts": 28,
+          "windows": 19,
+          "fills": 19,
+          "wallet": 36,
+          "overlap": 1,
+          "timeSide": 0,
+          "extra": 19
+        },
+        "2026-11-27": {
+          "posts": 21,
+          "windows": 13,
+          "fills": 13,
+          "wallet": 41,
+          "overlap": 2,
+          "timeSide": 1,
+          "extra": 12
+        },
+        "2026-11-28": {
+          "posts": 25,
+          "windows": 17,
+          "fills": 17,
+          "wallet": 23,
+          "overlap": 2,
+          "timeSide": 0,
+          "extra": 17
+        },
+        "2026-11-29": {
+          "posts": 24,
+          "windows": 17,
+          "fills": 17,
+          "wallet": 37,
+          "overlap": 7,
+          "timeSide": 4,
+          "extra": 13
+        },
+        "2026-11-30": {
+          "posts": 28,
+          "windows": 14,
+          "fills": 14,
+          "wallet": 36,
+          "overlap": 4,
+          "timeSide": 1,
+          "extra": 13
+        },
+        "2026-12-01": {
+          "posts": 27,
+          "windows": 20,
+          "fills": 20,
+          "wallet": 41,
+          "overlap": 3,
+          "timeSide": 2,
+          "extra": 18
+        },
+        "2026-12-02": {
+          "posts": 33,
+          "windows": 22,
+          "fills": 22,
+          "wallet": 38,
+          "overlap": 4,
+          "timeSide": 0,
+          "extra": 22
+        }
+      }
+    },
+    {
+      "variant": {
+        "id": "m-thin-queue-25s",
+        "leg": "maker",
+        "minSec": 10,
+        "maxSec": 90,
+        "ttl": 25000,
+        "queue": 150
+      },
+      "base": {
+        "pnl": -74.69,
+        "endingBalance": 4039.31,
+        "drawdown": 348.48,
+        "fees": 0,
+        "cost": 2755.07,
+        "qty": 5989.29,
+        "fills": 137,
+        "posts": 198,
+        "windows": 137,
+        "blocked": 0,
+        "daily": {
+          "2026-11-23": -91.32,
+          "2026-11-24": -13.73,
+          "2026-11-25": 77.22,
+          "2026-11-26": 116.37,
+          "2026-11-27": -65.07,
+          "2026-11-28": -86.11,
+          "2026-11-29": -71.93,
+          "2026-11-30": 149.7,
+          "2026-12-01": -41.27,
+          "2026-12-02": -48.55
+        }
+      },
+      "stress": {
+        "pnl": 57.15,
+        "endingBalance": 4171.15,
+        "drawdown": 200.32,
+        "fees": 0,
+        "cost": 2092.83,
+        "qty": 4549.63,
+        "fills": 103,
+        "posts": 173,
+        "windows": 103,
+        "blocked": 0,
+        "daily": {
+          "2026-11-23": -90.08,
+          "2026-11-24": -12.35,
+          "2026-11-25": 139.42,
+          "2026-11-26": 31.37,
+          "2026-11-27": 5.56,
+          "2026-11-28": -46.42,
+          "2026-11-29": -55.46,
+          "2026-11-30": 117.93,
+          "2026-12-01": -7.27,
+          "2026-12-02": -25.55
+        }
+      },
+      "alignment": {
+        "posts": 198,
+        "windows": 137,
+        "fills": 137,
+        "wallet": 336,
+        "overlap": 25,
+        "timeSide": 6,
+        "extra": 131
+      },
+      "daily": {
+        "2026-11-23": {
+          "posts": 19,
+          "windows": 16,
+          "fills": 16,
+          "wallet": 25,
+          "overlap": 1,
+          "timeSide": 0,
+          "extra": 16
+        },
+        "2026-11-24": {
+          "posts": 17,
+          "windows": 13,
+          "fills": 13,
+          "wallet": 21,
+          "overlap": 0,
+          "timeSide": 0,
+          "extra": 13
+        },
+        "2026-11-25": {
+          "posts": 19,
+          "windows": 13,
+          "fills": 13,
+          "wallet": 38,
+          "overlap": 4,
+          "timeSide": 0,
+          "extra": 13
+        },
+        "2026-11-26": {
+          "posts": 16,
+          "windows": 11,
+          "fills": 11,
+          "wallet": 36,
+          "overlap": 1,
+          "timeSide": 0,
+          "extra": 11
+        },
+        "2026-11-27": {
+          "posts": 17,
+          "windows": 11,
+          "fills": 11,
+          "wallet": 41,
+          "overlap": 2,
+          "timeSide": 1,
+          "extra": 10
+        },
+        "2026-11-28": {
+          "posts": 20,
+          "windows": 11,
+          "fills": 11,
+          "wallet": 23,
+          "overlap": 1,
+          "timeSide": 0,
+          "extra": 11
+        },
+        "2026-11-29": {
+          "posts": 19,
+          "windows": 15,
+          "fills": 15,
+          "wallet": 37,
+          "overlap": 6,
+          "timeSide": 3,
+          "extra": 12
+        },
+        "2026-11-30": {
+          "posts": 23,
+          "windows": 12,
+          "fills": 12,
+          "wallet": 36,
+          "overlap": 2,
+          "timeSide": 1,
+          "extra": 11
+        },
+        "2026-12-01": {
+          "posts": 26,
+          "windows": 21,
+          "fills": 21,
+          "wallet": 41,
+          "overlap": 4,
+          "timeSide": 0,
+          "extra": 21
+        },
+        "2026-12-02": {
+          "posts": 22,
+          "windows": 14,
+          "fills": 14,
+          "wallet": 38,
+          "overlap": 4,
+          "timeSide": 1,
+          "extra": 13
+        }
+      }
+    },
+    {
+      "variant": {
+        "id": "t-base",
+        "leg": "taker",
+        "minSec": 150,
+        "maxSec": 290,
+        "threshold": 1,
+        "low": 0,
+        "high": 0.9
+      },
+      "base": {
+        "pnl": -791.6,
+        "endingBalance": 3322.4,
+        "drawdown": 1183.61,
+        "fees": 466.31,
+        "cost": 14576.31,
+        "qty": 252815.65,
+        "fills": 2822,
+        "posts": 0,
+        "windows": 1627,
+        "blocked": 0,
+        "daily": {
+          "2026-11-23": -121.62,
+          "2026-11-24": -300.46,
+          "2026-11-25": -201.05,
+          "2026-11-26": -151.6,
+          "2026-11-27": 62.97,
+          "2026-11-28": 23.4,
+          "2026-11-29": 451.6,
+          "2026-11-30": -455.08,
+          "2026-12-01": -435.08,
+          "2026-12-02": 335.32
+        }
+      },
+      "stress": {
+        "pnl": -2333.74,
+        "endingBalance": 1780.26,
+        "drawdown": 2763.61,
+        "fees": 439.81,
+        "cost": 13554.81,
+        "qty": 239949.47,
+        "fills": 2623,
+        "posts": 0,
+        "windows": 1541,
+        "blocked": 0,
+        "daily": {
+          "2026-11-23": -376.11,
+          "2026-11-24": -321.26,
+          "2026-11-25": -156.9,
+          "2026-11-26": -447.25,
+          "2026-11-27": -127.16,
+          "2026-11-28": -203.54,
+          "2026-11-29": 25.11,
+          "2026-11-30": -639.32,
+          "2026-12-01": -474.02,
+          "2026-12-02": 386.72
+        }
+      },
+      "alignment": {
+        "posts": 0,
+        "windows": 1627,
+        "fills": 2822,
+        "wallet": 680,
+        "overlap": 542,
+        "timeSide": 221,
+        "extra": 1406
+      },
+      "daily": {
+        "2026-11-23": {
+          "posts": 0,
+          "windows": 165,
+          "fills": 299,
+          "wallet": 67,
+          "overlap": 53,
+          "timeSide": 29,
+          "extra": 136
+        },
+        "2026-11-24": {
+          "posts": 0,
+          "windows": 178,
+          "fills": 319,
+          "wallet": 74,
+          "overlap": 58,
+          "timeSide": 17,
+          "extra": 161
+        },
+        "2026-11-25": {
+          "posts": 0,
+          "windows": 183,
+          "fills": 327,
+          "wallet": 55,
+          "overlap": 44,
+          "timeSide": 10,
+          "extra": 173
+        },
+        "2026-11-26": {
+          "posts": 0,
+          "windows": 164,
+          "fills": 277,
+          "wallet": 91,
+          "overlap": 71,
+          "timeSide": 24,
+          "extra": 140
+        },
+        "2026-11-27": {
+          "posts": 0,
+          "windows": 167,
+          "fills": 292,
+          "wallet": 82,
+          "overlap": 64,
+          "timeSide": 35,
+          "extra": 132
+        },
+        "2026-11-28": {
+          "posts": 0,
+          "windows": 126,
+          "fills": 193,
+          "wallet": 51,
+          "overlap": 45,
+          "timeSide": 22,
+          "extra": 104
+        },
+        "2026-11-29": {
+          "posts": 0,
+          "windows": 141,
+          "fills": 243,
+          "wallet": 52,
+          "overlap": 37,
+          "timeSide": 17,
+          "extra": 124
+        },
+        "2026-11-30": {
+          "posts": 0,
+          "windows": 167,
+          "fills": 294,
+          "wallet": 54,
+          "overlap": 41,
+          "timeSide": 10,
+          "extra": 157
+        },
+        "2026-12-01": {
+          "posts": 0,
+          "windows": 169,
+          "fills": 290,
+          "wallet": 71,
+          "overlap": 59,
+          "timeSide": 22,
+          "extra": 147
+        },
+        "2026-12-02": {
+          "posts": 0,
+          "windows": 167,
+          "fills": 288,
+          "wallet": 83,
+          "overlap": 70,
+          "timeSide": 35,
+          "extra": 132
+        }
+      }
+    },
+    {
+      "variant": {
+        "id": "t-early-priceband",
+        "leg": "taker",
+        "minSec": 155,
+        "maxSec": 255,
+        "threshold": 1,
+        "low": 0.23,
+        "high": 0.75
+      },
+      "base": {
+        "pnl": 252.49,
+        "endingBalance": 4366.49,
+        "drawdown": 242.81,
+        "fees": 187.39,
+        "cost": 6932.39,
+        "qty": 17796.71,
+        "fills": 1349,
+        "posts": 0,
+        "windows": 863,
+        "blocked": 0,
+        "daily": {
+          "2026-11-23": -45.44,
+          "2026-11-24": -14.75,
+          "2026-11-25": -105.46,
+          "2026-11-26": 13.13,
+          "2026-11-27": 56.27,
+          "2026-11-28": -22.26,
+          "2026-11-29": 195.54,
+          "2026-11-30": 43.11,
+          "2026-12-01": 51.73,
+          "2026-12-02": 80.62
+        }
+      },
+      "stress": {
+        "pnl": -301.46,
+        "endingBalance": 3812.54,
+        "drawdown": 433.26,
+        "fees": 167.75,
+        "cost": 6042.75,
+        "qty": 16436.74,
+        "fills": 1175,
+        "posts": 0,
+        "windows": 781,
+        "blocked": 0,
+        "daily": {
+          "2026-11-23": -141.25,
+          "2026-11-24": -8.91,
+          "2026-11-25": -44.55,
+          "2026-11-26": -106.67,
+          "2026-11-27": -85.29,
+          "2026-11-28": 1.1,
+          "2026-11-29": 133.68,
+          "2026-11-30": -25.63,
+          "2026-12-01": -10.31,
+          "2026-12-02": -13.64
+        }
+      },
+      "alignment": {
+        "posts": 0,
+        "windows": 863,
+        "fills": 1349,
+        "wallet": 680,
+        "overlap": 453,
+        "timeSide": 237,
+        "extra": 626
+      },
+      "daily": {
+        "2026-11-23": {
+          "posts": 0,
+          "windows": 100,
+          "fills": 159,
+          "wallet": 67,
+          "overlap": 49,
+          "timeSide": 35,
+          "extra": 65
+        },
+        "2026-11-24": {
+          "posts": 0,
+          "windows": 96,
+          "fills": 163,
+          "wallet": 74,
+          "overlap": 47,
+          "timeSide": 20,
+          "extra": 76
+        },
+        "2026-11-25": {
+          "posts": 0,
+          "windows": 88,
+          "fills": 145,
+          "wallet": 55,
+          "overlap": 39,
+          "timeSide": 13,
+          "extra": 75
+        },
+        "2026-11-26": {
+          "posts": 0,
+          "windows": 89,
+          "fills": 131,
+          "wallet": 91,
+          "overlap": 56,
+          "timeSide": 25,
+          "extra": 64
+        },
+        "2026-11-27": {
+          "posts": 0,
+          "windows": 96,
+          "fills": 150,
+          "wallet": 82,
+          "overlap": 53,
+          "timeSide": 34,
+          "extra": 62
+        },
+        "2026-11-28": {
+          "posts": 0,
+          "windows": 61,
+          "fills": 85,
+          "wallet": 51,
+          "overlap": 31,
+          "timeSide": 19,
+          "extra": 42
+        },
+        "2026-11-29": {
+          "posts": 0,
+          "windows": 77,
+          "fills": 127,
+          "wallet": 52,
+          "overlap": 33,
+          "timeSide": 16,
+          "extra": 61
+        },
+        "2026-11-30": {
+          "posts": 0,
+          "windows": 79,
+          "fills": 123,
+          "wallet": 54,
+          "overlap": 35,
+          "timeSide": 14,
+          "extra": 65
+        },
+        "2026-12-01": {
+          "posts": 0,
+          "windows": 87,
+          "fills": 125,
+          "wallet": 71,
+          "overlap": 49,
+          "timeSide": 21,
+          "extra": 66
+        },
+        "2026-12-02": {
+          "posts": 0,
+          "windows": 90,
+          "fills": 141,
+          "wallet": 83,
+          "overlap": 61,
+          "timeSide": 40,
+          "extra": 50
+        }
+      }
+    },
+    {
+      "variant": {
+        "id": "t-fast-2bp",
+        "leg": "taker",
+        "minSec": 150,
+        "maxSec": 290,
+        "threshold": 2,
+        "low": 0,
+        "high": 0.9
+      },
+      "base": {
+        "pnl": 725.36,
+        "endingBalance": 4839.36,
+        "drawdown": 520.36,
+        "fees": 285.77,
+        "cost": 8895.77,
+        "qty": 173182.1,
+        "fills": 1722,
+        "posts": 0,
+        "windows": 1144,
+        "blocked": 0,
+        "daily": {
+          "2026-11-23": 23.52,
+          "2026-11-24": -145.12,
+          "2026-11-25": 14,
+          "2026-11-26": 111.33,
+          "2026-11-27": 227.25,
+          "2026-11-28": 118.84,
+          "2026-11-29": 419.13,
+          "2026-11-30": 10.37,
+          "2026-12-01": -160.26,
+          "2026-12-02": 106.3
+        }
+      },
+      "stress": {
+        "pnl": -926.79,
+        "endingBalance": 3187.21,
+        "drawdown": 1484.43,
+        "fees": 245.05,
+        "cost": 7340.05,
+        "qty": 157633.9,
+        "fills": 1419,
+        "posts": 0,
+        "windows": 989,
+        "blocked": 0,
+        "daily": {
+          "2026-11-23": -98.67,
+          "2026-11-24": -298.96,
+          "2026-11-25": -158.55,
+          "2026-11-26": -122.31,
+          "2026-11-27": 87.34,
+          "2026-11-28": 0.6,
+          "2026-11-29": -119.96,
+          "2026-11-30": -510.85,
+          "2026-12-01": -223.72,
+          "2026-12-02": 518.31
+        }
+      },
+      "alignment": {
+        "posts": 0,
+        "windows": 1144,
+        "fills": 1722,
+        "wallet": 680,
+        "overlap": 397,
+        "timeSide": 221,
+        "extra": 923
+      },
+      "daily": {
+        "2026-11-23": {
+          "posts": 0,
+          "windows": 130,
+          "fills": 209,
+          "wallet": 67,
+          "overlap": 43,
+          "timeSide": 24,
+          "extra": 106
+        },
+        "2026-11-24": {
+          "posts": 0,
+          "windows": 148,
+          "fills": 234,
+          "wallet": 74,
+          "overlap": 49,
+          "timeSide": 19,
+          "extra": 129
+        },
+        "2026-11-25": {
+          "posts": 0,
+          "windows": 158,
+          "fills": 261,
+          "wallet": 55,
+          "overlap": 40,
+          "timeSide": 13,
+          "extra": 145
+        },
+        "2026-11-26": {
+          "posts": 0,
+          "windows": 88,
+          "fills": 112,
+          "wallet": 91,
+          "overlap": 40,
+          "timeSide": 23,
+          "extra": 65
+        },
+        "2026-11-27": {
+          "posts": 0,
+          "windows": 117,
+          "fills": 172,
+          "wallet": 82,
+          "overlap": 47,
+          "timeSide": 35,
+          "extra": 82
+        },
+        "2026-11-28": {
+          "posts": 0,
+          "windows": 62,
+          "fills": 78,
+          "wallet": 51,
+          "overlap": 26,
+          "timeSide": 17,
+          "extra": 45
+        },
+        "2026-11-29": {
+          "posts": 0,
+          "windows": 83,
+          "fills": 129,
+          "wallet": 52,
+          "overlap": 21,
+          "timeSide": 16,
+          "extra": 67
+        },
+        "2026-11-30": {
+          "posts": 0,
+          "windows": 128,
+          "fills": 196,
+          "wallet": 54,
+          "overlap": 33,
+          "timeSide": 13,
+          "extra": 115
+        },
+        "2026-12-01": {
+          "posts": 0,
+          "windows": 113,
+          "fills": 168,
+          "wallet": 71,
+          "overlap": 42,
+          "timeSide": 26,
+          "extra": 87
+        },
+        "2026-12-02": {
+          "posts": 0,
+          "windows": 117,
+          "fills": 163,
+          "wallet": 83,
+          "overlap": 56,
+          "timeSide": 35,
+          "extra": 82
+        }
+      }
+    },
+    {
+      "variant": {
+        "id": "t-fast-3bp",
+        "leg": "taker",
+        "minSec": 150,
+        "maxSec": 290,
+        "threshold": 3,
+        "low": 0,
+        "high": 0.9
+      },
+      "base": {
+        "pnl": 964.28,
+        "endingBalance": 5078.28,
+        "drawdown": 318.85,
+        "fees": 162.22,
+        "cost": 5032.22,
+        "qty": 107220.59,
+        "fills": 974,
+        "posts": 0,
+        "windows": 698,
+        "blocked": 0,
+        "daily": {
+          "2026-11-23": 216.97,
+          "2026-11-24": -2.46,
+          "2026-11-25": 53.37,
+          "2026-11-26": 235.16,
+          "2026-11-27": 58.04,
+          "2026-11-28": 153.47,
+          "2026-11-29": 100.19,
+          "2026-11-30": -79.16,
+          "2026-12-01": -19.82,
+          "2026-12-02": 248.53
+        }
+      },
+      "stress": {
+        "pnl": -483.01,
+        "endingBalance": 3630.99,
+        "drawdown": 680.21,
+        "fees": 128.71,
+        "cost": 3733.71,
+        "qty": 93268.08,
+        "fills": 721,
+        "posts": 0,
+        "windows": 534,
+        "blocked": 0,
+        "daily": {
+          "2026-11-23": 14.25,
+          "2026-11-24": -140.57,
+          "2026-11-25": -24.37,
+          "2026-11-26": -46.47,
+          "2026-11-27": -2.3,
+          "2026-11-28": 41.15,
+          "2026-11-29": -89.06,
+          "2026-11-30": -265.5,
+          "2026-12-01": -135.21,
+          "2026-12-02": 165.07
+        }
+      },
+      "alignment": {
+        "posts": 0,
+        "windows": 698,
+        "fills": 974,
+        "wallet": 680,
+        "overlap": 218,
+        "timeSide": 142,
+        "extra": 556
+      },
+      "daily": {
+        "2026-11-23": {
+          "posts": 0,
+          "windows": 89,
+          "fills": 126,
+          "wallet": 67,
+          "overlap": 26,
+          "timeSide": 15,
+          "extra": 74
+        },
+        "2026-11-24": {
+          "posts": 0,
+          "windows": 97,
+          "fills": 143,
+          "wallet": 74,
+          "overlap": 33,
+          "timeSide": 19,
+          "extra": 78
+        },
+        "2026-11-25": {
+          "posts": 0,
+          "windows": 124,
+          "fills": 183,
+          "wallet": 55,
+          "overlap": 26,
+          "timeSide": 16,
+          "extra": 108
+        },
+        "2026-11-26": {
+          "posts": 0,
+          "windows": 36,
+          "fills": 46,
+          "wallet": 91,
+          "overlap": 21,
+          "timeSide": 11,
+          "extra": 25
+        },
+        "2026-11-27": {
+          "posts": 0,
+          "windows": 71,
+          "fills": 98,
+          "wallet": 82,
+          "overlap": 20,
+          "timeSide": 17,
+          "extra": 54
+        },
+        "2026-11-28": {
+          "posts": 0,
+          "windows": 26,
+          "fills": 29,
+          "wallet": 51,
+          "overlap": 13,
+          "timeSide": 13,
+          "extra": 13
+        },
+        "2026-11-29": {
+          "posts": 0,
+          "windows": 49,
+          "fills": 68,
+          "wallet": 52,
+          "overlap": 11,
+          "timeSide": 8,
+          "extra": 41
+        },
+        "2026-11-30": {
+          "posts": 0,
+          "windows": 79,
+          "fills": 114,
+          "wallet": 54,
+          "overlap": 21,
+          "timeSide": 10,
+          "extra": 69
+        },
+        "2026-12-01": {
+          "posts": 0,
+          "windows": 68,
+          "fills": 94,
+          "wallet": 71,
+          "overlap": 21,
+          "timeSide": 17,
+          "extra": 51
+        },
+        "2026-12-02": {
+          "posts": 0,
+          "windows": 59,
+          "fills": 73,
+          "wallet": 83,
+          "overlap": 26,
+          "timeSide": 16,
+          "extra": 43
+        }
+      }
+    },
+    {
+      "variant": {
+        "id": "t-reversal",
+        "leg": "taker",
+        "minSec": 150,
+        "maxSec": 290,
+        "threshold": 1,
+        "low": 0,
+        "high": 0.9,
+        "reverse": true
+      },
+      "base": {
+        "pnl": -627.25,
+        "endingBalance": 3486.75,
+        "drawdown": 792.37,
+        "fees": 332.64,
+        "cost": 9982.64,
+        "qty": 183594.22,
+        "fills": 1930,
+        "posts": 0,
+        "windows": 1240,
+        "blocked": 0,
+        "daily": {
+          "2026-11-23": -60.68,
+          "2026-11-24": -266.62,
+          "2026-11-25": 30.08,
+          "2026-11-26": -181.25,
+          "2026-11-27": -6.12,
+          "2026-11-28": 45.66,
+          "2026-11-29": 294.56,
+          "2026-11-30": -253.67,
+          "2026-12-01": -163.86,
+          "2026-12-02": -65.35
+        }
+      },
+      "stress": {
+        "pnl": -1746.31,
+        "endingBalance": 2367.69,
+        "drawdown": 1894.66,
+        "fees": 303.67,
+        "cost": 8888.67,
+        "qty": 170157.29,
+        "fills": 1717,
+        "posts": 0,
+        "windows": 1132,
+        "blocked": 0,
+        "daily": {
+          "2026-11-23": -190.98,
+          "2026-11-24": -533.53,
+          "2026-11-25": -34.11,
+          "2026-11-26": -187.5,
+          "2026-11-27": -4.86,
+          "2026-11-28": -137.58,
+          "2026-11-29": 96.51,
+          "2026-11-30": -442.94,
+          "2026-12-01": -268.42,
+          "2026-12-02": -42.9
+        }
+      },
+      "alignment": {
+        "posts": 0,
+        "windows": 1240,
+        "fills": 1930,
+        "wallet": 680,
+        "overlap": 419,
+        "timeSide": 138,
+        "extra": 1102
+      },
+      "daily": {
+        "2026-11-23": {
+          "posts": 0,
+          "windows": 145,
+          "fills": 234,
+          "wallet": 67,
+          "overlap": 49,
+          "timeSide": 19,
+          "extra": 126
+        },
+        "2026-11-24": {
+          "posts": 0,
+          "windows": 158,
+          "fills": 261,
+          "wallet": 74,
+          "overlap": 49,
+          "timeSide": 14,
+          "extra": 144
+        },
+        "2026-11-25": {
+          "posts": 0,
+          "windows": 163,
+          "fills": 273,
+          "wallet": 55,
+          "overlap": 41,
+          "timeSide": 8,
+          "extra": 155
+        },
+        "2026-11-26": {
+          "posts": 0,
+          "windows": 113,
+          "fills": 157,
+          "wallet": 91,
+          "overlap": 50,
+          "timeSide": 15,
+          "extra": 98
+        },
+        "2026-11-27": {
+          "posts": 0,
+          "windows": 126,
+          "fills": 192,
+          "wallet": 82,
+          "overlap": 49,
+          "timeSide": 21,
+          "extra": 105
+        },
+        "2026-11-28": {
+          "posts": 0,
+          "windows": 54,
+          "fills": 70,
+          "wallet": 51,
+          "overlap": 18,
+          "timeSide": 7,
+          "extra": 47
+        },
+        "2026-11-29": {
+          "posts": 0,
+          "windows": 92,
+          "fills": 148,
+          "wallet": 52,
+          "overlap": 24,
+          "timeSide": 9,
+          "extra": 83
+        },
+        "2026-11-30": {
+          "posts": 0,
+          "windows": 141,
+          "fills": 224,
+          "wallet": 54,
+          "overlap": 35,
+          "timeSide": 9,
+          "extra": 132
+        },
+        "2026-12-01": {
+          "posts": 0,
+          "windows": 125,
+          "fills": 187,
+          "wallet": 71,
+          "overlap": 49,
+          "timeSide": 16,
+          "extra": 109
+        },
+        "2026-12-02": {
+          "posts": 0,
+          "windows": 123,
+          "fills": 184,
+          "wallet": 83,
+          "overlap": 55,
+          "timeSide": 20,
+          "extra": 103
+        }
+      }
+    },
+    {
+      "variant": {
+        "id": "t-price-stable",
+        "leg": "taker",
+        "minSec": 150,
+        "maxSec": 290,
+        "threshold": 1,
+        "low": 0,
+        "high": 0.9,
+        "stable": true
+      },
+      "base": {
+        "pnl": -1175.69,
+        "endingBalance": 2938.31,
+        "drawdown": 1370.93,
+        "fees": 405.02,
+        "cost": 13000.02,
+        "qty": 214275.42,
+        "fills": 2519,
+        "posts": 0,
+        "windows": 1497,
+        "blocked": 0,
+        "daily": {
+          "2026-11-23": -173.6,
+          "2026-11-24": -330.9,
+          "2026-11-25": -236.42,
+          "2026-11-26": -103.57,
+          "2026-11-27": 64.26,
+          "2026-11-28": -107.8,
+          "2026-11-29": 476.63,
+          "2026-11-30": -497.39,
+          "2026-12-01": -410.7,
+          "2026-12-02": 143.8
+        }
+      },
+      "stress": {
+        "pnl": -2236.64,
+        "endingBalance": 1877.36,
+        "drawdown": 2614.52,
+        "fees": 378.64,
+        "cost": 11673.64,
+        "qty": 197204.95,
+        "fills": 2259,
+        "posts": 0,
+        "windows": 1367,
+        "blocked": 0,
+        "daily": {
+          "2026-11-23": -466.99,
+          "2026-11-24": -318.46,
+          "2026-11-25": -192.24,
+          "2026-11-26": -422.11,
+          "2026-11-27": -107.73,
+          "2026-11-28": -183.53,
+          "2026-11-29": 110.58,
+          "2026-11-30": -518.07,
+          "2026-12-01": -472.81,
+          "2026-12-02": 334.74
+        }
+      },
+      "alignment": {
+        "posts": 0,
+        "windows": 1497,
+        "fills": 2519,
+        "wallet": 680,
+        "overlap": 511,
+        "timeSide": 195,
+        "extra": 1302
+      },
+      "daily": {
+        "2026-11-23": {
+          "posts": 0,
+          "windows": 156,
+          "fills": 272,
+          "wallet": 67,
+          "overlap": 52,
+          "timeSide": 24,
+          "extra": 132
+        },
+        "2026-11-24": {
+          "posts": 0,
+          "windows": 165,
+          "fills": 293,
+          "wallet": 74,
+          "overlap": 55,
+          "timeSide": 14,
+          "extra": 151
+        },
+        "2026-11-25": {
+          "posts": 0,
+          "windows": 175,
+          "fills": 304,
+          "wallet": 55,
+          "overlap": 42,
+          "timeSide": 10,
+          "extra": 165
+        },
+        "2026-11-26": {
+          "posts": 0,
+          "windows": 153,
+          "fills": 253,
+          "wallet": 91,
+          "overlap": 69,
+          "timeSide": 20,
+          "extra": 133
+        },
+        "2026-11-27": {
+          "posts": 0,
+          "windows": 152,
+          "fills": 265,
+          "wallet": 82,
+          "overlap": 58,
+          "timeSide": 29,
+          "extra": 123
+        },
+        "2026-11-28": {
+          "posts": 0,
+          "windows": 103,
+          "fills": 152,
+          "wallet": 51,
+          "overlap": 37,
+          "timeSide": 16,
+          "extra": 87
+        },
+        "2026-11-29": {
+          "posts": 0,
+          "windows": 124,
+          "fills": 209,
+          "wallet": 52,
+          "overlap": 35,
+          "timeSide": 17,
+          "extra": 107
+        },
+        "2026-11-30": {
+          "posts": 0,
+          "windows": 158,
+          "fills": 266,
+          "wallet": 54,
+          "overlap": 41,
+          "timeSide": 13,
+          "extra": 145
+        },
+        "2026-12-01": {
+          "posts": 0,
+          "windows": 156,
+          "fills": 254,
+          "wallet": 71,
+          "overlap": 54,
+          "timeSide": 18,
+          "extra": 138
+        },
+        "2026-12-02": {
+          "posts": 0,
+          "windows": 155,
+          "fills": 251,
+          "wallet": 83,
+          "overlap": 68,
+          "timeSide": 34,
+          "extra": 121
+        }
+      }
+    },
+    {
+      "variant": {
+        "id": "t-edge",
+        "leg": "taker",
+        "minSec": 150,
+        "maxSec": 290,
+        "threshold": 1,
+        "low": 0,
+        "high": 0.9,
+        "edge": 0.04
+      },
+      "base": {
+        "pnl": 2445.86,
+        "endingBalance": 6559.86,
+        "drawdown": 125.57,
+        "fees": 192.08,
+        "cost": 7102.08,
+        "qty": 43234.99,
+        "fills": 1382,
+        "posts": 0,
+        "windows": 958,
+        "blocked": 0,
+        "daily": {
+          "2026-11-23": 307.51,
+          "2026-11-24": 406.68,
+          "2026-11-25": 390.74,
+          "2026-11-26": 266.22,
+          "2026-11-27": 115.16,
+          "2026-11-28": 340.12,
+          "2026-11-29": 261.09,
+          "2026-11-30": 200.56,
+          "2026-12-01": -0.66,
+          "2026-12-02": 158.44
+        }
+      },
+      "stress": {
+        "pnl": 578.83,
+        "endingBalance": 4692.83,
+        "drawdown": 170.53,
+        "fees": 105.34,
+        "cost": 3755.34,
+        "qty": 27258.68,
+        "fills": 730,
+        "posts": 0,
+        "windows": 567,
+        "blocked": 0,
+        "daily": {
+          "2026-11-23": -5.24,
+          "2026-11-24": 38.04,
+          "2026-11-25": 43.67,
+          "2026-11-26": 3.55,
+          "2026-11-27": -67.3,
+          "2026-11-28": 146.28,
+          "2026-11-29": -111.95,
+          "2026-11-30": 60.59,
+          "2026-12-01": -48.39,
+          "2026-12-02": 519.58
+        }
+      },
+      "alignment": {
+        "posts": 0,
+        "windows": 958,
+        "fills": 1382,
+        "wallet": 680,
+        "overlap": 436,
+        "timeSide": 232,
+        "extra": 726
+      },
+      "daily": {
+        "2026-11-23": {
+          "posts": 0,
+          "windows": 97,
+          "fills": 136,
+          "wallet": 67,
+          "overlap": 40,
+          "timeSide": 24,
+          "extra": 73
+        },
+        "2026-11-24": {
+          "posts": 0,
+          "windows": 104,
+          "fills": 146,
+          "wallet": 74,
+          "overlap": 46,
+          "timeSide": 27,
+          "extra": 77
+        },
+        "2026-11-25": {
+          "posts": 0,
+          "windows": 97,
+          "fills": 137,
+          "wallet": 55,
+          "overlap": 38,
+          "timeSide": 22,
+          "extra": 75
+        },
+        "2026-11-26": {
+          "posts": 0,
+          "windows": 89,
+          "fills": 123,
+          "wallet": 91,
+          "overlap": 52,
+          "timeSide": 25,
+          "extra": 64
+        },
+        "2026-11-27": {
+          "posts": 0,
+          "windows": 106,
+          "fills": 152,
+          "wallet": 82,
+          "overlap": 53,
+          "timeSide": 29,
+          "extra": 77
+        },
+        "2026-11-28": {
+          "posts": 0,
+          "windows": 72,
+          "fills": 105,
+          "wallet": 51,
+          "overlap": 35,
+          "timeSide": 21,
+          "extra": 51
+        },
+        "2026-11-29": {
+          "posts": 0,
+          "windows": 92,
+          "fills": 143,
+          "wallet": 52,
+          "overlap": 31,
+          "timeSide": 20,
+          "extra": 72
+        },
+        "2026-11-30": {
+          "posts": 0,
+          "windows": 95,
+          "fills": 148,
+          "wallet": 54,
+          "overlap": 33,
+          "timeSide": 14,
+          "extra": 81
+        },
+        "2026-12-01": {
+          "posts": 0,
+          "windows": 103,
+          "fills": 147,
+          "wallet": 71,
+          "overlap": 47,
+          "timeSide": 22,
+          "extra": 81
+        },
+        "2026-12-02": {
+          "posts": 0,
+          "windows": 103,
+          "fills": 145,
+          "wallet": 83,
+          "overlap": 61,
+          "timeSide": 28,
+          "extra": 75
+        }
+      }
+    },
+    {
+      "variant": {
+        "id": "t-sustained",
+        "leg": "taker",
+        "minSec": 150,
+        "maxSec": 290,
+        "threshold": 1.5,
+        "low": 0,
+        "high": 0.9,
+        "prior": 0.25
+      },
+      "base": {
+        "pnl": -312.43,
+        "endingBalance": 3801.57,
+        "drawdown": 729.3,
+        "fees": 253.07,
+        "cost": 8268.07,
+        "qty": 143425.64,
+        "fills": 1603,
+        "posts": 0,
+        "windows": 1080,
+        "blocked": 0,
+        "daily": {
+          "2026-11-23": -6.59,
+          "2026-11-24": -66.81,
+          "2026-11-25": -87.47,
+          "2026-11-26": -177.12,
+          "2026-11-27": 241.49,
+          "2026-11-28": -23.07,
+          "2026-11-29": 304,
+          "2026-11-30": -213.1,
+          "2026-12-01": -382.43,
+          "2026-12-02": 98.67
+        }
+      },
+      "stress": {
+        "pnl": -536.92,
+        "endingBalance": 3577.08,
+        "drawdown": 1078.68,
+        "fees": 221.8,
+        "cost": 7011.8,
+        "qty": 133503.9,
+        "fills": 1358,
+        "posts": 0,
+        "windows": 949,
+        "blocked": 0,
+        "daily": {
+          "2026-11-23": -65.13,
+          "2026-11-24": -178.68,
+          "2026-11-25": 63.95,
+          "2026-11-26": -244.19,
+          "2026-11-27": 132.02,
+          "2026-11-28": -97.56,
+          "2026-11-29": -24.66,
+          "2026-11-30": -226.71,
+          "2026-12-01": -357.11,
+          "2026-12-02": 461.15
+        }
+      },
+      "alignment": {
+        "posts": 0,
+        "windows": 1080,
+        "fills": 1603,
+        "wallet": 680,
+        "overlap": 386,
+        "timeSide": 205,
+        "extra": 875
+      },
+      "daily": {
+        "2026-11-23": {
+          "posts": 0,
+          "windows": 121,
+          "fills": 191,
+          "wallet": 67,
+          "overlap": 37,
+          "timeSide": 16,
+          "extra": 105
+        },
+        "2026-11-24": {
+          "posts": 0,
+          "windows": 132,
+          "fills": 217,
+          "wallet": 74,
+          "overlap": 48,
+          "timeSide": 22,
+          "extra": 110
+        },
+        "2026-11-25": {
+          "posts": 0,
+          "windows": 149,
+          "fills": 238,
+          "wallet": 55,
+          "overlap": 38,
+          "timeSide": 14,
+          "extra": 135
+        },
+        "2026-11-26": {
+          "posts": 0,
+          "windows": 95,
+          "fills": 122,
+          "wallet": 91,
+          "overlap": 45,
+          "timeSide": 21,
+          "extra": 74
+        },
+        "2026-11-27": {
+          "posts": 0,
+          "windows": 111,
+          "fills": 161,
+          "wallet": 82,
+          "overlap": 45,
+          "timeSide": 31,
+          "extra": 80
+        },
+        "2026-11-28": {
+          "posts": 0,
+          "windows": 52,
+          "fills": 64,
+          "wallet": 51,
+          "overlap": 25,
+          "timeSide": 14,
+          "extra": 38
+        },
+        "2026-11-29": {
+          "posts": 0,
+          "windows": 88,
+          "fills": 131,
+          "wallet": 52,
+          "overlap": 19,
+          "timeSide": 14,
+          "extra": 74
+        },
+        "2026-11-30": {
+          "posts": 0,
+          "windows": 122,
+          "fills": 181,
+          "wallet": 54,
+          "overlap": 31,
+          "timeSide": 15,
+          "extra": 107
+        },
+        "2026-12-01": {
+          "posts": 0,
+          "windows": 109,
+          "fills": 155,
+          "wallet": 71,
+          "overlap": 44,
+          "timeSide": 26,
+          "extra": 83
+        },
+        "2026-12-02": {
+          "posts": 0,
+          "windows": 101,
+          "fills": 143,
+          "wallet": 83,
+          "overlap": 54,
+          "timeSide": 32,
+          "extra": 69
+        }
+      }
+    },
+    {
+      "variant": {
+        "id": "t-2bp-priceband",
+        "leg": "taker",
+        "minSec": 155,
+        "maxSec": 255,
+        "threshold": 2,
+        "low": 0.23,
+        "high": 0.75
+      },
+      "base": {
+        "pnl": 218.22,
+        "endingBalance": 4332.22,
+        "drawdown": 180.59,
+        "fees": 94.91,
+        "cost": 3604.91,
+        "qty": 8885.62,
+        "fills": 702,
+        "posts": 0,
+        "windows": 523,
+        "blocked": 0,
+        "daily": {
+          "2026-11-23": 66.7,
+          "2026-11-24": 48.51,
+          "2026-11-25": -98.42,
+          "2026-11-26": 9.75,
+          "2026-11-27": 28.52,
+          "2026-11-28": 32.12,
+          "2026-11-29": -12.22,
+          "2026-11-30": 77.56,
+          "2026-12-01": 69.89,
+          "2026-12-02": -4.18
+        }
+      },
+      "stress": {
+        "pnl": -234.16,
+        "endingBalance": 3879.84,
+        "drawdown": 327.71,
+        "fees": 70.63,
+        "cost": 2585.63,
+        "qty": 6818.88,
+        "fills": 503,
+        "posts": 0,
+        "windows": 393,
+        "blocked": 0,
+        "daily": {
+          "2026-11-23": -66.35,
+          "2026-11-24": -39.74,
+          "2026-11-25": -150.09,
+          "2026-11-26": -12.95,
+          "2026-11-27": -13.52,
+          "2026-11-28": -13.38,
+          "2026-11-29": 15.03,
+          "2026-11-30": 6.28,
+          "2026-12-01": 69.6,
+          "2026-12-02": -29.02
+        }
+      },
+      "alignment": {
+        "posts": 0,
+        "windows": 523,
+        "fills": 702,
+        "wallet": 680,
+        "overlap": 265,
+        "timeSide": 181,
+        "extra": 342
+      },
+      "daily": {
+        "2026-11-23": {
+          "posts": 0,
+          "windows": 68,
+          "fills": 96,
+          "wallet": 67,
+          "overlap": 32,
+          "timeSide": 24,
+          "extra": 44
+        },
+        "2026-11-24": {
+          "posts": 0,
+          "windows": 75,
+          "fills": 107,
+          "wallet": 74,
+          "overlap": 36,
+          "timeSide": 21,
+          "extra": 54
+        },
+        "2026-11-25": {
+          "posts": 0,
+          "windows": 68,
+          "fills": 105,
+          "wallet": 55,
+          "overlap": 29,
+          "timeSide": 15,
+          "extra": 53
+        },
+        "2026-11-26": {
+          "posts": 0,
+          "windows": 32,
+          "fills": 38,
+          "wallet": 91,
+          "overlap": 20,
+          "timeSide": 12,
+          "extra": 20
+        },
+        "2026-11-27": {
+          "posts": 0,
+          "windows": 61,
+          "fills": 79,
+          "wallet": 82,
+          "overlap": 36,
+          "timeSide": 30,
+          "extra": 31
+        },
+        "2026-11-28": {
+          "posts": 0,
+          "windows": 25,
+          "fills": 33,
+          "wallet": 51,
+          "overlap": 14,
+          "timeSide": 9,
+          "extra": 16
+        },
+        "2026-11-29": {
+          "posts": 0,
+          "windows": 46,
+          "fills": 61,
+          "wallet": 52,
+          "overlap": 17,
+          "timeSide": 13,
+          "extra": 33
+        },
+        "2026-11-30": {
+          "posts": 0,
+          "windows": 51,
+          "fills": 68,
+          "wallet": 54,
+          "overlap": 18,
+          "timeSide": 13,
+          "extra": 38
+        },
+        "2026-12-01": {
+          "posts": 0,
+          "windows": 45,
+          "fills": 57,
+          "wallet": 71,
+          "overlap": 27,
+          "timeSide": 18,
+          "extra": 27
+        },
+        "2026-12-02": {
+          "posts": 0,
+          "windows": 52,
+          "fills": 58,
+          "wallet": 83,
+          "overlap": 36,
+          "timeSide": 26,
+          "extra": 26
+        }
+      }
+    },
+    {
+      "variant": {
+        "id": "t-reversal-priceband",
+        "leg": "taker",
+        "minSec": 155,
+        "maxSec": 255,
+        "threshold": 1,
+        "low": 0.23,
+        "high": 0.75,
+        "reverse": true
+      },
+      "base": {
+        "pnl": 166.28,
+        "endingBalance": 4280.28,
+        "drawdown": 137.5,
+        "fees": 100.54,
+        "cost": 3850.54,
+        "qty": 9423.36,
+        "fills": 750,
+        "posts": 0,
+        "windows": 528,
+        "blocked": 0,
+        "daily": {
+          "2026-11-23": -43.09,
+          "2026-11-24": 25.5,
+          "2026-11-25": -42.34,
+          "2026-11-26": -19.04,
+          "2026-11-27": -25.43,
+          "2026-11-28": 55,
+          "2026-11-29": 82.51,
+          "2026-11-30": 38.02,
+          "2026-12-01": 47.44,
+          "2026-12-02": 47.72
+        }
+      },
+      "stress": {
+        "pnl": -212.42,
+        "endingBalance": 3901.58,
+        "drawdown": 352.32,
+        "fees": 83.73,
+        "cost": 3103.73,
+        "qty": 8201.01,
+        "fills": 604,
+        "posts": 0,
+        "windows": 442,
+        "blocked": 0,
+        "daily": {
+          "2026-11-23": -88.4,
+          "2026-11-24": -6.07,
+          "2026-11-25": -81.67,
+          "2026-11-26": -87.01,
+          "2026-11-27": -41.05,
+          "2026-11-28": 11.58,
+          "2026-11-29": 43.08,
+          "2026-11-30": -43.59,
+          "2026-12-01": 32.49,
+          "2026-12-02": 48.23
+        }
+      },
+      "alignment": {
+        "posts": 0,
+        "windows": 528,
+        "fills": 750,
+        "wallet": 680,
+        "overlap": 268,
+        "timeSide": 118,
+        "extra": 410
+      },
+      "daily": {
+        "2026-11-23": {
+          "posts": 0,
+          "windows": 65,
+          "fills": 100,
+          "wallet": 67,
+          "overlap": 31,
+          "timeSide": 17,
+          "extra": 48
+        },
+        "2026-11-24": {
+          "posts": 0,
+          "windows": 74,
+          "fills": 110,
+          "wallet": 74,
+          "overlap": 38,
+          "timeSide": 21,
+          "extra": 53
+        },
+        "2026-11-25": {
+          "posts": 0,
+          "windows": 69,
+          "fills": 104,
+          "wallet": 55,
+          "overlap": 31,
+          "timeSide": 8,
+          "extra": 61
+        },
+        "2026-11-26": {
+          "posts": 0,
+          "windows": 44,
+          "fills": 61,
+          "wallet": 91,
+          "overlap": 27,
+          "timeSide": 11,
+          "extra": 33
+        },
+        "2026-11-27": {
+          "posts": 0,
+          "windows": 58,
+          "fills": 82,
+          "wallet": 82,
+          "overlap": 28,
+          "timeSide": 16,
+          "extra": 42
+        },
+        "2026-11-28": {
+          "posts": 0,
+          "windows": 21,
+          "fills": 27,
+          "wallet": 51,
+          "overlap": 11,
+          "timeSide": 4,
+          "extra": 17
+        },
+        "2026-11-29": {
+          "posts": 0,
+          "windows": 50,
+          "fills": 72,
+          "wallet": 52,
+          "overlap": 20,
+          "timeSide": 10,
+          "extra": 40
+        },
+        "2026-11-30": {
+          "posts": 0,
+          "windows": 52,
+          "fills": 69,
+          "wallet": 54,
+          "overlap": 19,
+          "timeSide": 6,
+          "extra": 46
+        },
+        "2026-12-01": {
+          "posts": 0,
+          "windows": 43,
+          "fills": 60,
+          "wallet": 71,
+          "overlap": 28,
+          "timeSide": 8,
+          "extra": 35
+        },
+        "2026-12-02": {
+          "posts": 0,
+          "windows": 52,
+          "fills": 65,
+          "wallet": 83,
+          "overlap": 35,
+          "timeSide": 17,
+          "extra": 35
+        }
+      }
+    }
+  ]
+}

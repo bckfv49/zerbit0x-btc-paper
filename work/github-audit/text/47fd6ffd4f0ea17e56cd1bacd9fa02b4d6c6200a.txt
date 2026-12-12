@@ -1,0 +1,12 @@
+.venv/
+__pycache__/
+*.pyc
+*.pid
+*.log
+logs/
+data/
+.env
+_archive/book_depth.csv
+
+_archive/
+trades.json

@@ -1,0 +1,24 @@
+version: '3.8'
+
+# Standalone 15m bot. Runs alongside the 5m bot: separate MySQL database
+# (polymarket_bot_15m) and web port (8081). If the 5m bot's mysql container is
+# already up on the shared 1panel-network, point MYSQL_HOST at it in .env and
+# you can omit the mysql service here.
+
+services:
+  bot15m:
+    build: .
+    container_name: polymarket-bot-15m
+    restart: unless-stopped
+    ports:
+      - "8081:8081"
+    env_file: .env
+    volumes:
+      - ./data:/data
+      - ./models:/app/models
+    networks:
+      - 1panel-network
+
+networks:
+  1panel-network:
+    external: true

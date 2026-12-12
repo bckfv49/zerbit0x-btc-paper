@@ -1,0 +1,197 @@
+{
+  "utc": "2026-12-11T21:02:49.367051+00:00",
+  "zerbit-paper": {
+    "lastUpdated": "2026-12-11T21:02:48.593Z",
+    "phase": "collecting",
+    "startedAt": "2026-12-10T18:19:12.574Z",
+    "endsAt": "2026-12-24T18:19:12.574Z",
+    "virtualCash": 3712.772736,
+    "realizedPnl": -356.941681,
+    "maxRealizedDrawdown": 785.749783,
+    "filled": 675,
+    "settled": 161,
+    "unsettled": 2,
+    "fees": 181.841128,
+    "bookAvailable": true,
+    "signalAvailable": true
+  },
+  "zerbit-paper-filter-taker": {
+    "lastUpdated": "2026-12-11T21:02:49.328Z",
+    "phase": "collecting",
+    "startedAt": "2026-12-11T08:55:00.000Z",
+    "endsAt": "2026-12-13T08:55:00.000Z",
+    "virtualCash": 4137.223261,
+    "realizedPnl": 38.66265,
+    "maxRealizedDrawdown": 66.696275,
+    "filled": 109,
+    "settled": 65,
+    "unsettled": 2,
+    "fees": 14.852339,
+    "bookAvailable": true,
+    "signalAvailable": true
+  },
+  "zerbit-paper-filter-maker": {
+    "lastUpdated": "2026-12-11T21:02:47.778Z",
+    "phase": "collecting",
+    "startedAt": "2026-12-11T08:55:00.000Z",
+    "endsAt": "2026-12-13T08:55:00.000Z",
+    "virtualCash": 3951.8128,
+    "realizedPnl": -162.1872,
+    "maxRealizedDrawdown": 185.6116,
+    "filled": 126,
+    "settled": 46,
+    "unsettled": 0,
+    "fees": 0,
+    "bookAvailable": true,
+    "signalAvailable": true
+  },
+  "zerbit-article-shadow": {
+    "lastUpdated": "2026-12-11T21:02:47.662Z",
+    "phase": "collecting",
+    "startedAt": "2026-12-11T08:55:00.000Z",
+    "endsAt": "2026-12-13T08:55:00.000Z",
+    "virtualCash": 4114,
+    "realizedPnl": 0,
+    "maxRealizedDrawdown": 0,
+    "filled": 0,
+    "settled": 0,
+    "unsettled": 0,
+    "fees": 0,
+    "bookAvailable": true,
+    "signalAvailable": true
+  },
+  "v2": {
+    "paper": true,
+    "time": 1797022965674,
+    "ends": 1797195301913,
+    "market": 1797022800,
+    "rate": 0.05,
+    "age": 46,
+    "ready": true,
+    "session": {
+      "valid": 7,
+      "late": 1,
+      "gaps": 0,
+      "readySamples": 35,
+      "samples": 41
+    },
+    "spotClose": {
+      "t": 1797022964000,
+      "c": 46518.45
+    },
+    "spotRx": 1797022964191,
+    "spotLag": 191,
+    "changes": 7358,
+    "blocked": null,
+    "quarantines": 24,
+    "recoveries": 24,
+    "pairs": 2,
+    "instant": {
+      "fills": 2,
+      "wins": 1,
+      "settled": 1,
+      "spend": 10.29043,
+      "fees": 0.29043,
+      "open": 0,
+      "available": 4112.468190689655,
+      "realized": -1.5318093103451247,
+      "dd": 1.5318093103451247
+    },
+    "lag750": {
+      "fills": 2,
+      "wins": 1,
+      "settled": 1,
+      "spend": 10.28764,
+      "fees": 0.28764,
+      "open": 0,
+      "available": 4112.35642779661,
+      "realized": -1.6435722033902493,
+      "dd": 1.6435722033902493
+    },
+    "skips": {
+      "cooldown_or_limit": 15
+    },
+    "faults": {
+      "best_mismatch": 16,
+      "book_disconnect": 1
+    },
+    "guardedInstant": {
+      "fills": 2,
+      "wins": 1,
+      "settled": 1,
+      "spend": 10.29043,
+      "fees": 0.29043,
+      "open": 0,
+      "available": 4112.468190689655,
+      "realized": -1.5318093103451247,
+      "dd": 1.5318093103451247
+    },
+    "guarded750": {
+      "fills": 2,
+      "wins": 1,
+      "settled": 1,
+      "spend": 10.28764,
+      "fees": 0.28764,
+      "open": 0,
+      "available": 4112.35642779661,
+      "realized": -1.6435722033902493,
+      "dd": 1.6435722033902493
+    },
+    "firstInstant": {
+      "fills": 1,
+      "wins": 0,
+      "settled": 1,
+      "spend": 5.18315,
+      "fees": 0.18315,
+      "open": 0,
+      "available": 4108.81685,
+      "realized": -5.183149999999841,
+      "dd": 5.183149999999841
+    },
+    "first750": {
+      "fills": 1,
+      "wins": 0,
+      "settled": 1,
+      "spend": 5.18229,
+      "fees": 0.18229,
+      "open": 0,
+      "available": 4108.81771,
+      "realized": -5.182289999999739,
+      "dd": 5.182289999999739
+    },
+    "delayed": {
+      "fill": 2
+    },
+    "maxAge": 500
+  },
+  "zerbit-taker-latency-0": {
+    "lastUpdated": "2026-12-11T21:02:48.858Z",
+    "phase": "collecting",
+    "startedAt": "2026-12-11T18:35:00.000Z",
+    "endsAt": "2026-12-13T18:35:00.000Z",
+    "virtualCash": 4124.554091,
+    "realizedPnl": 26.026496,
+    "maxRealizedDrawdown": 15.577074,
+    "filled": 27,
+    "settled": 14,
+    "unsettled": 2,
+    "fees": 3.433778,
+    "bookAvailable": true,
+    "signalAvailable": true
+  },
+  "zerbit-taker-latency-750": {
+    "lastUpdated": "2026-12-11T21:02:47.889Z",
+    "phase": "collecting",
+    "startedAt": "2026-12-11T18:35:00.000Z",
+    "endsAt": "2026-12-13T18:35:00.000Z",
+    "virtualCash": 4097.790486,
+    "realizedPnl": -0.799724,
+    "maxRealizedDrawdown": 23.189242,
+    "filled": 19,
+    "settled": 14,
+    "unsettled": 2,
+    "fees": 2.584737,
+    "bookAvailable": true,
+    "signalAvailable": true
+  }
+}

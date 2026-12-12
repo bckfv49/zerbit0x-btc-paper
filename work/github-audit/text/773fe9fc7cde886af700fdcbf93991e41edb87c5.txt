@@ -1,0 +1,537 @@
+"""
+Mean-Reversion Scalper for Polymarket BTC 5-min windows.
+
+Strategy: Track EMA of BTC price. When price deviates sharply (flash crash/spike),
+buy the opposite direction shares cheap, sell as soon as price reverts toward mean.
+
+Not betting on 5-min outcome — scalping share price movement within the window.
+"""
+
+import asyncio
+import csv
+import datetime
+import json
+import logging
+import logging.handlers
+import math
+import os
+import signal
+import time
+from collections import deque
+
+import numpy as np
+
+from config import TICK_INTERVAL, WINDOW_SECONDS
+from price_feed import BinanceFeed
+from market import PolymarketClient, current_window_timestamp, next_window_timestamp
+from py_clob_client.clob_types import BalanceAllowanceParams, AssetType
+
+DATA_DIR = os.path.join(os.path.dirname(__file__), "data")
+os.makedirs(DATA_DIR, exist_ok=True)
+
+fmt = logging.Formatter("%(asctime)s [%(levelname)s] %(name)s: %(message)s", datefmt="%Y-%m-%d %H:%M:%S")
+root = logging.getLogger()
+root.setLevel(logging.INFO)
+root.addHandler(logging.StreamHandler())
+fh = logging.handlers.RotatingFileHandler(
+    os.path.join(DATA_DIR, "mean_revert.log"), maxBytes=10_000_000, backupCount=3
+)
+fh.setFormatter(fmt)
+root.addHandler(fh)
+logging.getLogger("httpx").setLevel(logging.WARNING)
+logging.getLogger("httpcore").setLevel(logging.WARNING)
+logging.getLogger("websockets").setLevel(logging.WARNING)
+logger = logging.getLogger("revert")
+
+# --- STRATEGY PARAMETERS ---
+EMA_SPAN = 60              # EMA over 60 seconds of price data
+EMA_ALPHA = 2.0 / (EMA_SPAN + 1)
+DEVIATION_ENTRY = 80.0     # BTC must deviate $80+ from EMA to enter
+DEVIATION_EXIT = 20.0      # Exit when deviation shrinks to $20 (don't wait for full revert)
+MIN_SHARE_PRICE = 0.05     # Don't buy shares cheaper than this (too illiquid)
+MAX_SHARE_PRICE = 0.45     # Don't buy shares more expensive than this (not enough upside)
+TAKE_PROFIT_PCT = 0.15     # Sell when shares are up 15% from buy price
+STOP_LOSS_PCT = 0.30       # Hard stop at 30% loss
+MAX_HOLD_SECONDS = 120     # Don't hold longer than 2 minutes
+BET_FRACTION = 0.20        # Bet 20% of bankroll per trade
+MIN_TAU_ENTRY = 90         # Need at least 90s left in window to enter
+MIN_TAU_EXIT = 10          # Stop trying to sell in last 10s
+COOLDOWN_SECONDS = 30      # Wait 30s after a trade before entering again
+ROUND_TRIP_COST = 0.07     # ~7% estimated round-trip cost (fees + spread + slippage)
+
+PROXY_WALLET = "0x45bfb3aB984aFDA6c801b4a3cd5126c16926E42E"
+BALANCE_REFRESH_INTERVAL = 60
+
+TRADE_LOG = os.path.join(DATA_DIR, "mean_revert_trades.csv")
+TRADE_FIELDS = [
+    "timestamp", "window", "side", "deviation_entry", "buy_price",
+    "sell_price", "buy_size", "hold_seconds", "result", "pnl", "bankroll_after",
+]
+
+
+class EMATracker:
+    """Exponential moving average of BTC price, updated every tick."""
+    def __init__(self, alpha=EMA_ALPHA):
+        self.alpha = alpha
+        self.ema = None
+        self.last_update = 0
+
+    def update(self, price: float):
+        if self.ema is None:
+            self.ema = price
+        else:
+            self.ema = self.alpha * price + (1 - self.alpha) * self.ema
+        self.last_update = time.time()
+
+    def deviation(self, price: float) -> float:
+        """Current price deviation from EMA in dollars."""
+        if self.ema is None:
+            return 0.0
+        return price - self.ema
+
+    def ready(self) -> bool:
+        return self.ema is not None and (time.time() - self.last_update < 10)
+
+
+class BalanceCache:
+    def __init__(self, client):
+        self._client = client
+        self._balance = 0.0
+        self._last_fetch = 0.0
+
+    def get(self, force=False):
+        now = time.time()
+        if force or (now - self._last_fetch >= BALANCE_REFRESH_INTERVAL):
+            try:
+                self._balance = self._client.fetch_balance()
+                self._last_fetch = now
+            except Exception as e:
+                logger.warning(f"Balance fetch failed: {e}")
+        return self._balance
+
+
+def append_csv(path, fields, row):
+    write_header = not os.path.exists(path) or os.path.getsize(path) == 0
+    with open(path, "a", newline="") as f:
+        w = csv.DictWriter(f, fieldnames=fields)
+        if write_header:
+            w.writeheader()
+        w.writerow(row)
+
+
+def get_token_balance(client, token_id: str) -> float:
+    """Get actual token balance from CLOB."""
+    try:
+        params = BalanceAllowanceParams(
+            asset_type=AssetType.CONDITIONAL,
+            token_id=token_id,
+            signature_type=1,
+        )
+        resp = client.clob.get_balance_allowance(params)
+        return int(resp.get("balance", 0)) / 1_000_000
+    except Exception:
+        return 0.0
+
+
+async def run():
+    feed = BinanceFeed()
+    client = PolymarketClient()
+    feed_task = asyncio.create_task(feed.start())
+    ema = EMATracker()
+
+    logger.info("Waiting for Binance price feed...")
+    for _ in range(30):
+        if feed.get_price() is not None:
+            break
+        await asyncio.sleep(1)
+    else:
+        logger.error("Could not connect to Binance feed")
+        feed.stop()
+        return
+
+    # Warm up EMA for 10 seconds
+    logger.info("Warming up EMA...")
+    for _ in range(10):
+        p = feed.get_price()
+        if p:
+            ema.update(p)
+        await asyncio.sleep(1)
+
+    bal = BalanceCache(client)
+    bankroll = bal.get(force=True)
+    if bankroll <= 0:
+        logger.error("No USDC balance")
+        feed.stop()
+        return
+
+    wins = 0
+    losses = 0
+    total_pnl = 0.0
+    window = None
+    position = None  # {side, buy_price, buy_size, token_id, entry_time, deviation_at_entry}
+    last_trade_time = 0
+    last_log = 0
+
+    logger.info(
+        f"MEAN REVERSION SCALPER | bankroll=${bankroll:.2f} | "
+        f"deviation_entry=${DEVIATION_ENTRY} | take_profit={TAKE_PROFIT_PCT*100:.0f}% | "
+        f"bet_frac={BET_FRACTION*100:.0f}%"
+    )
+
+    try:
+        while True:
+            await asyncio.sleep(0)
+
+            btc = feed.get_price()
+            if btc:
+                ema.update(btc)
+
+            # --- WINDOW MANAGEMENT ---
+            if window is None or window.is_expired:
+                if position and window and window.is_expired:
+                    # Window expired while holding — record result
+                    await asyncio.sleep(5)
+                    bankroll = bal.get(force=True)
+                    # Position either won or lost at expiry
+                    cost = position["buy_price"] * position["buy_size"]
+                    dev = ema.deviation(btc) if btc else 0
+                    # Check if our side won
+                    if position.get("start_price") and btc:
+                        went_up = btc >= position["start_price"]
+                        won = (position["side"] == "UP" and went_up) or \
+                              (position["side"] == "DOWN" and not went_up)
+                        pnl = (position["buy_size"] - cost) if won else -cost
+                    else:
+                        pnl = -cost
+                        won = False
+
+                    result = "EXPIRY_WIN" if won else "EXPIRY_LOSS"
+                    if won:
+                        wins += 1
+                    else:
+                        losses += 1
+                    total_pnl += pnl
+                    logger.info(
+                        f"  {result} | held to expiry | pnl=${pnl:+.2f} | bankroll=${bankroll:.2f}"
+                    )
+                    append_csv(TRADE_LOG, TRADE_FIELDS, {
+                        "timestamp": time.strftime("%Y-%m-%d %H:%M:%S"),
+                        "window": window.slug if window else "",
+                        "side": position["side"],
+                        "deviation_entry": round(position["deviation_at_entry"], 2),
+                        "buy_price": position["buy_price"],
+                        "sell_price": 1.0 if won else 0.0,
+                        "buy_size": round(position["buy_size"], 2),
+                        "hold_seconds": round(time.time() - position["entry_time"], 0),
+                        "result": result,
+                        "pnl": round(pnl, 2),
+                        "bankroll_after": round(bankroll, 2),
+                    })
+                    position = None
+
+                # Fetch next window
+                now = time.time()
+                current_ts = current_window_timestamp()
+                window_end = current_ts + WINDOW_SECONDS
+
+                if now < window_end - 30:
+                    w = client.fetch_window(current_ts)
+                else:
+                    nxt = next_window_timestamp()
+                    wait = nxt - now
+                    if wait > 0:
+                        await asyncio.sleep(wait + 1)
+                        continue
+                    w = client.fetch_window(nxt)
+
+                if w and w.is_active:
+                    window = w
+                    bankroll = bal.get()
+                    logger.info(f"Window {w.slug} | tau={w.tau:.0f}s | bankroll=${bankroll:.2f} | EMA=${ema.ema:.2f}")
+                elif w and not w.is_active:
+                    wait = w.start_time - time.time()
+                    if wait > 0:
+                        await asyncio.sleep(min(wait, 10))
+                    continue
+                else:
+                    await asyncio.sleep(10)
+                    continue
+
+            if not ema.ready() or not btc:
+                await asyncio.sleep(TICK_INTERVAL)
+                continue
+
+            tau = window.tau
+            dev = ema.deviation(btc)
+            now = time.time()
+
+            # --- HOLDING: MANAGE POSITION ---
+            if position:
+                book = client.get_book(window)
+                if not book:
+                    await asyncio.sleep(TICK_INTERVAL)
+                    continue
+
+                side = position["side"]
+                if side == "UP":
+                    our_bid = float(book["bid_up"]) if book.get("bid_up") else 0
+                    our_token_id = window.token_id_up
+                else:
+                    our_bid = float(book["bid_down"]) if book.get("bid_down") else 0
+                    our_token_id = window.token_id_down
+
+                bp = position["buy_price"]
+                hold_time = now - position["entry_time"]
+
+                if our_bid and our_bid > 0.01:
+                    profit_pct = (our_bid - bp) / bp
+
+                    should_sell = False
+                    sell_reason = ""
+
+                    # 1) Take profit — shares appreciated enough
+                    if profit_pct >= TAKE_PROFIT_PCT:
+                        should_sell = True
+                        sell_reason = f"TAKE PROFIT {profit_pct:+.1%}"
+
+                    # 2) Mean reverted — deviation shrunk back
+                    elif abs(ema.deviation(btc)) <= DEVIATION_EXIT and profit_pct > ROUND_TRIP_COST:
+                        should_sell = True
+                        sell_reason = f"MEAN REVERTED dev=${ema.deviation(btc):+.0f} profit={profit_pct:+.1%}"
+
+                    # 3) Stop loss
+                    elif profit_pct <= -STOP_LOSS_PCT:
+                        should_sell = True
+                        sell_reason = f"STOP LOSS {profit_pct:+.1%}"
+
+                    # 4) Max hold time exceeded
+                    elif hold_time >= MAX_HOLD_SECONDS and profit_pct > -0.10:
+                        should_sell = True
+                        sell_reason = f"MAX HOLD {hold_time:.0f}s profit={profit_pct:+.1%}"
+
+                    # 5) Window running out
+                    elif tau <= MIN_TAU_EXIT + 5:
+                        # Don't sell — let it ride to expiry (selling in last 15s is wasteful)
+                        pass
+
+                    if should_sell and tau > MIN_TAU_EXIT:
+                        # Get actual token balance
+                        sell_size = get_token_balance(client, our_token_id)
+                        if sell_size < 0.1:
+                            logger.warning(f"  No tokens to sell ({sell_size})")
+                            await asyncio.sleep(TICK_INTERVAL)
+                            continue
+
+                        # Aggressive sell price for speed
+                        sell_price = round(max(our_bid * 0.97, 0.01), 2)
+                        est_pnl = (sell_price - bp) * sell_size
+                        logger.info(
+                            f"  📤 {sell_reason} | sell@{sell_price:.3f} vs buy@{bp:.3f} | "
+                            f"pnl≈${est_pnl:+.2f} | {sell_size:.2f} shares"
+                        )
+
+                        sell_id = client.place_limit_sell(our_token_id, sell_price, sell_size)
+                        if sell_id:
+                            await asyncio.sleep(0.5)
+                            fill = client.get_order_fill(sell_id)
+                            filled = float(fill.get("size_matched", 0)) if fill else 0
+
+                            if filled < 0.1:
+                                client.cancel_order(sell_id)
+                                # Emergency: 10% below bid
+                                emergency = round(max(our_bid * 0.90, 0.01), 2)
+                                logger.info(f"  NO FILL — emergency @ {emergency:.3f}")
+                                sell_id2 = client.place_limit_sell(our_token_id, emergency, sell_size)
+                                if sell_id2:
+                                    await asyncio.sleep(0.5)
+                                    fill2 = client.get_order_fill(sell_id2)
+                                    filled = float(fill2.get("size_matched", 0)) if fill2 else 0
+                                    if filled < 0.1:
+                                        client.cancel_order(sell_id2)
+                                        logger.warning(f"  SELL FAILED — holding")
+
+                            if filled >= 0.1:
+                                actual_sell_price = sell_price  # approximate
+                                actual_pnl = (actual_sell_price - bp) * filled
+                                bankroll = bal.get(force=True)
+
+                                if actual_pnl >= 0:
+                                    wins += 1
+                                else:
+                                    losses += 1
+                                total_pnl += actual_pnl
+
+                                result = "WIN" if actual_pnl >= 0 else "LOSS"
+                                logger.info(
+                                    f"  ✅ SOLD {result} | {filled:.2f} shares @ {actual_sell_price:.3f} | "
+                                    f"pnl=${actual_pnl:+.2f} | held {hold_time:.0f}s | "
+                                    f"bankroll=${bankroll:.2f} | W:{wins} L:{losses}"
+                                )
+                                append_csv(TRADE_LOG, TRADE_FIELDS, {
+                                    "timestamp": time.strftime("%Y-%m-%d %H:%M:%S"),
+                                    "window": window.slug,
+                                    "side": side,
+                                    "deviation_entry": round(position["deviation_at_entry"], 2),
+                                    "buy_price": bp,
+                                    "sell_price": round(actual_sell_price, 4),
+                                    "buy_size": round(filled, 2),
+                                    "hold_seconds": round(hold_time, 0),
+                                    "result": result,
+                                    "pnl": round(actual_pnl, 2),
+                                    "bankroll_after": round(bankroll, 2),
+                                })
+                                position = None
+                                last_trade_time = time.time()
+                                continue
+
+                # Holding log
+                if now - last_log >= 10:
+                    logger.info(
+                        f"  HOLD {position['side']} | BTC={btc:.2f} dev=${dev:+.0f} | "
+                        f"bid={our_bid:.3f} vs buy={bp:.3f} ({(our_bid-bp)/bp*100:+.1f}%) | "
+                        f"held {hold_time:.0f}s"
+                    )
+                    last_log = now
+
+                await asyncio.sleep(TICK_INTERVAL)
+                continue
+
+            # --- NO POSITION: LOOK FOR ENTRY ---
+
+            # Cooldown
+            if now - last_trade_time < COOLDOWN_SECONDS:
+                await asyncio.sleep(TICK_INTERVAL)
+                continue
+
+            # Need enough time in window
+            if tau < MIN_TAU_ENTRY:
+                await asyncio.sleep(TICK_INTERVAL)
+                continue
+
+            # Log periodically
+            if now - last_log >= 15:
+                logger.info(f"  SCAN | BTC={btc:.2f} EMA={ema.ema:.2f} dev=${dev:+.0f} tau={tau:.0f}s")
+                last_log = now
+
+            abs_dev = abs(dev)
+            if abs_dev < DEVIATION_ENTRY:
+                await asyncio.sleep(TICK_INTERVAL)
+                continue
+
+            # Deviation is large enough — determine direction
+            # Price crashed → buy UP (expect reversion upward)
+            # Price spiked → buy DOWN (expect reversion downward)
+            if dev < -DEVIATION_ENTRY:
+                side = "UP"
+            else:
+                side = "DOWN"
+
+            book = client.get_book(window)
+            if not book:
+                await asyncio.sleep(TICK_INTERVAL)
+                continue
+
+            if side == "UP":
+                buy_price = float(book["bid_up"]) if book.get("bid_up") else 0
+                buy_token_id = window.token_id_up
+            else:
+                buy_price = float(book["bid_down"]) if book.get("bid_down") else 0
+                buy_token_id = window.token_id_down
+
+            if not buy_price or buy_price < MIN_SHARE_PRICE or buy_price > MAX_SHARE_PRICE:
+                await asyncio.sleep(TICK_INTERVAL)
+                continue
+
+            # Size the bet
+            bankroll = bal.get(force=True)
+            bet_dollars = bankroll * BET_FRACTION
+            if bet_dollars < 1.0:
+                await asyncio.sleep(TICK_INTERVAL)
+                continue
+
+            shares = bet_dollars / buy_price
+
+            logger.info(
+                f"  🎯 ENTRY {side} | BTC={btc:.2f} EMA={ema.ema:.2f} dev=${dev:+.0f} | "
+                f"buy @ ${buy_price:.2f} x{shares:.1f} cost=${bet_dollars:.2f} | tau={tau:.0f}s"
+            )
+
+            order_id = client.place_limit_buy(buy_token_id, buy_price, round(shares, 1))
+            if order_id:
+                await asyncio.sleep(0.5)
+                fill_info = client.get_order_fill(order_id)
+
+                filled_size = 0.0
+                if fill_info:
+                    filled_size = float(fill_info.get("size_matched", 0))
+                    fill_price = float(fill_info.get("price", buy_price))
+                    logger.info(
+                        f"  FILL: {fill_info.get('status', '?')} "
+                        f"filled={filled_size}/{shares:.1f} @ {fill_price}"
+                    )
+
+                if filled_size < 0.1:
+                    client.cancel_order(order_id)
+                    logger.info(f"  NO FILL — cancelled")
+                    await asyncio.sleep(TICK_INTERVAL)
+                    continue
+
+                # Cancel unfilled remainder
+                if filled_size < shares * 0.99:
+                    client.cancel_order(order_id)
+
+                position = {
+                    "side": side,
+                    "buy_price": fill_price,
+                    "buy_size": filled_size,
+                    "token_id": buy_token_id,
+                    "entry_time": time.time(),
+                    "deviation_at_entry": dev,
+                    "start_price": btc,  # window start price for expiry check
+                }
+                bankroll = bal.get()
+                logger.info(
+                    f"  💸 Bought {filled_size:.1f} {side} @ ${fill_price:.2f} | "
+                    f"dev=${dev:+.0f} | bankroll=${bankroll:.2f}"
+                )
+
+            await asyncio.sleep(TICK_INTERVAL)
+
+    except asyncio.CancelledError:
+        pass
+    finally:
+        client.cancel_all()
+        bankroll = bal.get()
+        total = wins + losses
+        wr = wins / total * 100 if total else 0
+        logger.info(
+            f"=== FINAL | on-chain=${bankroll:.2f} | W:{wins} L:{losses} WR:{wr:.0f}% | "
+            f"total_pnl=${total_pnl:+.2f} | trades:{total} ==="
+        )
+        feed.stop()
+        feed_task.cancel()
+        try:
+            await feed_task
+        except asyncio.CancelledError:
+            pass
+
+
+def main():
+    loop = asyncio.new_event_loop()
+
+    def shutdown(sig, frame):
+        logger.info(f"Received {sig}, shutting down...")
+        for task in asyncio.all_tasks(loop):
+            task.cancel()
+
+    signal.signal(signal.SIGINT, lambda s, f: shutdown(s, f))
+    signal.signal(signal.SIGTERM, lambda s, f: shutdown(s, f))
+
+    try:
+        loop.run_until_complete(run())
+    finally:
+        loop.close()
+
+
+if __name__ == "__main__":
+    main()

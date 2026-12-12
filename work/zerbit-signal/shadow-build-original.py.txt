@@ -1,0 +1,75 @@
+from pathlib import Path
+src=Path(__file__).parent
+live=(src/'paired-live.mjs').read_text(encoding='utf-8-sig')
+def replace(start,end,value):
+ global live
+ i=live.index(start)
+ j=live.index(end,i)
+ live=live[:i]+value+'\n'+live[j:]
+replace('const file=dir+\'/experiment.json\'','let spot,market',"""import {DatabaseSync} from 'node:sqlite';
+import {lags,legs,plan,select,summarize} from './shadow-rules.mjs';
+const db=new DatabaseSync(dir+'/paper.sqlite');
+db.exec('PRAGMA journal_mode=WAL; PRAGMA synchronous=FULL; CREATE TABLE IF NOT EXISTS meta(id INTEGER PRIMARY KEY,data TEXT); CREATE TABLE IF NOT EXISTS samples(id TEXT PRIMARY KEY,data TEXT)');
+const state=JSON.parse(db.prepare('SELECT data FROM meta WHERE id=1').get()?.data??'null')??
+ {paper:true,version:3,started:now(),ends:now()+48*3600000,skips:{},faults:{}};
+if(!state.paper||state.version!==3)throw Error('wrong ledger');
+const put=db.prepare('INSERT OR REPLACE INTO samples(id,data) VALUES(?,?)');
+const metaPut=db.prepare('INSERT OR REPLACE INTO meta VALUES(1,?)');
+const write=r=>put.run(r.start+':'+r.sec,JSON.stringify(r));
+const save=()=>metaPut.run(JSON.stringify(state));
+const rows=db.prepare('SELECT data FROM samples ORDER BY rowid').all().map(r=>JSON.parse(r.data)).sort((a,b)=>a.at-b.at);
+for(const row of rows){
+ for(const lag of lags)if(!row[lag])row[lag]={reason:'restart'};
+ write(row);
+}
+save();
+let dirty=true,summary;""")
+replace('function decide','function disconnectSpot',"""function decide({t,move},at){
+  const start=windowAt(at),sec=t/1000-start,side=move>0?0:1,leg=select(sec,move);
+  if(!leg||at>=state.ends)return;
+  const prior=rows.filter(r=>r.start===start&&r.leg===leg).map(r=>r.sec);
+  const info={start,sec,side,leg,at,move,spotLag:at-t,age:book?.age(at)??null};
+  const levels=meta?.start===start?book?.levels(side,at):null;
+  const {order,instant,reason}=plan(leg,sec,prior,levels,meta?.rate,meta?.min);
+  if(reason)return reject(reason,{...info,ask:levels?.[0]?.[0]});
+  const {rate,min,condition}=meta;
+  const group=rows.filter(r=>r.leg===leg);
+  const cashFloor=leg==='early'?25:5.5;
+  if(lags.some(k=>stats(group,k).available<cashFloor))return reject('cash',info);
+  const depth=map=>[...map.values()].reduce((s,q)=>s+q,0);
+  const top=(map,sign)=>[...map].sort((a,b)=>sign*(a[0]-b[0])).slice(0,3);
+  const b=book.books[side],bid=top(b.BUY,-1),ask=top(b.SELL,1);
+  const buys=depth(new Map(bid)),sells=depth(new Map(ask));
+  const row={...info,order,rate,condition,bid,ask,imbalance:(buys-sells)/(buys+sells),0:{...instant,at,age:info.age,ms:0}};
+  rows.push(row);dirty=true;
+  function delayed(lag){
+    const stamp=now(),ms=stamp-at;
+    if(ms<lag)return setTimeout(delayed,lag-ms,lag);
+    const later=meta?.condition===condition?book?.levels(side,stamp):null;
+    row[lag]={at:stamp,ms,age:book?.age(stamp)??null,...(ms>lag+25?{reason:'timer_late'}:probe(later,order,rate,min))};
+    write(row);dirty=true;
+    if(lag===175||lag===750)mark(row,lag);
+  }
+  for(const lag of lags)if(lag)setTimeout(delayed,Math.max(0,at+lag-now()),lag);
+  write(row);mark(row,0);
+}""")
+live=live.replace("    save();\n  },ms);","    write(row);\n  },ms);")
+live=live.replace("row.payouts=p;row.settledMs=now()","row.payouts=p;row.settledMs=settledAt;write(row);dirty=true")
+live=live.replace("if(!p)continue;\n        for(const row", "if(!p)continue;\n        const settledAt=now();\n        for(const row")
+replace('function report(t)','function tick()',"""function report(t){
+  if(dirty){summary=summarize(rows);dirty=false}
+  store('status',{paper:true,time:t,started:state.started,ends:state.ends,market:meta?.start,
+   rate:meta?.rate,ready:book?.ready(t)??false,age:book?.age(t),session,spotRx,
+   spotLag:spotRx&&closes.length?spotRx-closes.at(-1).t:null,changes:book?.changes,
+   blocked:book?.blocked??null,quarantines:book?.broken,recoveries:book?.recovered??0,
+   rows:rows.length,skips:state.skips,faults:state.faults,summary});
+  save();
+}""")
+live=live.replace('if(t>statusTime){','if(t>statusTime&&(!rows.length||t-rows.at(-1).at>850)){')
+live=live.replace('if(at-end>maxAge)session.late++;',"""if(at-end>maxAge)session.late++;
+""")
+live=live.replace('if(move)decide(move,at);',"""if(move)decide(move,at);
+    if(end&&end!==last)fs.appendFileSync(dir+'/timing.csv',[end,at,at-end,book?.age(at)??'',book?.ready(at)?1:0].join(',')+'\\n');""")
+(src/'shadow-live.mjs').write_text(live,encoding='utf-8')
+u=(src/'zerbit-paired-v2.service').read_text(encoding='utf-8-sig').replace('zerbit-paired-v2','zerbit-latency-v3').replace('paired-live.mjs','shadow-live.mjs').replace('matched paper simulation','paper latency and risk trial').replace('MemoryMax=200M','MemoryMax=245M')
+(src/'zerbit-latency-v3.service').write_text(u,encoding='utf-8')

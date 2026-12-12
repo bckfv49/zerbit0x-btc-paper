@@ -1,0 +1,22 @@
+{
+  "mode": "historical_paper",
+  "startingCashMicros": 4114000000,
+  "fillSizeMultiplier": 1,
+  "sizingHypothesis": {
+    "requiresIndependentSideAndEntrySignal": true,
+    "maker": {
+      "limitPrice": 0.46,
+      "targetShares": 50
+    },
+    "earlyTaker": {
+      "maxPrice": 0.46,
+      "targetShares": 50,
+      "typicalMaximumEntriesPerMarket": 1
+    },
+    "addTaker": {
+      "targetPreFeeNotionalUSD": 5,
+      "typicalEarliestSeconds": 150
+    },
+    "note": "These are targets for a future strategy test. The observed-fill replay does not apply or validate entry rules."
+  }
+}

@@ -1,0 +1,1287 @@
+# Export Chainlink OHLC candles as CSV
+Source: https://docs.gravia.trade/api-reference/markets/export-chainlink-ohlc-candles-as-csv
+
+https://data.gravia.trade/ get /api/v1/markets/crypto/ohlc
+Exports the canonical Chainlink oracle series written by the
+oracle-prices collector. The requested range is half-open `[from, to)`
+and may span at most 86,400 seconds. The `spot` variant is used when
+`variant` is omitted. A range with no matching candles returns a CSV
+containing only the header row.
+
+Limited to one request per rolling 60 seconds per API key, shared across
+all symbols and ranges for this endpoint. Exceeding the limit returns
+HTTP 429 with Retry-After. Each request exports one symbol and variant.
+Rows stream directly into the response without creating a server-side file.
+Each row represents one oracle price: open, high, low and close are equal.
+Trade count and volume are empty; data_source reflects oracle provenance
+and received_at is the oracle row insertion time.
+
+
+# Get a market's price to beat
+Source: https://docs.gravia.trade/api-reference/markets/get-a-markets-price-to-beat
+
+https://data.gravia.trade/ get /api/v1/markets/crypto/price-to-beat
+Resolves a crypto up/down market slug, condition ID, or token ID to its
+opening reference price. The response always contains the canonical
+market slug. Recognized future and recently-opened markets return 200
+with timing instructions in the response.
+
+
+# Get the current crypto up/down market
+Source: https://docs.gravia.trade/api-reference/markets/get-the-current-crypto-updown-market
+
+https://data.gravia.trade/ get /api/v1/markets/crypto/current
+Returns the market whose half-open time window contains the current
+server time for the requested crypto and interval. When no candidate
+contains the current time, the market with the closest end time is
+returned. The response also includes the next known market slug.
+
+Four-hour market lookup follows America/New_York calendar boundaries
+(00:00, 04:00, 08:00, 12:00, 16:00, 20:00 local time), adjusting for
+daylight saving time rather than using fixed UTC boundaries.
+
+
+# List market categories
+Source: https://docs.gravia.trade/api-reference/markets/list-market-categories
+
+https://data.gravia.trade/ get /api/v1/markets/categories/list
+Returns active categories in catalog order, optionally restricted to a
+dotted prefix. The flat list preserves the category hierarchy through
+each item's `parent_slug`.
+
+
+# Health check
+Source: https://docs.gravia.trade/api-reference/operational/health-check
+
+https://data.gravia.trade/ get /health
+Returns a small success response when the API is running. This endpoint
+is unauthenticated, unversioned, and not rate limited; use it for uptime
+checks rather than as a data endpoint.
+
+
+# WebSocket stream of Chainlink crypto prices
+Source: https://docs.gravia.trade/api-reference/streams/websocket-stream-of-chainlink-crypto-prices
+
+https://data.gravia.trade/ get /api/v1/streams/crypto-prices
+Opens one authenticated WebSocket that receives normalized Chainlink
+Data Streams prices.
+
+`symbols` and `variants` select the initial feeds. Omit both for all
+22 feeds, or use `symbols=none` to start empty. Subscriptions can then
+be changed atomically with text JSON frames:
+
+```json
+{"action":"subscribe","subscriptions":[{"symbol":"btc","variant":"spot"}]}
+{"action":"unsubscribe","subscriptions":[{"symbol":"btc","variant":"spot"}]}
+{"action":"subscription.list"}
+{"action":"ping"}
+```
+
+Unavailable variants are ignored in mixed URL and in-band requests.
+For example, `variants=spot,twap_30s,twap_60s` selects spot and 60-second
+TWAP only. Welcome and acknowledgement messages list accepted subscriptions.
+Requests with no supported variants, unknown symbols, or malformed entries
+still return an error.
+
+The server sends `welcome`, an initial `snapshot`, live `price`
+updates, and idle `heartbeat` frames. A successful subscribe is
+acknowledged before its snapshot and before any live update for the
+newly added feed. No update for a removed feed is queued after the
+`unsubscribed` acknowledgement. Prices are exact decimal strings.
+
+Chainlink's live stream can occasionally omit an event. This endpoint
+performs no REST reconciliation or backfill, so events missing from the
+upstream stream or dropped from Edge's bounded source queue are not
+replayed or forwarded later.
+
+The number of concurrent connections is assigned per API key; the service
+default is one. Browser clients may authenticate
+with `api_key`; other clients should use the `Authorization` header.
+New handshakes receive `503` while the upstream feed is stale.
+
+
+# WebSocket stream of live trades, activities and conversions
+Source: https://docs.gravia.trade/api-reference/streams/websocket-stream-of-live-trades-activities-and-conversions
+
+https://data.gravia.trade/ get /api/v1/streams/transactions
+A WebSocket channel, not a request/response endpoint. Connect, and the
+server pushes rows as they are decoded — confirmed on-chain trades,
+activities and conversions, plus unconfirmed mempool trades if you ask
+for them.
+
+```
+wss://data.gravia.trade/api/v1/streams/transactions?streams=trades,activities,conversions&mempool=false
+```
+
+The `101` below is the handshake and carries no HTTP body. Everything
+the server says afterwards is a WebSocket text frame holding one JSON
+object. Your WebSocket client performs the upgrade, so `Upgrade`,
+`Connection` and the `Sec-WebSocket-*` headers are never yours to set,
+and the query parameters are read once, at connect time.
+
+Browsers cannot set request headers on a handshake, so authenticate
+there with `?api_key=<your-api-key>` and with the `Authorization`
+header everywhere else.
+
+```js
+const socket = new WebSocket(
+  "wss://data.gravia.trade/api/v1/streams/transactions" +
+    "?streams=trades&api_key=" + apiKey,
+);
+
+socket.addEventListener("message", (frame) => {
+  const message = JSON.parse(frame.data);
+  switch (message.type) {
+    case "trade":
+      // status is "confirmed", or "pending" for a mempool trade
+      break;
+    case "retraction":
+      // drop whatever you hold for message.tx_hash on message.stream
+      break;
+  }
+});
+
+// Filters are managed in band, once the socket is open.
+socket.send(JSON.stringify({action: "filter.add", wallets: [wallet]}));
+```
+
+**Concurrent connections are limited per API key.** The service default is
+one, but a key may be assigned a different allowance. Exceeding it
+returns `429` with the `stream_limit_reached` code, which is distinct
+from ordinary rate limiting: close an existing stream rather than
+backing off.
+
+**Fixed at connect.** `streams` and `mempool` cannot be changed in
+band. `wallet` and `market` only seed the filters, which are then
+managed with the client messages below, so a caller holding
+thousands of selectors is not limited by URL length.
+
+**Filters.** Both sets are optional; omitting them streams
+everything. They are ANDed, and selectors within each are ORed.
+`wallet` matches the row subject (`user_address`) only — the
+counterparty of a fill appears as the subject of its own row, so
+matching `taker_address` as well would deliver the same fill
+several times. A filter change is not retroactive.
+
+**Liveness.** The server sends a protocol ping every 20 seconds,
+and a `heartbeat` frame on any tick where it wrote nothing else, so
+a quiet stream stays visibly alive to application code that cannot
+observe protocol pings. A connection that sends nothing at all for
+60 seconds is closed; the automatic pong your client already sends
+is enough to hold it open.
+
+**Delivery is at-most-once with no replay.** `sequence` is a
+server-global ordinal, so a filtered client sees gaps by design; it
+is not a gap detector, and it is absent from a control frame sent
+before the server has decoded anything. `source.dropped_total` in
+each heartbeat counts rows the server discarded because it was
+behind, which is the only loss a client cannot otherwise detect.
+Read the REST endpoints when completeness matters.
+
+Retractions ignore the wallet and market filters, because a reorg
+retraction carries no rows and therefore no wallet or market;
+stream selection still applies. Ignore one for a `tx_hash` you hold
+no state for. Pending trades are never retracted, and a pending
+trade may never land — time out your own pending state. With
+`mempool=true` a landed trade is delivered twice, once pending and
+once confirmed; deduplicate on `(tx_hash, order_hash)`.
+
+**Close codes.** `1008` with `client is too slow` means the server
+gave up writing to you and dropped the connection rather than
+waiting; reconnect with tighter filters or a faster reader. `1001`
+with `server is shutting down` is a deploy — reconnect. Anything
+that fails before the upgrade is ordinary HTTP, listed under
+Responses below.
+
+### Client messages
+
+One JSON object per text frame, discriminated by `action`. Unknown
+keys are rejected, and every frame — `ping` included — is counted
+against a budget of 20 commands per second with a burst of 40.
+
+```json
+{"action": "filter.add", "wallets": ["0x674887d1ac838099a48b629dff53f25b7b87ee08"]}
+{"action": "filter.remove", "markets": ["67568438763601610729831023256910933987242052537121118642143709840881218761985"]}
+{"action": "filter.set", "markets": ["0xb4386b7dacda0f3148be799de8d992e1f3cb3646ecb42b6c09485ed7d6feffc7"]}
+{"action": "filter.clear", "target": "wallets"}
+{"action": "filter.list", "include_values": true}
+{"action": "ping"}
+```
+
+`wallets` entries are `0x`-prefixed 20-byte addresses; usernames are
+rejected. `markets` entries are classified by shape: `0x` followed
+by 64 hex is a condition id, a decimal string is a CLOB token id.
+Market slugs and `category:` selectors are not accepted here.
+`target` is `wallets`, `markets` or `all`, and defaults to `all`. A
+batch applies atomically: one malformed entry rejects the whole
+message and leaves the filter set untouched. At most 5,000 entries
+per message; `welcome` reports the standing caps in `limits`.
+
+### Server messages
+
+Every frame carries a `type`, and `type` is the only field to
+dispatch on.
+
+| `type` | Sent when | Structure |
+| --- | --- | --- |
+| `welcome` | Once, immediately after the handshake. | `TransactionStreamWelcome` |
+| `trade` | A trade was decoded. `status` is `confirmed`, or `pending` for a mempool trade. | `TransactionStreamTrade` |
+| `activity` | A split, merge or redemption was decoded. | `TransactionStreamActivity` |
+| `conversion` | A NegRisk conversion was decoded. | `TransactionStreamConversion` |
+| `retraction` | A transaction was reorged out. | `TransactionStreamRetraction` |
+| `heartbeat` | A ping tick passed with nothing else to write. | `TransactionStreamHeartbeat` |
+| `filter.updated` | A filter command was applied. | `TransactionStreamFilterUpdated` |
+| `filter.rejected` | A filter command was refused and nothing changed. | `TransactionStreamFilterRejected` |
+| `filter.snapshot` | Reply to `filter.list`. | `TransactionStreamFilterSnapshot` |
+| `error` | A frame could not be handled. The socket stays open. | `TransactionStreamError` |
+| `pong` | Reply to `{"action": "ping"}`. | `TransactionStreamPong` |
+
+A `trade`, `activity` or `conversion` frame is the decoded upstream
+row forwarded whole, with `type` and `sequence` added in front, so
+treat unrecognized fields as forward-compatible additions rather
+than errors. `v` is the upstream row schema version, currently `2`.
+Money, size and price fields cross as decimal **strings**, and so do
+token ids: they are 256-bit, and a JSON number would silently lose
+precision. `partial` marks a row where the fields named in
+`missing` read as unknown rather than zero.
+
+`welcome` — once, immediately after the handshake:
+
+```json
+{
+  "type": "welcome",
+  "server_time": "2026-08-17T12:00:00.123456789Z",
+  "sequence": 918473,
+  "streams": ["trades", "activities", "conversions"],
+  "mempool": false,
+  "filters": {"wallets": 1, "condition_ids": 0, "token_ids": 0},
+  "limits": {"max_wallets": 25000, "max_markets": 25000, "max_filter_batch": 5000},
+  "source": {
+    "connected": true,
+    "last_message_at": "2026-08-17T12:00:00.031000000Z",
+    "dropped_total": 0
+  }
+}
+```
+
+`trade` — a confirmed fill:
+
+```json
+{
+  "type": "trade",
+  "sequence": 918501,
+  "v": 2,
+  "stream": "trades",
+  "status": "confirmed",
+  "block_number": 91937590,
+  "block_hash": "0x7c1b9f3a2d8e4c5b6a0f9e8d7c6b5a4938271605f4e3d2c1b0a9f8e7d6c5b4a3",
+  "block_timestamp": 1786924800,
+  "tx_hash": "0x3f8c1d9b7a5e4c2b0d9f8e7a6c5b4d3e2f1a09b8c7d6e5f4a3b2c1d0e9f8a7b6",
+  "tx_row_index": 1,
+  "tx_row_count": 3,
+  "partial": false,
+  "missing": [],
+  "published_at": 1786924801.312,
+  "log_index": 42,
+  "order_hash": "0x5e4d3c2b1a09f8e7d6c5b4a3928170615f4e3d2c1b0a9f8e7d6c5b4a39281706",
+  "order_hash_alt": null,
+  "user_address": "0x674887d1ac838099a48b629dff53f25b7b87ee08",
+  "taker_address": "0x9c1a5f3b2d8e4c6b7a0f9e8d7c6b5a4938271605",
+  "side": "BUY",
+  "token_id": "67568438763601610729831023256910933987242052537121118642143709840881218761985",
+  "canonical_token_id": "67568438763601610729831023256910933987242052537121118642143709840881218761985",
+  "condition_id": "0xb4386b7dacda0f3148be799de8d992e1f3cb3646ecb42b6c09485ed7d6feffc7",
+  "shares": "20000",
+  "usdc_amount": "9800.5",
+  "share_price": "0.49",
+  "fee_amount": "0",
+  "fee_refund_amount": "0",
+  "trade_timestamp": 1786924800,
+  "contract_version": 2,
+  "is_taker_order": true,
+  "builder": "0x0000000000000000000000000000000000000000000000000000000000000000",
+  "metadata": "0x0000000000000000000000000000000000000000000000000000000000000000"
+}
+```
+
+A pending mempool trade is the same frame with `status: "pending"`.
+It has no block yet, so `block_number` and `log_index` are `0`,
+`block_hash` and `block_timestamp` are `null`, and
+`canonical_token_id` is `null`; `order_hash_alt` may carry the
+NegRisk candidate order hash, so match a pending trade against its
+confirmation on either hash.
+
+`activity` — a split, merge or redemption:
+
+```json
+{
+  "type": "activity",
+  "sequence": 918502,
+  "v": 2,
+  "stream": "activities",
+  "status": "confirmed",
+  "block_number": 91937590,
+  "block_hash": "0x7c1b9f3a2d8e4c5b6a0f9e8d7c6b5a4938271605f4e3d2c1b0a9f8e7d6c5b4a3",
+  "block_timestamp": 1786924800,
+  "tx_hash": "0x3f8c1d9b7a5e4c2b0d9f8e7a6c5b4d3e2f1a09b8c7d6e5f4a3b2c1d0e9f8a7b6",
+  "tx_row_index": 2,
+  "tx_row_count": 3,
+  "partial": false,
+  "missing": [],
+  "published_at": 1786924801.312,
+  "event_type": "RedeemPosition",
+  "log_index": 7,
+  "user_address": "0x674887d1ac838099a48b629dff53f25b7b87ee08",
+  "token_id": "67568438763601610729831023256910933987242052537121118642143709840881218761985",
+  "canonical_token_id": "34460519301295595556376203968565021162434252843477398085423120621766516073216",
+  "condition_id": "0xb4386b7dacda0f3148be799de8d992e1f3cb3646ecb42b6c09485ed7d6feffc7",
+  "price": "1",
+  "amount": "20000",
+  "collateral_token": "0x2791bca1f2de4661ed88a30c99a7a9449aa84174",
+  "parent_collection_id": "0x0000000000000000000000000000000000000000000000000000000000000000",
+  "activity_timestamp": 1786924800,
+  "is_neg_ctf": false,
+  "contract_version": 2,
+  "auto_redeem": false
+}
+```
+
+`conversion` — a NegRisk conversion leg:
+
+```json
+{
+  "type": "conversion",
+  "sequence": 918503,
+  "v": 2,
+  "stream": "conversions",
+  "status": "confirmed",
+  "block_number": 91937590,
+  "block_hash": "0x7c1b9f3a2d8e4c5b6a0f9e8d7c6b5a4938271605f4e3d2c1b0a9f8e7d6c5b4a3",
+  "block_timestamp": 1786924800,
+  "tx_hash": "0x3f8c1d9b7a5e4c2b0d9f8e7a6c5b4d3e2f1a09b8c7d6e5f4a3b2c1d0e9f8a7b6",
+  "tx_row_index": 3,
+  "tx_row_count": 3,
+  "partial": false,
+  "missing": [],
+  "published_at": 1786924801.312,
+  "log_index": 3,
+  "user_address": "0x674887d1ac838099a48b629dff53f25b7b87ee08",
+  "token_id": "67568438763601610729831023256910933987242052537121118642143709840881218761985",
+  "canonical_token_id": "34460519301295595556376203968565021162434252843477398085423120621766516073216",
+  "condition_id": "0xb4386b7dacda0f3148be799de8d992e1f3cb3646ecb42b6c09485ed7d6feffc7",
+  "negrisk_market_id": "0x0b8f7e6d5c4b3a29180706f5e4d3c2b1a0f9e8d7c6b5a4938271605f4e3d2c1b",
+  "amount": "250",
+  "conversion_timestamp": 1786924800,
+  "contract_version": 2
+}
+```
+
+`retraction` — the transaction was reorged out. It carries no row
+fields at all, so undo state by `tx_hash` and `stream`:
+
+```json
+{
+  "type": "retraction",
+  "sequence": 918504,
+  "v": 2,
+  "stream": "trades",
+  "status": "retracted",
+  "tx_hash": "0x3f8c1d9b7a5e4c2b0d9f8e7a6c5b4d3e2f1a09b8c7d6e5f4a3b2c1d0e9f8a7b6",
+  "block_number": 91937590,
+  "block_hash": "0x7c1b9f3a2d8e4c5b6a0f9e8d7c6b5a4938271605f4e3d2c1b0a9f8e7d6c5b4a3",
+  "published_at": 1786924802.881
+}
+```
+
+`heartbeat` — nothing else was written on this tick:
+
+```json
+{
+  "type": "heartbeat",
+  "server_time": "2026-08-17T12:00:20.001002003Z",
+  "sequence": 918504,
+  "source": {
+    "connected": true,
+    "last_message_at": "2026-08-17T12:00:19.900000000Z",
+    "dropped_total": 12
+  }
+}
+```
+
+`filter.updated` — the command was applied. `added` and `removed`
+are net count deltas, not the values applied, so a `filter.set` that
+swaps one wallet for another reports zero of each:
+
+```json
+{
+  "type": "filter.updated",
+  "filters": {"wallets": 2, "condition_ids": 0, "token_ids": 1},
+  "added": {"wallets": 1, "condition_ids": 0, "token_ids": 1},
+  "removed": {"wallets": 0, "condition_ids": 0, "token_ids": 0}
+}
+```
+
+`filter.rejected` — nothing was applied. A validation failure names
+every entry it refused; a cap failure carries only `code` and
+`message`:
+
+```json
+{
+  "type": "filter.rejected",
+  "code": "invalid_filter",
+  "message": "no changes were applied",
+  "rejected": [
+    {"value": "polymarket-btc-up-or-down", "reason": "market slugs are not supported; use a condition id or CLOB token id"},
+    {"value": "@trader", "reason": "usernames are not supported; use a 0x-prefixed 20-byte address"}
+  ]
+}
+```
+
+```json
+{
+  "type": "filter.rejected",
+  "code": "filter_limit_reached",
+  "message": "txstream: filter limit reached: at most 25000 wallets"
+}
+```
+
+`filter.snapshot` — the reply to `filter.list`. `values` is present
+only when the request set `include_values: true`, each list is
+capped at 1,000 entries, and `truncated` says whether any list was
+cut short:
+
+```json
+{
+  "type": "filter.snapshot",
+  "sequence": 918505,
+  "filters": {"wallets": 1, "condition_ids": 1, "token_ids": 0},
+  "values": {
+    "wallets": ["0x674887d1ac838099a48b629dff53f25b7b87ee08"],
+    "condition_ids": ["0xb4386b7dacda0f3148be799de8d992e1f3cb3646ecb42b6c09485ed7d6feffc7"],
+    "token_ids": [],
+    "truncated": false
+  }
+}
+```
+
+`error` — the frame could not be handled. Non-fatal: the socket
+stays open and the filters are untouched:
+
+```json
+{
+  "type": "error",
+  "code": "unsupported_message",
+  "message": "action must be filter.add, filter.remove, filter.set, filter.clear, filter.list or ping"
+}
+```
+
+`pong` — the reply to `{"action": "ping"}`, and nothing more:
+
+```json
+{"type": "pong"}
+```
+
+
+# Get a concise user profile
+Source: https://docs.gravia.trade/api-reference/users/get-a-concise-user-profile
+
+https://data.gravia.trade/ get /api/v1/users/profile
+Resolves a wallet address or Polymarket username and returns a
+lightweight current profile. Expensive history, analytics, category,
+and rewards sections are loaded only when named in `include`.
+
+
+# Get a user's positions
+Source: https://docs.gravia.trade/api-reference/users/get-a-users-positions
+
+https://data.gravia.trade/ get /api/v1/users/positions
+Resolves a wallet address or Polymarket username and returns a curated,
+paginated view of current holdings. Supplying start_date switches the
+response to per-position performance. Without end_date, performance
+runs through the current live portfolio; with end_date, it covers that
+inclusive closed UTC range.
+
+
+# Get a user's taker tier
+Source: https://docs.gravia.trade/api-reference/users/get-a-users-taker-tier
+
+https://data.gravia.trade/ get /api/v1/users/taker-tier
+Resolves a wallet address or Polymarket username to its canonical data
+address and returns its 30-day weighted taker volume, current tier,
+and progress toward the next tier. Weighted volume follows Polymarket's
+taker rebate program: trade size times (1 - price), summed over taker
+fills that paid a fee. The tier is graded on the 30 complete UTC days
+before today and changes at midnight UTC; weighted_volume_30d_usdc and
+the progress include today's trades.
+
+
+# Get a user's trades and on-chain activities
+Source: https://docs.gravia.trade/api-reference/users/get-a-users-trades-and-on-chain-activities
+
+https://data.gravia.trade/ get /api/v1/users/activities
+Resolves a wallet address or Polymarket username and returns a curated,
+newest-first feed of trades, split/merge/redeem events, and grouped
+NegRisk conversions.
+
+
+# Get a user's trades with markouts
+Source: https://docs.gravia.trade/api-reference/users/get-a-users-trades-with-markouts
+
+https://data.gravia.trade/ get /api/v1/users/trades/markouts
+Resolves a wallet address or Polymarket username and returns the user's
+newest trades with trade-tape markouts.
+
+A markout estimates the trade's hypothetical unrealized PnL if the
+position were valued at a fixed time after execution; it is not
+realized PnL. At each horizon, `mark_price` is the latest token
+trade-tape VWAP at or before `timestamp + horizon`. `pnl_usdc` is
+side-adjusted from the user's perspective: for a buy it is
+`quantity * (mark_price - trade price)`, and for a sell it is
+`quantity * (trade price - mark_price)`. Positive values therefore
+mean the market moved in the user's favor. Fees are not included.
+
+`best_pnl_usdc` and `worst_pnl_usdc` are the most favorable and least
+favorable side-adjusted PnL observed on the tape after execution and
+through that horizon. They describe the trade's intrahorizon upside
+and downside excursions; they are not confidence bounds. For a buy,
+the highest observed price produces best PnL and the lowest produces
+worst PnL; for a sell, that relationship is reversed.
+
+`terminal_markout` uses the market payout when resolved, or the latest
+available tape mark when still open. Structural economic
+counterparties are included only when explicitly requested.
+
+
+# Get markouts grouped by counterparty
+Source: https://docs.gravia.trade/api-reference/users/get-markouts-grouped-by-counterparty
+
+https://data.gravia.trade/ get /api/v1/users/trades/counterparties
+Resolves a wallet address or Polymarket username, structurally pairs
+matching fills, and groups the user's trade-tape markouts by economic
+counterparty. A markout estimates hypothetical unrealized PnL at a
+fixed time after each fill, using the latest token trade-tape VWAP at
+or before the horizon. Positive PnL means the market moved in the
+user's favor; buy and sell fills are adjusted in opposite directions.
+Markouts do not represent realized PnL and exclude fees.
+
+For each horizon, `pnl_usdc` is the sum of evaluated fills' point-in-time
+markout PnL. `best_pnl_usdc` sums each fill's most favorable PnL observed
+between execution and that horizon, while `worst_pnl_usdc` sums each
+fill's least favorable PnL over the same interval. These are sums of
+fill-level excursions, not the best or worst simultaneous value of the
+combined portfolio and not confidence bounds. `coverage` is
+`evaluated_trades / total_trades`; use it to distinguish a true zero
+from an aggregate based on incomplete tape data or horizons that have
+not elapsed.
+
+`terminal_markout` aggregates resolved payout PnL where available and
+reports its coverage. The default and maximum query window is seven
+days.
+
+
+# Get one profile's category metrics
+Source: https://docs.gravia.trade/api-reference/users/get-one-profiles-category-metrics
+
+https://data.gravia.trade/ get /api/v1/users/categories
+Resolves a wallet address or Polymarket username and returns a sorted,
+recursive category tree containing only that profile's position, PnL,
+volume, win-rate, and unique-market metrics.
+
+
+# Create a webhook
+Source: https://docs.gravia.trade/api-reference/webhooks/create-a-webhook
+
+https://data.gravia.trade/ post /v1/webhooks
+Create an active subscription with a public HTTPS callback URL and a supported event. Supply optional filters, a callback signing secret, and a description. The authenticated API key owns the subscription.
+
+# Delete a webhook
+Source: https://docs.gravia.trade/api-reference/webhooks/delete-a-webhook
+
+https://data.gravia.trade/ delete /v1/webhooks/{id}
+Delete an owned subscription and stop future callback attempts once deletion is observed. Requests already in progress may finish. Deleted subscriptions are no longer available through management endpoints.
+
+# Get an owned webhook
+Source: https://docs.gravia.trade/api-reference/webhooks/get-an-owned-webhook
+
+https://data.gravia.trade/ get /v1/webhooks/{id}
+Read a subscription owned by the authenticated API key. The signing secret is not returned; has_secret indicates whether signing is configured.
+
+# List owned webhooks
+Source: https://docs.gravia.trade/api-reference/webhooks/list-owned-webhooks
+
+https://data.gravia.trade/ get /v1/webhooks
+List subscriptions owned by the authenticated API key. Supports limit/offset pagination and optional status and event filters.
+
+# List supported webhook events
+Source: https://docs.gravia.trade/api-reference/webhooks/list-supported-webhook-events
+
+https://data.gravia.trade/ get /v1/webhooks/events
+List supported webhook events and the filters available for each event.
+
+# List terminal delivery logs
+Source: https://docs.gravia.trade/api-reference/webhooks/list-terminal-delivery-logs
+
+https://data.gravia.trade/ get /v1/webhooks/{id}/logs
+List terminal delivery results, newest first. Time bounds use Unix milliseconds. Pass pagination.key as pagination_key for the next page. Test callbacks are excluded; recent results may take time to appear.
+
+# Rotate signing secret
+Source: https://docs.gravia.trade/api-reference/webhooks/rotate-signing-secret
+
+https://data.gravia.trade/ post /v1/webhooks/{id}/rotate-secret
+Send an empty JSON object to generate and return a new callback signing secret. Save the returned secret. The webhook ID and management API key do not change.
+
+# Send a test callback
+Source: https://docs.gravia.trade/api-reference/webhooks/send-a-test-callback
+
+https://data.gravia.trade/ post /v1/webhooks/{id}/test
+Send an empty JSON object to request one test callback and wait for its result. Tests work while paused and do not consume one_shot or change crossing state. A timeout response does not cancel an already accepted test.
+
+# Update a webhook
+Source: https://docs.gravia.trade/api-reference/webhooks/update-a-webhook
+
+https://data.gravia.trade/ put /v1/webhooks/{id}
+Partially update an owned subscription. Omitted or null fields are unchanged; a supplied filters object replaces all filters. Set status to paused to pause or active to resume. An empty secret disables signing.
+
+# Introduction
+Source: https://docs.gravia.trade/index
+
+About Gravia API and how to get up and running with it
+
+> [!NOTE]
+>
+> If you're looking for the web app / trading terminal, please visit [https://gravia.trade](https://gravia.trade)
+
+Gravia provides some of the best analytics and trading capabilities in the prediction market space, particularly polymarket. Our APIs are tailored to be used by people that wish to have the best and latest of data all the time, this is useful for general bot makers as well as other individuals that wish not to reinvent the wheel.
+
+We are open to suggestions and requests via our Discord community. The API is currently in heavy active development.
+
+To get up and running with us, please checkout the quickstart guide and the API reference. Most APIs are authenticated and won't work without an API key.
+
+> [card] [Quickstart](/quickstart)
+>
+> Get up and running with Gravia APIs
+
+
+# Gravia for Claude and assistant
+Source: https://docs.gravia.trade/mcp-docs
+
+Gravia's connector gives AI assistants access to public Polymarket data. You can ask Claude or assistant about top wallets, a wallet's statistics, positions and recent activity, and prediction markets on any topic, and the assistant looks up the answer through Gravia. The assistant interprets the results with your own Claude or assistant model, and Gravia's AI isn't involved.
+
+The connector is **read-only** and needs **no Gravia account**.
+
+| | |
+| - | - |
+| Server URL | `https://gravia.trade/mcp` |
+| Transport | Streamable HTTP |
+| Authentication | None |
+| Access | Read-only, public data |
+| Works in | Claude (web, desktop, mobile, Claude Code) and assistant |
+
+***
+
+## What you can do
+
+* **Find top wallets:** rank Polymarket wallets by profit or ROI over a recent time window.
+* **Look up a wallet:** see a public wallet's lifetime statistics and the market categories it has been active in recently.
+* **Review positions:** list a wallet's open or closed positions, one page at a time.
+* **See recent activity:** get a wallet's most recent public trades and other activity.
+* **Search markets:** find prediction markets on a topic and check each one's exact question, status and Yes/No prices.
+
+## What it does not do
+
+The connector only reads public data. It **cannot**:
+
+* access your private Gravia portfolio or saved copy-trading settings
+* place, change or cancel trades, or move funds
+* run backtests or simulate copy-trading returns
+* call the Gravia Ask agent
+
+For those features, use [gravia.trade](https://gravia.trade) directly. The connector never asks for wallet keys, seed phrases or passwords. If anything claiming to be Gravia asks for them, don't share them.
+
+***
+
+## Set up in Claude
+
+### From the Connectors Directory
+
+1. In Claude, open **Customize → Connectors** and browse the directory.
+2. Search for **Gravia** and click **Connect**.
+
+No sign-in is needed, so the connector is ready as soon as you've added it.
+
+### As a custom connector
+
+If Gravia isn't in the directory for you yet, add it by URL:
+
+1. In Claude, open **Customize → Connectors**.
+2. Choose **Add custom connector**.
+3. Enter the name `Gravia` and the URL `https://gravia.trade/mcp`.
+4. Leave the OAuth fields empty and click **Add**.
+
+On Team and Enterprise plans, an Owner adds the connector for the organization, and members can then turn it on.
+
+### Claude Code
+
+```bash theme={"system"}
+claude mcp add --transport http gravia https://gravia.trade/mcp
+```
+
+***
+
+## Set up in assistant
+
+### From the assistant app directory
+
+1. In assistant, open **Plugins** (formerly Apps).
+2. Search for **Gravia** and add it.
+
+No sign-in is needed.
+
+### As a custom MCP server
+
+If Gravia isn't listed for you yet, add it by URL:
+
+1. In assistant, open **Plugins**.
+2. Select the **+** button, then **Add custom MCP server**.
+3. Enter the name `Gravia` and the URL `https://gravia.trade/mcp`, and set authentication to **None**.
+4. Review the warning and confirm.
+
+Custom MCP servers depend on your plan and, for Business, Enterprise and Edu workspaces, on your admin's settings. Some setups also require **Developer mode**. If you don't see the option, see OpenAI's guide to [connecting custom MCP servers](https://help.openai.com/articles/12584461).
+
+### Using it in a chat
+
+Mention Gravia or Polymarket in your request, or choose Gravia from the composer's tools menu, so assistant knows to use it.
+
+***
+
+## Example prompts
+
+* "Show the top five Polymarket wallets by profit over the last 30 days."
+* "Summarize the lifetime statistics for wallet 0x2c335066fe58fe9237c3d3dc7b275c2a034a0563 and its activity categories over the last 7 days."
+* "Show the three largest open positions for wallet 0x2c33…0563. Are there more?" Then follow up with "Show the next page."
+* "What are the three most recent public activities for that wallet?"
+* "Find Bitcoin prediction markets and explain their current odds."
+
+***
+
+## Tools
+
+All tools are read-only, and both Claude and assistant see the same six. The assistant chooses which ones to call based on your request.
+
+| Tool | What it does | Main inputs |
+| - | - | - |
+| `get_top_traders` | Ranks wallets over a recent time window. | `window` (for example `30d`), `order_by` (for example `pnl`), `limit` |
+| `get_wallet_overview` | Shows a wallet's lifetime statistics and the market categories it was recently active in. | `wallet`, `category_window_days` |
+| `get_wallet_positions` | Lists a wallet's positions, one page at a time. | `wallet`, `status` (for example `open`), `limit`, `offset` |
+| `get_wallet_activity` | Lists a wallet's most recent public activity. | `wallet`, `limit` |
+| `search_markets` | Searches for markets and events by topic. | `query`, `limit` (up to 20) |
+| `get_market` | Shows details for one market, including its question, status and prices. | `slug` (from `search_markets`) |
+
+### Pagination
+
+`get_wallet_positions` returns one page at a time and says whether more pages exist (`has_more`). If you ask for the next page, the assistant requests the next `offset`. Totals from a single page cover only that page, not the whole portfolio.
+
+***
+
+## How to read the data
+
+* **Public data only.** Everything comes from public Polymarket data. A wallet address isn't linked to a person's identity, and Gravia doesn't try to link it.
+* **Data may be cached or incomplete.** Results can lag the live market. The retrieval time in a response is when Gravia fetched the data, not when the source last changed.
+* **Prices are indications.** Market prices show what was available when the data was fetched. You may not be able to trade at that price.
+* **Time windows matter.** Leaderboards and category stats cover the window you ask for. Lifetime figures are reported separately.
+* **Missing values stay missing.** If a field isn't available, Gravia leaves it out and doesn't estimate it.
+* **Not financial advice.** A wallet's rank or past profit doesn't mean it's suitable to copy or that it will profit in the future.
+
+***
+
+## Privacy
+
+Gravia only needs the parameters of each request, such as a wallet address, search term or time window, to answer it. The connector doesn't read your Claude or assistant conversations, memory or files, and it doesn't require an account.
+
+Gravia's data handling is covered by the [Gravia Privacy Policy](https://gravia.trade/privacy) and the [Terms of Service](https://gravia.trade/terms).
+
+***
+
+## Troubleshooting
+
+**The assistant doesn't use Gravia.** In Claude, check that the connector is turned on for the conversation. In assistant, select Gravia in the composer's tools menu. Then mention Gravia or Polymarket in your request.
+
+**Can't add a custom server in assistant.** Your plan or workspace admin may not allow custom MCP servers. Ask your admin, or wait for the directory listing.
+
+**"No results" for a market.** Try a broader search term, or name the event instead of a specific outcome.
+
+**Numbers differ from Polymarket's site.** Results can be cached. Check the retrieval time in the response, or ask again later.
+
+**An invalid wallet address error.** Wallet addresses are 42 characters long and start with `0x`. Paste the full address instead of a shortened one.
+
+***
+
+## Support
+
+* Discord: [discord.gg/gravia](https://discord.gg/gravia)
+* Website: [gravia.trade](https://gravia.trade)
+
+## Changelog
+
+**0.1.2:** First production release, with six anonymous, read-only Polymarket data tools and request limits.
+
+
+# Pricing
+Source: https://docs.gravia.trade/pricing
+
+## It's free, there ain't no pricing.
+
+
+# Quickstart
+Source: https://docs.gravia.trade/quickstart
+
+How to obtain an API key and get started with using Gravia APIs
+
+To make use of Gravia APIs, all you need is an API key from us and a compatible HTTP client library to send REST API requests to us. If you find that there's a feature missing that you need, please reach out to us via Discord, we take suggestions very actively and keep adding features to our APIs.
+
+## Get started
+
+**1. Join our Discord**
+
+Please join the community using our [Discord Invite](https://discord.gg/REeFwe5HyN)
+
+**2. Create a ticket**
+
+Open the `access-code` channel and create a ticket!
+
+![Discord Open Ticket Instructions](https://mintcdn.com/gravia-trade/MilfmXH6kxERq5vQ/images/discord-open-ticket.png?fit=max\&auto=format\&n=MilfmXH6kxERq5vQ\&q=85\&s=fd5d37f56c631addfbd968e5cbe39020)
+
+**3. Let us know that you're here for an API key**
+
+Show the first thing a user does to see it working.\\
+
+![Discord Ticket View](https://mintcdn.com/gravia-trade/MilfmXH6kxERq5vQ/images/discord-ticket-view.png?fit=max\&auto=format\&n=MilfmXH6kxERq5vQ\&q=85\&s=ad48cc0a5e9473e080b8a76e514f8bfc)
+
+> [!NOTE]
+>
+> This is currently in heavy development / beta, access will be granted in cohorts as API attains stability and maturity.
+
+> [!TIP]
+>
+> Need help? Reach out to us via our Discord community, we're always up for getting our users up and running.
+
+
+# Rate Limits
+Source: https://docs.gravia.trade/rate-limits
+
+Rate limits are enforced per API key to ensure that no one's abusing our services while keeping it fair for all the other users. By default, they're generous enough that you'd not need to care about it.
+
+Default rate limit is set at **100 requests / minute** (sliding window rate limiting). Rate limits for specific APIs will be mentioned when not default.
+
+When a 429 (Rate Limit Exceeded) HTTP response is returned, it will include a header `Retry-After` that specifies how many seconds until you can make another request. Do note that it only returns the time until at least 1 request will be allowed to pass the rate limiter and does not indicate the full reset time.
+
+
+# Webhooks
+Source: https://docs.gravia.trade/webhooks
+
+Receive trade push notifications using webhooks. A webhook subscription specifies an event type you wish to listen to, optional filters, and the URL that receives matching callbacks.
+
+The management API is available at `https://data.gravia.trade/v1/webhooks`. The current live feed covers confirmed `OrderFilled` events from chain (A single trade might be split into multiple different fills).
+
+> [!NOTE]
+>
+> This is made to be closely compatible with Struct to function as a drop in replacement with minimal changes required.
+
+## Available Events
+
+| Event | Use it to |
+| - | - |
+| `trader_new_trade` | Receive trades filtered by wallets, markets, trade amount, or a price range. |
+| `close_to_bond` | Receive trades at or beyond a high or low outcome-token price threshold. You can choose to accept every qualifying trade or specify a latch-style threshhold mechanism where one event is sent per threshold crossing. |
+
+All the events support ongoing subscriptions and `one_shot` subscriptions, which are deleted after their first successful delivery.
+
+## Quickstart
+
+You need a Gravia API key and a public HTTPS endpoint that accepts JSON POST requests. Localhost and private network destinations are not supported, and redirects are not followed.
+
+> [!NOTE]
+>
+> You can obtain a Gravia API key by letting us know, check out [Quickstart](/quickstart) to get up and running with us!
+
+### 1. Set your API key
+
+Send your API key in the `Authorization` header, without a `Bearer` prefix. Use this header for all webhook requests.
+
+```sh theme={"system"}
+export GRAVIA_API_KEY='replace-with-your-api-key'
+```
+
+Subscriptions are owned and grouped by the API key that was used to create them. A webhook ID is not a credential and is only availed to manage it, you still need to transmit the `Authorization` header on all requests.
+
+### 2. Create a subscription
+
+Subscriptions optionally support HMAC signing on the webhook notification that's being forwarded to you, to avail this, you can provide the signing secret when initially creating the webhook.
+
+Replace the receiver URL and signing secret below. Use a separate, randomly generated signing secret for callback verification; it isn't your Gravia API key.
+
+```sh theme={"system"}
+curl --request POST 'https://data.gravia.trade/v1/webhooks' \
+  --header "Authorization: $GRAVIA_API_KEY" \
+  --header 'Content-Type: application/json' \
+  --data '{
+    "url": "https://receiver.example/webhooks/trades",
+    "event": "trader_new_trade",
+    "secret": "replace-with-a-random-signing-secret",
+    "description": "Trades worth at least $100",
+    "filters": {
+      "min_usd_value": 100
+    }
+  }'
+```
+
+A successful creation returns HTTP `201`. Save the subscription ID from `data.id` and keep your signing secret in your receiver's secret storage. Subscriptions are active immediately after a success response.
+
+| Field | Required | Description |
+| - | - | - |
+| `url` | Yes | Public HTTPS callback destination. |
+| `event` | Yes | `trader_new_trade`, `close_to_bond`, etc... |
+| `filters` | For `close_to_bond` | Event-specific settings. A close-to-bond subscription would require at least one price threshold be given at creation. |
+| `secret` | No | Nonempty secret enables HMAC signatures on callbacks. Recommended for verifying callbacks. Additionally, integrate some sort of random string in the callback url to act as API key which can be simpler to setup. Do not in any case expose a generic / enumerable endpoint without HMAC signing, if someone with malicious intent gets hold of the callback url without HMAC signing setup, they can impersonate our notification format. |
+| `description` | No | A label for your subscription. |
+
+Management success responses wrap the result in `data`:
+
+```json theme={"system"}
+{
+  "success": true,
+  "message": null,
+  "data": { ... },
+  "info": {"version": "1.0.0", "credits_consumed": 0} 
+  // Credits consumed is only provided to maintain compatibility with struct.
+}
+```
+
+Here, `data: {}` illustrates the response wrapper. Create and read operations return the subscription object, including `id`, `url`, `event`, `filters` when present, `status`, `description`, `has_secret`, `created_at`, `updated_at`, and `credits_used_24h`. Ordinary reads do not return the signing secret.
+
+> [!NOTE]
+>
+> Credits consumed field doesn't imply that we bill you for the usage, as of writing this, the Gravia API is free to use upon obtaining an API Key.
+
+### 3. Send a test callback
+
+Set the ID returned by the create request:
+
+```sh theme={"system"}
+export WEBHOOK_ID='replace-with-data.id'
+
+curl --request POST "https://data.gravia.trade/v1/webhooks/$WEBHOOK_ID/test" \
+  --header "Authorization: $GRAVIA_API_KEY" \
+  --header 'Content-Type: application/json' \
+  --data '{}'
+```
+
+The test sends a synthetic callback to your configured URL using your signing secret, if set. Its event is `trader_new_trade_test` or `close_to_bond_test`. Inspect `data.success`, `data.status_code`, `data.error`, and `data.duration_ms` in the management response to see the delivery result.
+
+Tests send out one event and work regardless of subscription's active status, doesn't consume a one-shot subscription or change latch/threshold states for `close_to_bond` events. These can be used to verify receiver connectivity, the data provided is dummy data. Essentially, test events don't in any capacity effect your ongoing subscriptions and can be triggered as needed.
+
+## Configure new-trade notifications
+
+A `trader_new_trade` subscription receives each trade satisfying its filters. For example, this create-request body tracks one wallet's trades worth at least \$100, with prices from 20 to 80 cents:
+
+```json theme={"system"}
+{
+  "url": "https://receiver.example/webhooks/trades",
+  "event": "trader_new_trade",
+  "secret": "replace-with-a-random-signing-secret",
+  "filters": {
+    "wallet_addresses": ["0x1111111111111111111111111111111111111111"],
+    "min_usd_value": 100,
+    "min_price": 0.20,
+    "max_price": 0.80
+  }
+}
+```
+
+Replace the example wallet with the address you want to follow.
+
+| Filter | Type | Behavior |
+| - | - | - |
+| `wallet_addresses` | array\[String] | Match the trade's `trader` address. Each address is a 20-byte `0x` hexadecimal address. |
+| `condition_ids` | array\[String] | Match market condition IDs, each a 32-byte `0x` hexadecimal value. |
+| `event_slugs` | array\[String] | Match event slugs exactly. |
+| `min_usd_value` | Float | Minimum `amount_usd`, inclusive; must be nonnegative. |
+| `min_price` | Float (0.0 → 1.0) | Minimum outcome-token price, inclusive. |
+| `max_price` | Float (0.0 → 1.0) | Maximum outcome-token price, inclusive. |
+| `trade_types` | array\[String] | Match `OrderFilled`, `OrdersMatched`, or `ComboExecution`. Current live coverage is `OrderFilled`. |
+| `exclude_shortterm_markets` | Boolean | Exclude trades classified as short-term markets. Requires classification metadata. |
+| `one_shot` | Boolean | Delete the subscription after its first successful delivery. Defaults to false. |
+
+Prices range from 0 to 1, so `0.80` means 80 cents. When both price bounds are present, `min_price` must be less than or equal to `max_price`. Omitting filters or supplying `{}` subscribes to all supported new trades.
+
+## Configure price-threshold notifications
+
+For `close_to_bond`, price filters define alternative high and low trigger zones. They do not define a price range.
+
+| Setting | Behavior |
+| - | - |
+| `min_price` | High threshold: match when `price >= min_price`. |
+| `max_price` | Low threshold: match when `price <= max_price`. |
+| `trigger_mode` | `every_trade` (default) or `crossing`. |
+| `reset_distance` | Absolute price distance from a threshold required to rearm crossing notifications. Only accepted in crossing mode; defaults to `0.10`. |
+
+Set at least one threshold. Thresholds must be between 0 and 1 inclusive. If both are set, `min_price` must be greater than `max_price`. Actual trades priced exactly 0 or 1 neither trigger notifications nor rearm crossing state.
+
+### Every qualifying trade
+
+The following create-request body sends a notification for every trade at or above 90 cents or at or below 10 cents:
+
+```json theme={"system"}
+{
+  "url": "https://receiver.example/webhooks/prices",
+  "event": "close_to_bond",
+  "secret": "replace-with-a-random-signing-secret",
+  "filters": {
+    "min_price": 0.90,
+    "max_price": 0.10,
+    "trigger_mode": "every_trade"
+  }
+}
+```
+
+Omitting `trigger_mode` also selects this behavior. Repeated trades inside a trigger zone each qualify.
+
+### One notification per crossing
+
+Use crossing mode to suppress repeated notifications until the price moves far enough away from the threshold:
+
+```json theme={"system"}
+{
+  "url": "https://receiver.example/webhooks/prices",
+  "event": "close_to_bond",
+  "secret": "replace-with-a-random-signing-secret",
+  "filters": {
+    "min_price": 0.90,
+    "max_price": 0.10,
+    "trigger_mode": "crossing",
+    "reset_distance": 0.10
+  }
+}
+```
+
+With these settings, a high-side notification fires at 90 cents or above. That side can fire again after a trade at 80 cents or below rearms it. A low-side notification fires at 10 cents or below and rearms at 20 cents or above. Rearming alone does not send a notification. Reaching the opposite configured trigger zone fires immediately, even without an intermediate reset trade.
+
+| Observed trade price | Crossing mode | Every-trade mode |
+| - | - | - |
+| 91 cents | High notification | High notification |
+| 95 cents | No notification | High notification |
+| 85 cents | No notification | No notification |
+| 80 cents | Rearm high side; no notification | No notification |
+| 90 cents | High notification | High notification |
+| 9 cents | Low notification | Low notification |
+| 5 cents | No notification | Low notification |
+| 20 cents | Rearm low side; no notification | No notification |
+| 10 cents | Low notification | Low notification |
+
+Crossing state is independent for each subscription and `position_id`. The first observed qualifying trade fires even if the price is already inside a trigger zone. Price always refers to the traded outcome token: a Down token at 95 cents matches the high side.
+
+`reset_distance` is measured from the configured threshold, not the latest peak or trough. `0.10` means 10 cents, not a relative 10% change. It must be greater than 0 and less than 1. Configured reset boundaries must also stay strictly inside the price range:
+
+* High side: `min_price - reset_distance > 0`.
+* Low side: `max_price + reset_distance < 1`.
+
+Changing the event or filters, or resuming a paused subscription, starts a newly armed state. Changing only the URL, description, or secret preserves crossing state. State normally survives service restarts; by default, it expires 30 days after the last firing or side-switch event. Expiration or loss of stored state allows the next qualifying trade to fire again without an intervening reset.
+
+### Restrict the markets or outcomes
+
+Add any of these filters alongside the price settings:
+
+| Filter | Type | Behavior |
+| - | - | - |
+| `position_ids` | array\[String] | Match outcome-token IDs as decimal strings, not JSON numbers. |
+| `condition_ids` | array\[String] | Match market condition IDs. |
+| `outcomes` | array\[String] | Match outcome names exactly, including case. |
+| `position_outcome_indices` | array\[Int] | Match nonnegative outcome indices. |
+| `event_slugs` | array\[String] | Match event slugs exactly. |
+| `exclude_shortterm_markets` | Boolean | Exclude classified short-term markets. |
+| `one_shot` | Boolean | Delete the subscription after its first successful delivery across all positions. |
+
+For example, add `"position_ids": ["12345678901234567890"]` to track a particular outcome token, replacing the example ID with the token you want to follow. Without scope filters, the thresholds apply across the supported feed.
+
+> [!WARNING]
+>
+> Exclude Short-term markets setting has no effect as of writing, it exists purely to maintain compatibility.
+
+## How filters combine
+
+Different filters use AND: a trade must satisfy every configured filter. Values inside an array use OR: matching any listed value is sufficient. Empty arrays impose no restriction. Each array can be at most 500 entries beyond which an error response is returned.
+
+Wallet addresses and condition IDs match case-insensitively. Event slugs, outcome names, and trade types match exactly. Missing metadata required by a filter prevents the trade from matching until that metadata is available. The current feed does not supply short-term classification, so enabling `exclude_shortterm_markets` can prevent notifications from that feed.
+
+In crossing mode, scope filters apply both to triggering and rearming. State follows observed trade processing order; delayed trades can affect later crossings. It does not reconstruct a complete price history.
+
+## Receive and verify callbacks
+
+Callbacks are HTTPS POST requests with a JSON body. The following abbreviated example shows the envelope and selected fields of a close-to-bond notification; actual `data` contains additional trade fields:
+
+```json theme={"system"}
+{
+  "id": "d29dcff2-9a3b-5db6-857a-6cf7c20a4368",
+  "event": "close_to_bond",
+  "data": {
+    "trade_id": "example-trade-id",
+    "position_id": "12345678901234567890",
+    "price": 0.91,
+    "bond_side": "high",
+    "threshold": 0.90
+  },
+  "timestamp": 1790467200000,
+  "webhook_id": "32b27c4c-6304-4b1e-87ad-3e352839be42",
+  "attempt": 1
+}
+```
+
+| Field | Meaning |
+| - | - |
+| `id` | Logical delivery ID. Stable across retries; use it for deduplication. |
+| `event` | Event type, with a `_test` suffix for synthetic tests. |
+| `data` | Event-specific trade payload. |
+| `timestamp` | Callback timestamp in Unix milliseconds. |
+| `webhook_id` | Subscription that produced this callback. |
+| `attempt` | Delivery attempt number, starting at 1. |
+
+Both events include trade identity and execution fields such as `trader`, `taker`, `position_id`, `trade_id`, `hash`, `block`, `confirmed_at`, `amount_usd`, `shares_amount`, `fee`, `side`, and `price`, plus market metadata when available. `confirmed_at` uses Unix **seconds**, unlike the envelope timestamp. Token IDs are strings and should remain strings in your application. Unavailable market metadata may be null.
+
+New-trade payloads additionally include `trader_info`, `exchange`, `trade_type`, `image_url`, and `probability`, with optional builder fields. Close-to-bond payloads instead include `bond_side` (`high` or `low`) and `threshold`. These identify the matched price threshold; `side` separately describes the trade as `Buy` or `Sell`. Both threshold modes use the same payload shape.
+
+### Signature verification
+
+Callback headers include `X-Webhook-ID`, `X-Delivery-ID`, `X-Event-Type`, and `X-Attempt`. If a signing secret is configured, `X-Webhook-Signature` contains `sha256=<hex-digest>`.
+
+Compute HMAC-SHA256 over the exact raw request body using the signing secret as UTF-8 bytes, then compare the complete signature in constant time. Use the secret exactly as supplied or returned; do not decode it as base64. Verify before parsing or processing the callback. Re-serializing parsed JSON changes the signed bytes.
+
+This Python helper verifies a callback using the standard library:
+
+```python theme={"system"}
+import hashlib
+import hmac
+
+
+def verify_signature(raw_body: bytes, signature: str, secret: str) -> bool:
+    if not secret or not signature or not signature.isascii():
+        return False
+    expected = "sha256=" + hmac.new(
+        secret.encode("utf-8"), raw_body, hashlib.sha256
+    ).hexdigest()
+    return hmac.compare_digest(expected, signature)
+```
+
+Pass the unmodified request bytes, the `X-Webhook-Signature` header, and the signing secret associated with the subscription to this function. A receiver configured to require signatures should reject missing or invalid signatures.
+
+### Acknowledgments and retries
+
+After verification, durably record or enqueue the callback before returning a `2xx` response. Process longer-running work asynchronously. Deduplicate by `id` with a durable, atomic check so simultaneous retries do not repeat application actions; acknowledge already accepted deliveries with `2xx`.
+
+Delivery is at least once, and callbacks can arrive out of order. Non-`2xx` responses and transport failures retry up to 10 total attempts, with a one-second retry delay and a 30-second request timeout. Retries retain the delivery ID but can change the attempt number, timestamp, and signature.
+
+After retries are exhausted, the subscription's current configuration is disabled. Fix the receiver, then set `status` to `active` to re-enable it. One crossing produces one logical event, but retries may produce multiple HTTP requests. With `one_shot: true`, the first claimed delivery is retried as needed and a successful delivery deletes the whole subscription.
+
+> [!CAUTION]
+>
+> Ensure that you're always checking and activating the subscription statuses when restarting your application or reconnecting after long network failure.
+
+## Manage subscriptions
+
+Every endpoint below requires the creating API key in `Authorization`. Paths are relative to `https://data.gravia.trade`.
+
+| Method | Path | Purpose |
+| - | - | - |
+| `POST` | `/v1/webhooks` | Create a subscription. |
+| `GET` | `/v1/webhooks` | List your subscriptions. |
+| `GET` | `/v1/webhooks/events` | Discover supported events and applicable filters. |
+| `GET` | `/v1/webhooks/{id}` | Read a subscription. |
+| `PUT` | `/v1/webhooks/{id}` | Update, pause, or resume a subscription. |
+| `DELETE` | `/v1/webhooks/{id}` | Delete a subscription. |
+| `POST` | `/v1/webhooks/{id}/rotate-secret` | Generate a new signing secret. Send `{}`. |
+| `POST` | `/v1/webhooks/{id}/test` | Request a test callback. Send `{}`. |
+| `GET` | `/v1/webhooks/{id}/logs` | Read terminal delivery results. |
+
+### Discover and list
+
+```sh theme={"system"}
+curl 'https://data.gravia.trade/v1/webhooks/events' \
+  --header "Authorization: $GRAVIA_API_KEY"
+
+curl 'https://data.gravia.trade/v1/webhooks?limit=20&offset=0&status=active' \
+  --header "Authorization: $GRAVIA_API_KEY"
+```
+
+Event discovery returns `data.events`. Listing returns `data.webhooks` and `data.total`. Lists support `limit` (default 20, maximum 100), `offset` (default 0), and optional `status` (`active` or `paused`) and `event` filters.
+
+### Update, pause, or resume
+
+```sh theme={"system"}
+curl --request PUT "https://data.gravia.trade/v1/webhooks/$WEBHOOK_ID" \
+  --header "Authorization: $GRAVIA_API_KEY" \
+  --header 'Content-Type: application/json' \
+  --data '{"status":"paused"}'
+```
+
+Use `{"status":"active"}` to resume. Updates are partial: omitted or null fields retain their existing values. A supplied `filters` object replaces the **entire** filter set, so include all thresholds and scope filters you want to keep. For example, to change a high-only crossing subscription to a 95-cent threshold:
+
+```json theme={"system"}
+{
+  "filters": {
+    "min_price": 0.95,
+    "trigger_mode": "crossing",
+    "reset_distance": 0.10
+  }
+}
+```
+
+That replacement removes any previous scope filters and low threshold. Omitting `trigger_mode` from a replacement selects every-trade mode. `filters: {}` removes filtering for `trader_new_trade`; it is invalid for `close_to_bond`, which still requires a threshold. An empty `secret` disables callback signing.
+
+Pause and delete prevent new attempts once the configuration change is observed. Already-started requests can finish. Resuming crossing subscriptions starts newly armed state.
+
+### Rotate the signing secret
+
+```sh theme={"system"}
+curl --request POST "https://data.gravia.trade/v1/webhooks/$WEBHOOK_ID/rotate-secret" \
+  --header "Authorization: $GRAVIA_API_KEY" \
+  --header 'Content-Type: application/json' \
+  --data '{}'
+```
+
+Securely save `data.secret` and update your receiver; ordinary reads cannot retrieve it. Rotation keeps the subscription ID and management API key unchanged. Subsequent attempts use the new secret once the change is observed. Allow for requests already in progress with the previous secret during the transition.
+
+### Inspect delivery logs
+
+```sh theme={"system"}
+curl "https://data.gravia.trade/v1/webhooks/$WEBHOOK_ID/logs?limit=10" \
+  --header "Authorization: $GRAVIA_API_KEY"
+```
+
+Logs show terminal delivery outcomes, not each retry or synthetic test. Recent results may take time to appear. Use `limit` (default 10, maximum 250), optional `from` and `to` timestamps in Unix milliseconds, and `pagination_key` for subsequent pages. When `data.pagination.has_more` is true, pass `data.pagination.pagination_key` as the next `pagination_key`, URL-encoding it. The page's `total` counts entries on that page; results are newest first.
+
+### Delete a subscription
+
+```sh theme={"system"}
+curl --request DELETE "https://data.gravia.trade/v1/webhooks/$WEBHOOK_ID" \
+  --header "Authorization: $GRAVIA_API_KEY"
+```
+
+The response contains `data: {"deleted": true}`. Deleted subscriptions and their logs are no longer accessible through management endpoints.
+
+## Troubleshooting
+
+| Symptom | What to check |
+| - | - |
+| `400` response | Confirm the HTTPS URL, event-specific filters, price thresholds, and crossing reset boundaries. Read the response `message`. |
+| `401` response | Send the API key verbatim in `Authorization`; omit the `Bearer` prefix. |
+| `404` response | Confirm the subscription ID and use the API key that created it. Deleted and unowned subscriptions are unavailable. |
+| `429` response | Follow the response's rate-limit headers and `Retry-After` when present. |
+| `503` response | The service is temporarily unavailable. An accepted test may still complete after its management request times out. |
+| Test succeeds but no live callbacks | Check subscription status, live feed coverage, filter values, and required metadata. A test bypasses live matching. |
+| Repeated callbacks | Compare delivery IDs. The same ID indicates a retry; different IDs may be separate trades in every-trade mode. |
+| Crossing stops firing | Check whether an observed trade satisfying the scope filters has reached the reset boundary or opposite threshold. |
+| Signature mismatch | Verify the raw request bytes with the correct signing secret, including any rotation transition. |
+| Deliveries stop after failures | Inspect logs, correct the receiver failure, and reactivate the subscription. |
+
+Management errors include `success: false`, a descriptive `message`, and `data: null`.
+
+

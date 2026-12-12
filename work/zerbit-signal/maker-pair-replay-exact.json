@@ -1,0 +1,616 @@
+{
+  "period": [
+    "2026-12-09T00:00:00.000Z",
+    "2026-12-10T00:00:00.000Z"
+  ],
+  "phase": "exact",
+  "fillModel": "tape",
+  "feed": "Chainlink BTC/USD spot and official TWAP60 start",
+  "bankroll": 4114,
+  "bookStats": {
+    "archives": 288,
+    "archiveTape": 288,
+    "archiveSnapshot": 0,
+    "earlyMarketBooks": 288,
+    "lateMarketBooks": 285,
+    "availableWalletMakers": 51,
+    "availableWalletSmall": 67
+  },
+  "results": [
+    {
+      "variant": {
+        "id": "maker-only",
+        "post": "near",
+        "add": "none"
+      },
+      "posts": 222,
+      "windows": 181,
+      "makerWindows": 181,
+      "addWindows": 0,
+      "addAfterMaker": 0,
+      "fills": {
+        "maker": 1248,
+        "add": 0
+      },
+      "totalMakerShares": 7833.79,
+      "pnl": -1006.95,
+      "endingBalance": 3107.05,
+      "maxRealizedDrawdown": 1038.77,
+      "cost": 3603.54,
+      "fees": 0,
+      "componentPnl": {
+        "maker": -1006.95,
+        "add": 0
+      },
+      "missedFunding": 0,
+      "daily": {
+        "2026-12-09": -1006.9533999999999
+      },
+      "unfilledAdds": 0,
+      "rawMakerWindows": 181,
+      "makerOverlap": 39,
+      "makerMatchSide": 25,
+      "makerMatchSideIn10Seconds": 6,
+      "rawAddWindows": 0,
+      "actualAddOverlap": 0,
+      "actualAddMatchSideIn10Seconds": 0,
+      "addedOpposite": 0
+    },
+    {
+      "variant": {
+        "id": "maker-opposite-timer",
+        "post": "near",
+        "add": "opposite"
+      },
+      "posts": 222,
+      "windows": 181,
+      "makerWindows": 181,
+      "addWindows": 148,
+      "addAfterMaker": 286,
+      "fills": {
+        "maker": 1248,
+        "add": 286
+      },
+      "totalMakerShares": 7833.79,
+      "pnl": -1084.68,
+      "endingBalance": 3029.32,
+      "maxRealizedDrawdown": 1084.68,
+      "cost": 5066.85,
+      "fees": 33.3,
+      "componentPnl": {
+        "maker": -1006.95,
+        "add": -77.72
+      },
+      "missedFunding": 0,
+      "daily": {
+        "2026-12-09": -1084.6774564143261
+      },
+      "unfilledAdds": 34,
+      "rawMakerWindows": 181,
+      "makerOverlap": 39,
+      "makerMatchSide": 25,
+      "makerMatchSideIn10Seconds": 6,
+      "rawAddWindows": 148,
+      "actualAddOverlap": 42,
+      "actualAddMatchSideIn10Seconds": 2,
+      "addedOpposite": 286
+    },
+    {
+      "variant": {
+        "id": "maker-opp-lock",
+        "post": "near",
+        "add": "lock"
+      },
+      "posts": 222,
+      "windows": 181,
+      "makerWindows": 181,
+      "addWindows": 136,
+      "addAfterMaker": 244,
+      "fills": {
+        "maker": 1248,
+        "add": 244
+      },
+      "totalMakerShares": 7833.79,
+      "pnl": -1122.72,
+      "endingBalance": 2991.28,
+      "maxRealizedDrawdown": 1123.81,
+      "cost": 4848.61,
+      "fees": 25.07,
+      "componentPnl": {
+        "maker": -1006.95,
+        "add": -115.76
+      },
+      "missedFunding": 0,
+      "daily": {
+        "2026-12-09": -1122.7170922780012
+      },
+      "unfilledAdds": 32,
+      "rawMakerWindows": 181,
+      "makerOverlap": 39,
+      "makerMatchSide": 25,
+      "makerMatchSideIn10Seconds": 6,
+      "rawAddWindows": 136,
+      "actualAddOverlap": 41,
+      "actualAddMatchSideIn10Seconds": 2,
+      "addedOpposite": 244
+    },
+    {
+      "variant": {
+        "id": "maker-momentum-linked",
+        "post": "near",
+        "add": "momentum",
+        "gate": true
+      },
+      "posts": 222,
+      "windows": 181,
+      "makerWindows": 181,
+      "addWindows": 176,
+      "addAfterMaker": 341,
+      "fills": {
+        "maker": 1248,
+        "add": 341
+      },
+      "totalMakerShares": 7833.79,
+      "pnl": -1207.56,
+      "endingBalance": 2906.44,
+      "maxRealizedDrawdown": 1218.16,
+      "cost": 5359.08,
+      "fees": 50.54,
+      "componentPnl": {
+        "maker": -1006.95,
+        "add": -200.61
+      },
+      "missedFunding": 0,
+      "daily": {
+        "2026-12-09": -1207.5627538541792
+      },
+      "unfilledAdds": 35,
+      "rawMakerWindows": 181,
+      "makerOverlap": 39,
+      "makerMatchSide": 25,
+      "makerMatchSideIn10Seconds": 6,
+      "rawAddWindows": 176,
+      "actualAddOverlap": 42,
+      "actualAddMatchSideIn10Seconds": 11,
+      "addedOpposite": 138
+    },
+    {
+      "variant": {
+        "id": "maker-momentum-same",
+        "post": "near",
+        "add": "momentum",
+        "gate": true,
+        "side": "same"
+      },
+      "posts": 222,
+      "windows": 181,
+      "makerWindows": 181,
+      "addWindows": 171,
+      "addAfterMaker": 317,
+      "fills": {
+        "maker": 1248,
+        "add": 317
+      },
+      "totalMakerShares": 7833.79,
+      "pnl": -1432.87,
+      "endingBalance": 2681.13,
+      "maxRealizedDrawdown": 1468.85,
+      "cost": 5238.33,
+      "fees": 49.79,
+      "componentPnl": {
+        "maker": -1006.95,
+        "add": -425.92
+      },
+      "missedFunding": 0,
+      "daily": {
+        "2026-12-09": -1432.8723289626528
+      },
+      "unfilledAdds": 41,
+      "rawMakerWindows": 181,
+      "makerOverlap": 39,
+      "makerMatchSide": 25,
+      "makerMatchSideIn10Seconds": 6,
+      "rawAddWindows": 171,
+      "actualAddOverlap": 42,
+      "actualAddMatchSideIn10Seconds": 10,
+      "addedOpposite": 0
+    },
+    {
+      "variant": {
+        "id": "maker-momentum-opposite",
+        "post": "near",
+        "add": "momentum",
+        "gate": true,
+        "side": "opposite"
+      },
+      "posts": 222,
+      "windows": 181,
+      "makerWindows": 181,
+      "addWindows": 138,
+      "addAfterMaker": 252,
+      "fills": {
+        "maker": 1248,
+        "add": 252
+      },
+      "totalMakerShares": 7833.79,
+      "pnl": -1119.02,
+      "endingBalance": 2994.98,
+      "maxRealizedDrawdown": 1119.02,
+      "cost": 4894.75,
+      "fees": 31.2,
+      "componentPnl": {
+        "maker": -1006.95,
+        "add": -112.07
+      },
+      "missedFunding": 0,
+      "daily": {
+        "2026-12-09": -1119.0202146144932
+      },
+      "unfilledAdds": 42,
+      "rawMakerWindows": 181,
+      "makerOverlap": 39,
+      "makerMatchSide": 25,
+      "makerMatchSideIn10Seconds": 6,
+      "rawAddWindows": 138,
+      "actualAddOverlap": 42,
+      "actualAddMatchSideIn10Seconds": 7,
+      "addedOpposite": 252
+    },
+    {
+      "variant": {
+        "id": "maker-momentum-independent",
+        "post": "near",
+        "add": "momentum"
+      },
+      "posts": 222,
+      "windows": 283,
+      "makerWindows": 181,
+      "addWindows": 278,
+      "addAfterMaker": 341,
+      "fills": {
+        "maker": 1248,
+        "add": 540
+      },
+      "totalMakerShares": 7833.79,
+      "pnl": -1457.57,
+      "endingBalance": 2656.43,
+      "maxRealizedDrawdown": 1468.17,
+      "cost": 6387.17,
+      "fees": 83.63,
+      "componentPnl": {
+        "maker": -1006.95,
+        "add": -450.62
+      },
+      "missedFunding": 0,
+      "daily": {
+        "2026-12-09": -1457.5701239841858
+      },
+      "unfilledAdds": 56,
+      "rawMakerWindows": 181,
+      "makerOverlap": 39,
+      "makerMatchSide": 25,
+      "makerMatchSideIn10Seconds": 6,
+      "rawAddWindows": 278,
+      "actualAddOverlap": 67,
+      "actualAddMatchSideIn10Seconds": 17,
+      "addedOpposite": 138
+    },
+    {
+      "variant": {
+        "id": "momentum-only",
+        "post": "none",
+        "add": "momentum"
+      },
+      "posts": 0,
+      "windows": 278,
+      "makerWindows": 0,
+      "addWindows": 278,
+      "addAfterMaker": 0,
+      "fills": {
+        "maker": 0,
+        "add": 540
+      },
+      "totalMakerShares": 0,
+      "pnl": -450.62,
+      "endingBalance": 3663.38,
+      "maxRealizedDrawdown": 496.07,
+      "cost": 2783.63,
+      "fees": 83.63,
+      "componentPnl": {
+        "maker": 0,
+        "add": -450.62
+      },
+      "missedFunding": 0,
+      "daily": {
+        "2026-12-09": -450.61672398418716
+      },
+      "unfilledAdds": 56,
+      "rawMakerWindows": 0,
+      "makerOverlap": 0,
+      "makerMatchSide": 0,
+      "makerMatchSideIn10Seconds": 0,
+      "rawAddWindows": 278,
+      "actualAddOverlap": 67,
+      "actualAddMatchSideIn10Seconds": 17,
+      "addedOpposite": 0
+    },
+    {
+      "variant": {
+        "id": "maker-late-post",
+        "post": "near",
+        "postStart": 30,
+        "add": "none"
+      },
+      "posts": 161,
+      "windows": 128,
+      "makerWindows": 128,
+      "addWindows": 0,
+      "addAfterMaker": 0,
+      "fills": {
+        "maker": 784,
+        "add": 0
+      },
+      "totalMakerShares": 5821.32,
+      "pnl": -246.23,
+      "endingBalance": 3867.77,
+      "maxRealizedDrawdown": 269.31,
+      "cost": 2677.81,
+      "fees": 0,
+      "componentPnl": {
+        "maker": -246.23,
+        "add": 0
+      },
+      "missedFunding": 0,
+      "daily": {
+        "2026-12-09": -246.22720000000007
+      },
+      "unfilledAdds": 0,
+      "rawMakerWindows": 128,
+      "makerOverlap": 34,
+      "makerMatchSide": 28,
+      "makerMatchSideIn10Seconds": 9,
+      "rawAddWindows": 0,
+      "actualAddOverlap": 0,
+      "actualAddMatchSideIn10Seconds": 0,
+      "addedOpposite": 0
+    },
+    {
+      "variant": {
+        "id": "maker-earliest",
+        "post": "any",
+        "add": "none"
+      },
+      "posts": 222,
+      "windows": 181,
+      "makerWindows": 181,
+      "addWindows": 0,
+      "addAfterMaker": 0,
+      "fills": {
+        "maker": 1249,
+        "add": 0
+      },
+      "totalMakerShares": 7833.79,
+      "pnl": -1006.95,
+      "endingBalance": 3107.05,
+      "maxRealizedDrawdown": 1038.77,
+      "cost": 3603.54,
+      "fees": 0,
+      "componentPnl": {
+        "maker": -1006.95,
+        "add": 0
+      },
+      "missedFunding": 0,
+      "daily": {
+        "2026-12-09": -1006.9533999999999
+      },
+      "unfilledAdds": 0,
+      "rawMakerWindows": 181,
+      "makerOverlap": 39,
+      "makerMatchSide": 25,
+      "makerMatchSideIn10Seconds": 6,
+      "rawAddWindows": 0,
+      "actualAddOverlap": 0,
+      "actualAddMatchSideIn10Seconds": 0,
+      "addedOpposite": 0
+    },
+    {
+      "variant": {
+        "id": "maker-lock-2s",
+        "post": "near",
+        "add": "lock",
+        "delayMs": 2000
+      },
+      "posts": 208,
+      "windows": 159,
+      "makerWindows": 159,
+      "addWindows": 122,
+      "addAfterMaker": 218,
+      "fills": {
+        "maker": 1034,
+        "add": 218
+      },
+      "totalMakerShares": 7045.39,
+      "pnl": -1114.4,
+      "endingBalance": 2999.6,
+      "maxRealizedDrawdown": 1115.21,
+      "cost": 4353.59,
+      "fees": 22.71,
+      "componentPnl": {
+        "maker": -1087.96,
+        "add": -26.44
+      },
+      "missedFunding": 0,
+      "daily": {
+        "2026-12-09": -1114.3998463023681
+      },
+      "unfilledAdds": 63,
+      "rawMakerWindows": 159,
+      "makerOverlap": 38,
+      "makerMatchSide": 23,
+      "makerMatchSideIn10Seconds": 5,
+      "rawAddWindows": 122,
+      "actualAddOverlap": 39,
+      "actualAddMatchSideIn10Seconds": 2,
+      "addedOpposite": 218
+    },
+    {
+      "variant": {
+        "id": "maker-momentum-linked-2s",
+        "post": "near",
+        "add": "momentum",
+        "gate": true,
+        "delayMs": 2000
+      },
+      "posts": 208,
+      "windows": 159,
+      "makerWindows": 159,
+      "addWindows": 154,
+      "addAfterMaker": 293,
+      "fills": {
+        "maker": 1034,
+        "add": 293
+      },
+      "totalMakerShares": 7045.39,
+      "pnl": -1280.56,
+      "endingBalance": 2833.44,
+      "maxRealizedDrawdown": 1280.56,
+      "cost": 4749.84,
+      "fees": 43.96,
+      "componentPnl": {
+        "maker": -1087.96,
+        "add": -192.6
+      },
+      "missedFunding": 0,
+      "daily": {
+        "2026-12-09": -1280.5623239534038
+      },
+      "unfilledAdds": 69,
+      "rawMakerWindows": 159,
+      "makerOverlap": 38,
+      "makerMatchSide": 23,
+      "makerMatchSideIn10Seconds": 5,
+      "rawAddWindows": 154,
+      "actualAddOverlap": 39,
+      "actualAddMatchSideIn10Seconds": 13,
+      "addedOpposite": 122
+    },
+    {
+      "variant": {
+        "id": "maker-bounce-only",
+        "post": "bounce",
+        "add": "none"
+      },
+      "posts": 180,
+      "windows": 139,
+      "makerWindows": 139,
+      "addWindows": 0,
+      "addAfterMaker": 0,
+      "fills": {
+        "maker": 960,
+        "add": 0
+      },
+      "totalMakerShares": 6371.23,
+      "pnl": -796.34,
+      "endingBalance": 3317.66,
+      "maxRealizedDrawdown": 849.12,
+      "cost": 2930.77,
+      "fees": 0,
+      "componentPnl": {
+        "maker": -796.34,
+        "add": 0
+      },
+      "missedFunding": 0,
+      "daily": {
+        "2026-12-09": -796.3358000000001
+      },
+      "unfilledAdds": 0,
+      "rawMakerWindows": 139,
+      "makerOverlap": 33,
+      "makerMatchSide": 24,
+      "makerMatchSideIn10Seconds": 4,
+      "rawAddWindows": 0,
+      "actualAddOverlap": 0,
+      "actualAddMatchSideIn10Seconds": 0,
+      "addedOpposite": 0
+    },
+    {
+      "variant": {
+        "id": "maker-bounce-then-lock",
+        "post": "bounce",
+        "add": "lock"
+      },
+      "posts": 180,
+      "windows": 139,
+      "makerWindows": 139,
+      "addWindows": 114,
+      "addAfterMaker": 208,
+      "fills": {
+        "maker": 960,
+        "add": 208
+      },
+      "totalMakerShares": 6371.23,
+      "pnl": -896.07,
+      "endingBalance": 3217.93,
+      "maxRealizedDrawdown": 915.28,
+      "cost": 3991.53,
+      "fees": 20.76,
+      "componentPnl": {
+        "maker": -796.34,
+        "add": -99.74
+      },
+      "missedFunding": 0,
+      "daily": {
+        "2026-12-09": -896.0719252377266
+      },
+      "unfilledAdds": 30,
+      "rawMakerWindows": 139,
+      "makerOverlap": 33,
+      "makerMatchSide": 24,
+      "makerMatchSideIn10Seconds": 4,
+      "rawAddWindows": 114,
+      "actualAddOverlap": 34,
+      "actualAddMatchSideIn10Seconds": 0,
+      "addedOpposite": 208
+    },
+    {
+      "variant": {
+        "id": "maker-bounce-then-momentum",
+        "post": "bounce",
+        "add": "momentum",
+        "gate": true
+      },
+      "posts": 180,
+      "windows": 139,
+      "makerWindows": 139,
+      "addWindows": 136,
+      "addAfterMaker": 266,
+      "fills": {
+        "maker": 960,
+        "add": 266
+      },
+      "totalMakerShares": 6371.23,
+      "pnl": -1093.93,
+      "endingBalance": 3020.07,
+      "maxRealizedDrawdown": 1135.98,
+      "cost": 4299.08,
+      "fees": 38.32,
+      "componentPnl": {
+        "maker": -796.34,
+        "add": -297.6
+      },
+      "missedFunding": 0,
+      "daily": {
+        "2026-12-09": -1093.9321269048125
+      },
+      "unfilledAdds": 27,
+      "rawMakerWindows": 139,
+      "makerOverlap": 33,
+      "makerMatchSide": 24,
+      "makerMatchSideIn10Seconds": 4,
+      "rawAddWindows": 136,
+      "actualAddOverlap": 36,
+      "actualAddMatchSideIn10Seconds": 13,
+      "addedOpposite": 105
+    }
+  ]
+}

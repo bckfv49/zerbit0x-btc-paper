@@ -1,0 +1,304 @@
+import json
+import logging
+import os
+import time
+from datetime import datetime, timezone
+
+import requests
+from py_clob_client.client import ClobClient
+from py_clob_client.clob_types import OrderArgs, OrderType, BalanceAllowanceParams, AssetType
+from py_clob_client.order_builder.constants import BUY, SELL
+from py_builder_relayer_client.client import RelayClient, BuilderConfig
+from py_builder_signing_sdk.sdk_types import BuilderApiKeyCreds
+from poly_web3 import ProxyWeb3Service
+
+from config import CLOB_HOST, CHAIN_ID, PRIVATE_KEY, PROXY_ADDRESS, GAMMA_HOST, TRADES_LOG
+
+RELAYER_URL = "https://relayer-v2.polymarket.com"
+BUILDER_API_KEY = os.getenv("BUILDER_API_KEY")
+BUILDER_SECRET = os.getenv("BUILDER_SECRET")
+BUILDER_PASS_PHRASE = os.getenv("BUILDER_PASS_PHRASE")
+
+logger = logging.getLogger(__name__)
+
+
+class Window:
+    def __init__(self, slug: str, start_time: float, end_time: float,
+                 token_id_up: str, token_id_down: str, condition_id: str):
+        self.slug = slug
+        self.start_time = start_time
+        self.end_time = end_time
+        self.token_id_up = token_id_up
+        self.token_id_down = token_id_down
+        self.condition_id = condition_id
+
+    @property
+    def tau(self) -> float:
+        return max(0, self.end_time - time.time())
+
+    @property
+    def elapsed(self) -> float:
+        return max(0, time.time() - self.start_time)
+
+    @property
+    def is_active(self) -> bool:
+        now = time.time()
+        return self.start_time <= now < self.end_time
+
+    @property
+    def is_expired(self) -> bool:
+        return time.time() >= self.end_time
+
+
+def current_window_timestamp() -> int:
+    return int(time.time() // 300) * 300
+
+
+def next_window_timestamp() -> int:
+    return current_window_timestamp() + 300
+
+
+class PolymarketClient:
+    def __init__(self):
+        self.clob = ClobClient(
+            CLOB_HOST,
+            key=PRIVATE_KEY,
+            chain_id=CHAIN_ID,
+            signature_type=1,
+            funder=PROXY_ADDRESS,
+        )
+        self.creds = None
+        self._init_creds()
+        self._proxy_svc = None
+        self._init_proxy_service()
+
+    def _init_proxy_service(self):
+        """Initialize poly-web3 ProxyWeb3Service for gasless redemption."""
+        try:
+            if not all([BUILDER_API_KEY, BUILDER_SECRET, BUILDER_PASS_PHRASE]):
+                logger.warning("Builder credentials not set — redemption disabled")
+                return
+            builder_config = BuilderConfig(
+                local_builder_creds=BuilderApiKeyCreds(
+                    key=BUILDER_API_KEY,
+                    secret=BUILDER_SECRET,
+                    passphrase=BUILDER_PASS_PHRASE,
+                )
+            )
+            relayer = RelayClient(
+                relayer_url=RELAYER_URL,
+                chain_id=CHAIN_ID,
+                private_key=PRIVATE_KEY,
+                builder_config=builder_config,
+            )
+            self._proxy_svc = ProxyWeb3Service(
+                clob_client=self.clob,
+                relayer_client=relayer,
+            )
+            logger.info("ProxyWeb3Service initialized for gasless redemption")
+        except Exception as e:
+            logger.error(f"Failed to init ProxyWeb3Service: {e}")
+
+    def _init_creds(self):
+        try:
+            self.creds = self.clob.create_or_derive_api_creds()
+            self.clob.set_api_creds(self.creds)
+            logger.info("CLOB credentials initialized")
+        except Exception as e:
+            logger.error(f"Failed to init CLOB creds: {e}")
+
+    def fetch_balance(self) -> float:
+        try:
+            params = BalanceAllowanceParams(asset_type=AssetType.COLLATERAL)
+            resp = self.clob.get_balance_allowance(params)
+            if isinstance(resp, dict):
+                raw = float(resp.get("balance", 0))
+                return raw / 1_000_000
+        except Exception as e:
+            logger.warning(f"Failed to fetch balance: {e}")
+        return 0.0
+
+    def fetch_window(self, ts: int | None = None) -> Window | None:
+        if ts is None:
+            ts = current_window_timestamp()
+        slug = f"btc-updown-5m-{ts}"
+        try:
+            resp = requests.get(
+                f"{GAMMA_HOST}/events",
+                params={"slug": slug},
+                timeout=10,
+            )
+            resp.raise_for_status()
+            data = resp.json()
+        except Exception as e:
+            logger.debug(f"Failed to fetch window {slug}: {e}")
+            return None
+
+        if not isinstance(data, list) or len(data) == 0:
+            return None
+
+        event = data[0]
+        markets = event.get("markets", [])
+        if not markets:
+            return None
+
+        mkt = markets[0]
+        if not mkt.get("enableOrderBook") or not mkt.get("acceptingOrders"):
+            return None
+
+        outcomes = mkt.get("outcomes", "")
+        token_ids = mkt.get("clobTokenIds", "")
+        if isinstance(outcomes, str):
+            outcomes = json.loads(outcomes)
+        if isinstance(token_ids, str):
+            token_ids = json.loads(token_ids)
+
+        if len(outcomes) < 2 or len(token_ids) < 2:
+            return None
+
+        up_idx = 0 if outcomes[0].lower() == "up" else 1
+        down_idx = 1 - up_idx
+
+        start_str = mkt.get("eventStartTime") or event.get("startTime", "")
+        end_str = event.get("endDate", "")
+
+        try:
+            start_dt = datetime.fromisoformat(start_str.replace("Z", "+00:00"))
+            end_dt = datetime.fromisoformat(end_str.replace("Z", "+00:00"))
+            start_ts = start_dt.timestamp()
+            end_ts = end_dt.timestamp()
+        except (ValueError, AttributeError):
+            start_ts = float(ts)
+            end_ts = float(ts + 300)
+
+        return Window(
+            slug=slug,
+            start_time=start_ts,
+            end_time=end_ts,
+            token_id_up=token_ids[up_idx],
+            token_id_down=token_ids[down_idx],
+            condition_id=mkt.get("conditionId", ""),
+        )
+
+    def _parse_book(self, book) -> tuple[float | None, float | None]:
+        bids = getattr(book, "bids", []) or []
+        asks = getattr(book, "asks", []) or []
+        best_bid = None
+        best_ask = None
+        if bids:
+            best_bid = float(bids[-1].price)
+        if asks:
+            best_ask = float(asks[0].price)
+        return best_bid, best_ask
+
+    def get_book(self, window: Window) -> dict | None:
+        try:
+            book_up = self.clob.get_order_book(window.token_id_up)
+            bid_up, ask_up = self._parse_book(book_up)
+
+            book_down = self.clob.get_order_book(window.token_id_down)
+            bid_down, ask_down = self._parse_book(book_down)
+
+            return {
+                "bid_up": bid_up,
+                "ask_up": ask_up,
+                "bid_down": bid_down,
+                "ask_down": ask_down,
+            }
+        except Exception as e:
+            logger.warning(f"Failed to get book: {e}")
+            return None
+
+    def place_limit_buy(self, token_id: str, price: float, size: float) -> str | None:
+        try:
+            order_args = OrderArgs(price=price, size=size, side=BUY, token_id=token_id)
+            signed = self.clob.create_order(order_args)
+            resp = self.clob.post_order(signed, OrderType.GTC)
+            order_id = resp.get("orderID", "") if isinstance(resp, dict) else ""
+            logger.info(f"Limit buy: {token_id[:12]}... @ {price} x{size} id={order_id}")
+            self._log("BUY", token_id, price, size, order_id, "placed")
+            return order_id
+        except Exception as e:
+            logger.error(f"Limit buy failed: {e}")
+            self._log("BUY", token_id, price, size, "", f"failed: {e}")
+            return None
+
+    def place_limit_sell(self, token_id: str, price: float, size: float) -> str | None:
+        try:
+            order_args = OrderArgs(price=price, size=size, side=SELL, token_id=token_id)
+            signed = self.clob.create_order(order_args)
+            resp = self.clob.post_order(signed, OrderType.GTC)
+            order_id = resp.get("orderID", "") if isinstance(resp, dict) else ""
+            logger.info(f"Limit sell: {token_id[:12]}... @ {price} x{size} id={order_id}")
+            self._log("SELL", token_id, price, size, order_id, "placed")
+            return order_id
+        except Exception as e:
+            logger.error(f"Limit sell failed: {e}")
+            self._log("SELL", token_id, price, size, "", f"failed: {e}")
+            return None
+
+    def get_order_fill(self, order_id: str) -> dict | None:
+        """Get order status and fill info. Returns dict with size_matched, price, status etc."""
+        try:
+            order = self.clob.get_order(order_id)
+            if isinstance(order, dict):
+                return order
+            return None
+        except Exception as e:
+            logger.error(f"get_order failed: {e}")
+            return None
+
+    def cancel_order(self, order_id: str) -> bool:
+        try:
+            self.clob.cancel(order_id)
+            logger.info(f"Cancelled: {order_id}")
+            return True
+        except Exception as e:
+            logger.error(f"Cancel failed: {e}")
+            return False
+
+    def cancel_all(self) -> bool:
+        try:
+            self.clob.cancel_all()
+            logger.info("All orders cancelled")
+            return True
+        except Exception as e:
+            logger.error(f"Cancel all failed: {e}")
+            return False
+
+    def redeem_positions(self, condition_id: str) -> bool:
+        """Gasless redemption via poly-web3 ProxyWeb3Service."""
+        if not self._proxy_svc:
+            logger.warning(f"ProxyWeb3Service not available — skipping redeem for {condition_id[:16]}...")
+            return False
+        try:
+            results = self._proxy_svc.redeem(condition_ids=[condition_id], batch_size=1)
+            if results:
+                logger.info(f"Redeemed condition={condition_id[:16]}... tx={results[0].get('transactionHash', 'unknown')}")
+                return True
+            else:
+                logger.info(f"No redeemable balance for condition={condition_id[:16]}...")
+                return True
+        except Exception as e:
+            logger.error(f"Redeem failed for {condition_id[:16]}...: {e}")
+            return False
+
+    def _log(self, side: str, token_id: str, price: float, size: float, order_id: str, status: str):
+        trades = []
+        if os.path.exists(TRADES_LOG):
+            try:
+                with open(TRADES_LOG, "r") as f:
+                    trades = json.load(f)
+            except (json.JSONDecodeError, IOError):
+                trades = []
+        trades.append({
+            "timestamp": datetime.now(timezone.utc).isoformat(),
+            "side": side,
+            "token_id": token_id,
+            "price": price,
+            "size": size,
+            "order_id": order_id,
+            "status": status,
+        })
+        with open(TRADES_LOG, "w") as f:
+            json.dump(trades, f, indent=2)

@@ -1,0 +1,250 @@
+"""
+Backtest mean-reversion strategy against historical 1s BTC data.
+Simulates Polymarket 5-min windows with realistic bid pricing, fees, and slippage.
+"""
+
+import numpy as np
+import time
+
+# Load data
+data = np.load("data/btc_1s_4h.npz")
+prices = data["prices"]
+timestamps = data["timestamps"]
+print(f"Loaded {len(prices)} seconds | ${prices.min():.2f} - ${prices.max():.2f}")
+
+# --- STRATEGY PARAMS (sweep these) ---
+CONFIGS = [
+    {"name": "base",       "ema_span": 60,  "dev_entry": 80,  "dev_exit": 20, "tp": 0.15, "sl": 0.30, "max_hold": 120, "bet_frac": 0.20},
+    {"name": "tight",      "ema_span": 30,  "dev_entry": 60,  "dev_exit": 15, "tp": 0.10, "sl": 0.20, "max_hold": 90,  "bet_frac": 0.20},
+    {"name": "wide",       "ema_span": 120, "dev_entry": 100, "dev_exit": 30, "tp": 0.20, "sl": 0.30, "max_hold": 180, "bet_frac": 0.20},
+    {"name": "aggressive", "ema_span": 30,  "dev_entry": 50,  "dev_exit": 10, "tp": 0.08, "sl": 0.15, "max_hold": 60,  "bet_frac": 0.30},
+    {"name": "sniper",     "ema_span": 60,  "dev_entry": 120, "dev_exit": 30, "tp": 0.25, "sl": 0.30, "max_hold": 120, "bet_frac": 0.25},
+    {"name": "scalp",      "ema_span": 20,  "dev_entry": 40,  "dev_exit": 10, "tp": 0.08, "sl": 0.15, "max_hold": 45,  "bet_frac": 0.15},
+]
+
+# --- MARKET SIMULATION ---
+WINDOW_SEC = 300
+SPREAD_PCT = 0.04       # 4% bid-ask spread
+SLIPPAGE_PCT = 0.02     # 2% slippage on entry/exit
+FEE_PCT = 0.01           # 1% fee per trade side
+COOLDOWN = 30
+MIN_TAU_ENTRY = 90
+MIN_SHARE_PRICE = 0.05
+MAX_SHARE_PRICE = 0.45
+
+
+def estimate_share_price(start_price, current_price, tau, side):
+    """
+    Estimate what UP/DOWN shares would cost given BTC move and time remaining.
+    Uses a simplified probability model.
+    """
+    if tau <= 0:
+        # At expiry
+        went_up = current_price >= start_price
+        if side == "UP":
+            return 1.0 if went_up else 0.0
+        else:
+            return 0.0 if went_up else 1.0
+
+    d = current_price - start_price
+    # Rough sigma: BTC moves ~$50-100 per 5min window
+    sigma = 70.0  # $ per sqrt(300s)
+    sigma_t = sigma * np.sqrt(tau / 300.0)
+
+    if sigma_t < 1:
+        sigma_t = 1
+
+    # P(up) using normal CDF approximation
+    z = d / sigma_t
+    # Fast normal CDF approximation
+    p_up = 0.5 * (1 + np.tanh(z * 0.7978845608))  # erfc approx
+
+    if side == "UP":
+        fair = p_up
+    else:
+        fair = 1 - p_up
+
+    # Apply spread: bid = fair - spread/2
+    bid = max(fair - SPREAD_PCT / 2, 0.01)
+    return bid
+
+
+def run_backtest(cfg, bankroll_start=50.0):
+    ema_alpha = 2.0 / (cfg["ema_span"] + 1)
+    ema = prices[0]
+    bankroll = bankroll_start
+    position = None
+    last_trade_time = -9999
+    trades = []
+    peak_bankroll = bankroll
+    max_drawdown = 0
+
+    # Determine window boundaries
+    # Windows are every 300s aligned to timestamps
+    first_ts = timestamps[0]
+    window_start_ts = int(first_ts) // WINDOW_SEC * WINDOW_SEC
+    window_start_price = prices[0]
+
+    for i in range(1, len(prices)):
+        p = prices[i]
+        t = timestamps[i]
+
+        # Update EMA
+        ema = ema_alpha * p + (1 - ema_alpha) * ema
+
+        # Window management
+        current_window = int(t) // WINDOW_SEC * WINDOW_SEC
+        if current_window != window_start_ts:
+            # New window
+            if position:
+                # Expired while holding — check outcome
+                went_up = prices[i-1] >= window_start_price
+                won = (position["side"] == "UP" and went_up) or \
+                      (position["side"] == "DOWN" and not went_up)
+                cost = position["buy_price"] * position["buy_size"]
+                pnl = (position["buy_size"] - cost) if won else -cost
+                pnl -= cost * FEE_PCT  # exit fee on expiry settlement
+                bankroll += pnl
+                trades.append({
+                    "result": "EXPIRY_WIN" if won else "EXPIRY_LOSS",
+                    "pnl": pnl,
+                    "hold": t - position["entry_time"],
+                    "side": position["side"],
+                    "buy_price": position["buy_price"],
+                })
+                position = None
+
+            window_start_ts = current_window
+            window_start_price = p
+
+        tau = (window_start_ts + WINDOW_SEC) - t
+        dev = p - ema
+
+        # --- MANAGE POSITION ---
+        if position:
+            hold_time = t - position["entry_time"]
+            # Estimate current bid for our shares
+            our_bid = estimate_share_price(window_start_price, p, tau, position["side"])
+            bp = position["buy_price"]
+            profit_pct = (our_bid - bp) / bp if bp > 0 else 0
+
+            should_sell = False
+            reason = ""
+
+            if profit_pct >= cfg["tp"]:
+                should_sell = True
+                reason = "TP"
+            elif abs(dev) <= cfg["dev_exit"] and profit_pct > (FEE_PCT * 2 + SLIPPAGE_PCT * 2 + 0.02):
+                should_sell = True
+                reason = "REVERT"
+            elif profit_pct <= -cfg["sl"]:
+                should_sell = True
+                reason = "SL"
+            elif hold_time >= cfg["max_hold"] and profit_pct > -0.10:
+                should_sell = True
+                reason = "TIMEOUT"
+
+            if should_sell and tau > 15:
+                # Simulate sell with slippage
+                actual_sell = our_bid * (1 - SLIPPAGE_PCT)
+                sell_fee = actual_sell * FEE_PCT
+                net_sell = actual_sell - sell_fee
+                pnl = (net_sell - bp) * position["buy_size"]
+                bankroll += pnl
+                trades.append({
+                    "result": reason,
+                    "pnl": pnl,
+                    "hold": hold_time,
+                    "side": position["side"],
+                    "buy_price": bp,
+                    "sell_price": actual_sell,
+                    "profit_pct": profit_pct,
+                })
+                position = None
+                last_trade_time = t
+
+        # --- LOOK FOR ENTRY ---
+        elif (t - last_trade_time >= COOLDOWN and
+              tau >= MIN_TAU_ENTRY and
+              abs(dev) >= cfg["dev_entry"]):
+
+            if dev < -cfg["dev_entry"]:
+                side = "UP"
+            else:
+                side = "DOWN"
+
+            # Estimate share price
+            share_bid = estimate_share_price(window_start_price, p, tau, side)
+
+            # Apply slippage on entry (we're buying, so pay above bid)
+            actual_buy = share_bid * (1 + SLIPPAGE_PCT)
+            buy_fee = actual_buy * FEE_PCT
+            effective_cost = actual_buy + buy_fee
+
+            if MIN_SHARE_PRICE <= share_bid <= MAX_SHARE_PRICE:
+                bet_dollars = bankroll * cfg["bet_frac"]
+                if bet_dollars >= 1.0:
+                    shares = bet_dollars / effective_cost
+                    position = {
+                        "side": side,
+                        "buy_price": effective_cost,
+                        "buy_size": shares,
+                        "entry_time": t,
+                        "dev": dev,
+                    }
+
+        # Track drawdown
+        peak_bankroll = max(peak_bankroll, bankroll)
+        dd = (peak_bankroll - bankroll) / peak_bankroll if peak_bankroll > 0 else 0
+        max_drawdown = max(max_drawdown, dd)
+
+        if bankroll < 1.0:
+            break
+
+    return {
+        "name": cfg["name"],
+        "trades": len(trades),
+        "wins": sum(1 for t in trades if t["pnl"] > 0),
+        "losses": sum(1 for t in trades if t["pnl"] <= 0),
+        "total_pnl": sum(t["pnl"] for t in trades),
+        "final_bankroll": bankroll,
+        "max_drawdown": max_drawdown,
+        "avg_hold": np.mean([t["hold"] for t in trades]) if trades else 0,
+        "avg_pnl": np.mean([t["pnl"] for t in trades]) if trades else 0,
+        "details": trades,
+    }
+
+
+# --- RUN ALL CONFIGS ---
+print(f"\n{'='*80}")
+print(f"MEAN REVERSION BACKTEST — 4 hours of 1s BTC data")
+print(f"Starting bankroll: $50 | Spread: {SPREAD_PCT*100}% | Slippage: {SLIPPAGE_PCT*100}% | Fee: {FEE_PCT*100}%")
+print(f"{'='*80}\n")
+
+results = []
+for cfg in CONFIGS:
+    r = run_backtest(cfg)
+    results.append(r)
+
+# Sort by total PnL
+results.sort(key=lambda x: x["total_pnl"], reverse=True)
+
+print(f"{'Config':<12} {'Trades':>6} {'W':>3} {'L':>3} {'WR':>6} {'PnL':>8} {'Final$':>8} {'MaxDD':>7} {'AvgHold':>8} {'AvgPnL':>8}")
+print("-" * 80)
+for r in results:
+    wr = r["wins"] / r["trades"] * 100 if r["trades"] else 0
+    print(
+        f"{r['name']:<12} {r['trades']:>6} {r['wins']:>3} {r['losses']:>3} "
+        f"{wr:>5.1f}% ${r['total_pnl']:>+7.2f} ${r['final_bankroll']:>7.2f} "
+        f"{r['max_drawdown']*100:>6.1f}% {r['avg_hold']:>7.1f}s ${r['avg_pnl']:>+7.2f}"
+    )
+
+# Show trades for best config
+best = results[0]
+print(f"\n--- Best config: {best['name']} — Trade details ---")
+for i, t in enumerate(best["details"]):
+    print(
+        f"  #{i+1} {t['result']:<12} {t['side']:<4} | "
+        f"buy=${t['buy_price']:.3f} | "
+        f"pnl=${t['pnl']:+.2f} | held {t['hold']:.0f}s"
+    )

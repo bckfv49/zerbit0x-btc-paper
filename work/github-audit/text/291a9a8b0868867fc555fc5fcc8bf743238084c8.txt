@@ -1,0 +1,124 @@
+"""
+Model B — Market Flow (Phase 3).
+
+Outputs P(the traded token's book mid RISES over the next
+MODELB_HORIZON_SECONDS) ∈ [0,1] from the order-book microstructure features.
+It confirms/times an entry that Model A (fair probability) has already scoped:
+Model A picks direction + edge, Model B answers "is the book about to move our
+way — buy now, or wait?".
+
+Same Phase-1→2 lifecycle as the fair-probability model:
+  • Phase-3-cold-start = TRANSPARENT HEURISTIC (a logistic blend of book
+    imbalance / very-short mid momentum / spread, weights in
+    config.MODELB_WEIGHTS). Runs from day one so recorder_b can accumulate the
+    (book features → 60s-forward move) training set.
+  • Trained = a LightGBM booster behind the SAME `predict()` interface;
+    `get_market_flow_model()` hot-swaps it when the artifact exists +
+    lightgbm is importable. MODELB_FORCE_HEURISTIC pins the heuristic.
+"""
+import logging
+import math
+import os
+
+from config import (
+    MODELB_BIAS, MODELB_WEIGHTS, MODELB_MODEL_PATH,
+)
+
+log = logging.getLogger(__name__)
+
+
+def _sigmoid(x: float) -> float:
+    if x < -60:
+        return 0.0
+    if x > 60:
+        return 1.0
+    return 1.0 / (1.0 + math.exp(-x))
+
+
+# Rough per-feature scales to bring raw book-microstructure magnitudes into a
+# ~unit range before applying logit weights (stand-in for the z-scoring a
+# trained model learns). Tuned by inspection; the trained model makes these
+# obsolete.
+_FEATURE_SCALE = {
+    "imbalance_l1": 1.0,        # already ∈ [-1,1]
+    "imbalance_l3": 1.0,
+    "imbalance_l5": 1.0,
+    "mid_change_5s": 150.0,     # a 0.67% mid move → ~1.0
+    "mid_change_15s": 120.0,
+    "mid_change_30s": 80.0,
+    "spread": 12.0,             # spread 0.08 → ~1.0 (× negative weight)
+    "trade_flow_imbalance_token": 1.0,
+}
+
+
+class MarketFlowModel:
+    """Phase-3-cold-start heuristic. Keep `predict()` signature identical when
+    a trained LightGBM wrapper replaces it."""
+
+    kind = "heuristic-flow-v1"
+
+    def predict_prob_up_move(self, features: dict) -> float:
+        logit = MODELB_BIAS
+        for name, weight in MODELB_WEIGHTS.items():
+            raw = features.get(name, 0.0)
+            try:
+                raw = float(raw)
+            except (TypeError, ValueError):
+                raw = 0.0
+            scale = _FEATURE_SCALE.get(name, 1.0)
+            scaled = max(-3.0, min(3.0, raw * scale))
+            logit += weight * scaled
+        return _sigmoid(logit)
+
+    def predict(self, features: dict) -> dict:
+        """Return {prob_up_move, kind}. prob_up_move = P(token mid rises over
+        the horizon)."""
+        prob = self.predict_prob_up_move(features)
+        return {"prob_up_move": round(prob, 4), "kind": self.kind}
+
+
+_model = None
+
+
+def reload_market_flow_model() -> None:
+    """Reset the cached Model B so the next call to get_market_flow_model()
+    re-evaluates MODELB_FORCE_HEURISTIC and reloads from disk. Useful for
+    runtime switching without a full bot restart."""
+    global _model
+    _model = None
+    log.info("Model B 缓存已清除 — 下次调用将重新加载")
+
+
+def get_market_flow_model():
+    """Return the active Model B. Prefers a trained LightGBM artifact when
+    present + importable; otherwise the heuristic. Downstream only relies on
+    `.predict()` / `.predict_prob_up_move()` / `.kind`, so the swap is
+    transparent.
+
+    Switch at runtime without restart:
+      • 切到启发式: os.environ['MODELB_FORCE_HEURISTIC'] = 'true'  then reload_market_flow_model()
+      • 切回模型:   os.environ['MODELB_FORCE_HEURISTIC'] = 'false' then reload_market_flow_model()
+    """
+    global _model
+    if _model is not None:
+        return _model
+
+    # Read env var dynamically so runtime changes (via reload_market_flow_model)
+    # take effect without restarting the process.
+    force_heuristic = os.getenv("MODELB_FORCE_HEURISTIC", "false").lower() == "true"
+
+    if not force_heuristic and os.path.exists(MODELB_MODEL_PATH):
+        try:
+            from model.market_flow_lgbm import MarketFlowLGBMModel
+            _model = MarketFlowLGBMModel()
+            return _model
+        except ImportError:
+            log.warning("发现已训练 Model B 但 lightgbm 未安装 — 回退到启发式。"
+                        "安装 lightgbm 后重启即可启用 (pip install lightgbm)。")
+        except Exception as exc:
+            log.warning(f"加载 Model B (market-flow) 失败，回退到启发式: {exc}")
+
+    _model = MarketFlowModel()
+    log.info(f"Model B (market-flow) 已加载: {_model.kind} "
+             f"({'强制' if force_heuristic else '自动'}启发式)")
+    return _model

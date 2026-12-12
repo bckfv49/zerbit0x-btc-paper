@@ -1,0 +1,49 @@
+# Copy to .env and fill in. 15m bot — keep isolated from the 5m bot.
+
+# ── Polymarket wallet (only credential needed; SDK derives auth + wallet type) ──
+PRIVATE_KEY=0x...
+FUNDER_ADDRESS=
+
+# ── Mode ──
+PAPER_TRADING=true
+LOG_LEVEL=INFO
+WEB_PORT=8081                      # distinct from the 5m bot's 8080
+
+# ── Sizing / risk (Kelly) ──
+ACCOUNT_BALANCE_USD=10000.0
+TRADE_SIZE_CAP_USD=50.0            # absolute per-trade cap
+KELLY_MIN_STAKE_USD=1.0
+MAX_DAILY_LOSS_USD=500.0
+
+# ── Data sources ──
+BTC_PRICE_SOURCE=binance          # binance | okx — drives spot AND derivatives. Use okx where Binance is geo-blocked (e.g. HK).
+# DERIVATIVES_SOURCE=okx          # optional; defaults to BTC_PRICE_SOURCE. Only set to mix sources.
+DERIVATIVES_ENABLED=true          # funding / OI / liquidation (public endpoints, no key)
+PROXY_ENABLED=true
+
+# ── Polymarket orderbook WebSocket (方案B: 实时盘口, sub-second) ──
+ORDERBOOK_WS_ENABLED=true         # false → fall back to 2s REST /book polling
+# POLYMARKET_WS_HOST=wss://ws-subscriptions-clob.polymarket.com/ws/market
+
+# ── ML recorder (Phase 1: collect training data) ──
+RECORDER_ENABLED=true
+
+# ── Model B (Phase 3: market-flow microstructure model) ──
+MODELB_ENABLED=true               # false → keep rule-based order-flow gate
+MODELB_FORCE_HEURISTIC=false      # true → pin heuristic even if a trained model exists
+# MODELB_MODEL_PATH=models/market_flow_lgbm.txt
+
+# ── Feature toggles ──
+STOP_LOSS_ENABLED=false
+TAKE_PROFIT_ENABLED=false
+
+# ── Dashboard ──
+TRADING_CONTROL_PASSWORD=
+TOTAL_DEPOSITS_USD=0.0
+
+# ── MySQL — dedicated 15m database ──
+MYSQL_HOST=156.233.234.116
+MYSQL_PORT=3306
+MYSQL_USER=root
+MYSQL_PASSWORD=mysql_jpdBm6
+MYSQL_DATABASE=polymarket_bot_15m

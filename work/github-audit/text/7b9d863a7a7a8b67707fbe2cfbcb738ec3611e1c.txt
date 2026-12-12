@@ -1,0 +1,9 @@
+# Wallet private key (required for real trading)
+# Export from Magic.link (Polymarket settings > Export Private Key)
+PRIVATE_KEY=0x1234567890abcdef1234567890abcdef1234567890abcdef1234567890abcdef
+
+# Funder address (required for signatureType 1 - Poly Proxy)
+# Your Polymarket wallet address (the proxy wallet, NOT the Magic.link EOA)
+FUNDER_ADDRESS=0x0000000000000000000000000000000000000000
+
+# All other configuration is in trading.config.json

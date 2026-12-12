@@ -1,0 +1,227 @@
+#!/usr/bin/env python3
+"""
+Continuous edge monitor — runs edge_monitor.main() every hour,
+tracks trend changes, sends Telegram alerts on significant shifts.
+"""
+import json
+import math
+import os
+import signal
+import sys
+import time
+import traceback
+from datetime import datetime
+
+import numpy as np
+import requests
+
+# Import the existing one-shot analysis
+from edge_monitor import main as run_analysis, DATA_DIR, EDGE_FILE
+
+INTERVAL = 3600  # 1 hour
+STATE_FILE = os.path.join(DATA_DIR, "edge_monitor_state.json")
+LOG_FILE = os.path.join(DATA_DIR, "edge_monitor_live.log")
+
+# Telegram alert config
+TG_BOT_TOKEN = os.environ.get("TG_BOT_TOKEN", "")
+TG_CHAT_ID = os.environ.get("TG_CHAT_ID", "7366961868")
+
+# Alert thresholds
+EDGE_CRITICAL_HOURS = 12       # Alert if edge projected to die within 12h
+EDGE_WARNING_HOURS = 24        # Warn if within 24h  
+EDGE_IMPROVEMENT_FACTOR = 1.5  # Alert if projection improves 1.5x
+EDGE_DETERIORATION_FACTOR = 0.5  # Alert if projection drops to half
+WR_DROP_THRESHOLD = 10         # Alert if WR drops 10+ points
+
+
+def log(msg):
+    ts = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+    line = f"{ts} {msg}"
+    print(line)
+    with open(LOG_FILE, "a") as f:
+        f.write(line + "\n")
+
+
+def send_telegram(message):
+    """Send alert via Telegram bot or fallback to file."""
+    log(f"ALERT: {message}")
+    if TG_BOT_TOKEN:
+        try:
+            url = f"https://api.telegram.org/bot{TG_BOT_TOKEN}/sendMessage"
+            requests.post(url, json={"chat_id": TG_CHAT_ID, "text": message}, timeout=10)
+        except Exception as e:
+            log(f"Telegram send failed: {e}")
+    # Also write to alert file that OpenClaw can pick up
+    alert_file = os.path.join(DATA_DIR, "edge_alert.txt")
+    with open(alert_file, "w") as f:
+        f.write(message)
+
+
+def load_state():
+    if os.path.exists(STATE_FILE):
+        with open(STATE_FILE) as f:
+            return json.load(f)
+    return {}
+
+
+def save_state(state):
+    with open(STATE_FILE, "w") as f:
+        json.dump(state, f, indent=2)
+
+
+def parse_edge_csv():
+    """Read edge_decay.csv and compute current regression stats."""
+    if not os.path.exists(EDGE_FILE):
+        return None
+    
+    import csv
+    rows = []
+    with open(EDGE_FILE) as f:
+        reader = csv.DictReader(f)
+        for row in reader:
+            rows.append(row)
+    
+    if len(rows) < 3:
+        return None
+    
+    x = np.arange(len(rows), dtype=float)
+    results = {}
+    
+    targets = [
+        ("model_edge_88", "edge_88", 0.0),
+        ("model_edge_90", "edge_90", 0.0),
+        ("avg_eff_cost", "eff_cost", 1.0),
+    ]
+    
+    for field, key, zero_val in targets:
+        y = np.array([float(r.get(field, 0)) for r in rows])
+        if np.all(y == 0):
+            continue
+        
+        n = len(x)
+        sx, sy = x.sum(), y.sum()
+        sxx, sxy = (x*x).sum(), (x*y).sum()
+        denom = n * sxx - sx * sx
+        if denom == 0:
+            continue
+        
+        slope = (n * sxy - sx * sy) / denom
+        current = y[-1]
+        
+        if abs(slope) < 1e-12:
+            hours_to_zero = float('inf')
+        else:
+            hours_to_zero = (zero_val - current) / slope
+            if hours_to_zero <= 0:
+                hours_to_zero = float('inf')
+        
+        results[key] = {
+            "slope": float(slope),
+            "current": float(current),
+            "hours_to_zero": hours_to_zero if hours_to_zero != float('inf') else 999999,
+        }
+    
+    # Win rate
+    wr_y = np.array([float(r.get("wr_88", 0)) for r in rows])
+    results["wr_88"] = {"current": float(wr_y[-1]) if len(wr_y) > 0 else 0}
+    results["hours_of_data"] = len(rows)
+    
+    return results
+
+
+def check_alerts(current, previous):
+    """Compare current vs previous state, send alerts if needed."""
+    if not current:
+        return
+    
+    alerts = []
+    
+    # Check edge_90 projection
+    INF = 999999
+    prev_h = previous.get("edge_90", {}).get("hours_to_zero", INF) if previous else INF
+    curr_h = current.get("edge_90", {}).get("hours_to_zero", INF)
+    curr_edge = current.get("edge_90", {}).get("current", 0)
+    
+    if curr_h < EDGE_CRITICAL_HOURS and curr_h < INF:
+        alerts.append(f"🚨 CRITICAL: Edge p90 projected to die in {curr_h:.1f}h! Current edge: {curr_edge:.4f}")
+    elif curr_h < EDGE_WARNING_HOURS and curr_h < INF:
+        alerts.append(f"⚠️ WARNING: Edge p90 projected to die in {curr_h:.1f}h. Current edge: {curr_edge:.4f}")
+    
+    # Check if projection changed drastically (skip comparison alerts on first run)
+    if previous and prev_h < INF and curr_h < INF and prev_h > 0:
+        ratio = curr_h / prev_h
+        if ratio < EDGE_DETERIORATION_FACTOR:
+            alerts.append(f"📉 Edge decay accelerating: {prev_h:.1f}h → {curr_h:.1f}h to zero")
+        elif ratio > EDGE_IMPROVEMENT_FACTOR and prev_h < 48:
+            alerts.append(f"📈 Edge improving: {prev_h:.1f}h → {curr_h:.1f}h to zero")
+    
+    # Edge went from finite to infinite (recovered)
+    if previous and prev_h < 48 and prev_h < INF and curr_h >= INF:
+        alerts.append(f"✅ Edge recovery! Was projected to die in {prev_h:.1f}h, now stable/growing")
+    
+    # WR drop
+    prev_wr = previous.get("wr_88", {}).get("current", 0) if previous else 0
+    curr_wr = current.get("wr_88", {}).get("current", 0)
+    if previous and prev_wr > 0 and (prev_wr - curr_wr) >= WR_DROP_THRESHOLD:
+        alerts.append(f"📉 Win rate dropped: {prev_wr:.0f}% → {curr_wr:.0f}%")
+    
+    # Edge went negative
+    if curr_edge < 0 and current.get("edge_90", {}).get("current", 0) < 0:
+        alerts.append(f"🔴 EDGE NEGATIVE at p90: {curr_edge:.4f} — bot may be losing money!")
+    
+    if alerts:
+        header = f"🦞 BTC Bot Edge Monitor ({current['hours_of_data']}h data)\n"
+        send_telegram(header + "\n".join(alerts))
+
+
+def main():
+    log("Edge monitor (live) starting...")
+    
+    running = True
+    def shutdown(sig, frame):
+        nonlocal running
+        log(f"Received signal {sig}, stopping...")
+        running = False
+    
+    signal.signal(signal.SIGINT, shutdown)
+    signal.signal(signal.SIGTERM, shutdown)
+    
+    previous = load_state()
+    
+    while running:
+        try:
+            log("Running edge analysis...")
+            # Capture stdout from the one-shot analysis
+            run_analysis()
+            
+            # Parse results
+            current = parse_edge_csv()
+            if current:
+                e90 = current.get('edge_90', {})
+                wr88 = current.get('wr_88', {})
+                log(f"Edge p90: {e90.get('current', 0):.4f}, "
+                    f"hours to zero: {e90.get('hours_to_zero', 999999):.1f}h, "
+                    f"WR: {wr88.get('current', 0):.0f}%, "
+                    f"data: {current['hours_of_data']}h")
+                
+                check_alerts(current, previous)
+                previous = current
+                save_state(current)
+            else:
+                log("Not enough data for analysis yet")
+        
+        except Exception as e:
+            log(f"Error in analysis cycle: {e}")
+            traceback.print_exc()
+        
+        # Sleep in small increments so we can catch signals
+        for _ in range(INTERVAL // 10):
+            if not running:
+                break
+            time.sleep(10)
+    
+    log("Edge monitor (live) stopped.")
+
+
+if __name__ == "__main__":
+    main()

@@ -1,0 +1,192 @@
+﻿"""Polymarket market discovery + real order-book data (read-only, no auth).
+
+Uses the public Gamma API to find the live "Bitcoin Up or Down" market for
+each timeframe, and the public CLOB API for real bid/ask books. No orders are
+ever sent - fills are simulated locally against the real book.
+"""
+import datetime as dt
+import json
+import threading
+import time
+from dataclasses import dataclass, field
+
+import requests
+
+GAMMA = "https://gamma-api.polymarket.com"
+CLOB = "https://clob.polymarket.com"
+
+# requests.Session is NOT thread-safe; engines, settle threads and the web
+# server all call this module concurrently, so each thread gets its own.
+_tls = threading.local()
+
+
+def _session() -> requests.Session:
+    s = getattr(_tls, "session", None)
+    if s is None:
+        s = _tls.session = requests.Session()
+    return s
+
+
+def _new_york(now_utc: dt.datetime) -> dt.datetime:
+    try:
+        from zoneinfo import ZoneInfo
+        return now_utc.astimezone(ZoneInfo("America/New_York"))
+    except Exception:
+        # rough DST fallback: EDT (UTC-4) mid-March..early Nov, else EST (UTC-5)
+        offset = -4 if 3 <= now_utc.month <= 10 else -5
+        return now_utc + dt.timedelta(hours=offset)
+
+
+@dataclass
+class Market:
+    timeframe: str
+    slug: str
+    title: str
+    window_start: float
+    window_end: float
+    token_up: str
+    token_down: str
+    price_to_beat: float | None = None
+    # real Polymarket taker-fee schedule (crypto_fees_v2):
+    #   fee = fee_rate * min(price, 1-price) ** fee_exponent * shares
+    fees_enabled: bool = False
+    fee_rate: float = 0.0
+    fee_exponent: float = 1.0
+    extra: dict = field(default_factory=dict)
+
+    def taker_fee(self, price: float, shares: float) -> float:
+        if not self.fees_enabled or shares <= 0:
+            return 0.0
+        return self.fee_rate * (min(price, 1.0 - price) ** self.fee_exponent) * shares
+
+    @property
+    def window_seconds(self) -> int:
+        return int(round(self.window_end - self.window_start))
+
+    def token_for(self, side: str) -> str:
+        return self.token_up if side == "Up" else self.token_down
+
+
+def _slugs_for(timeframe: str, now_ts: float) -> list[str]:
+    if timeframe == "5m":
+        start = int(now_ts // 300) * 300
+        return [f"btc-updown-5m-{start}"]
+    if timeframe == "15m":
+        start = int(now_ts // 900) * 900
+        return [f"btc-updown-15m-{start}"]
+    if timeframe == "1h":
+        ny = _new_york(dt.datetime.fromtimestamp(now_ts, dt.timezone.utc))
+        hour12 = ny.hour % 12 or 12
+        ampm = "am" if ny.hour < 12 else "pm"
+        month = ny.strftime("%B").lower()
+        base = f"bitcoin-up-or-down-{month}-{ny.day}"
+        tail = f"{hour12}{ampm}-et"
+        # year-qualified slug first: the bare slug can hit last year's market
+        return [f"{base}-{ny.year}-{tail}", f"{base}-{tail}"]
+    raise ValueError(f"unknown timeframe {timeframe}")
+
+
+def _parse_iso(s: str) -> float:
+    return dt.datetime.fromisoformat(s.replace("Z", "+00:00")).timestamp()
+
+
+def discover(timeframe: str, now_ts: float | None = None) -> Market | None:
+    """Find the Polymarket market covering the current window for a timeframe."""
+    now_ts = now_ts or time.time()
+    for slug in _slugs_for(timeframe, now_ts):
+        try:
+            r = _session().get(f"{GAMMA}/events", params={"slug": slug}, timeout=12)
+            events = r.json()
+        except Exception:
+            continue
+        if not events:
+            continue
+        ev = events[0]
+        markets = ev.get("markets") or []
+        if not markets:
+            continue
+        m = markets[0]
+        try:
+            outcomes = json.loads(m["outcomes"])
+            tokens = json.loads(m["clobTokenIds"])
+            end_ts = _parse_iso(m["endDate"])
+        except Exception:
+            continue
+        tok = dict(zip(outcomes, tokens))
+        if "Up" not in tok or "Down" not in tok:
+            continue
+        window = {"5m": 300, "15m": 900, "1h": 3600}[timeframe]
+        # the window must actually cover "now" (a bare hourly slug can
+        # resolve to a previous year's market)
+        if not (now_ts < end_ts <= now_ts + window + 60):
+            continue
+        if timeframe in ("5m", "15m"):
+            start_ts = float(slug.rsplit("-", 1)[-1])
+        else:
+            start_ts = end_ts - 3600
+        fees_enabled = bool(m.get("feesEnabled"))
+        schedule = m.get("feeSchedule") or {}
+        try:
+            fee_rate = float(schedule.get("rate", 0.0))
+            fee_exponent = float(schedule.get("exponent", 1.0))
+        except (TypeError, ValueError):
+            fee_rate, fee_exponent = 0.0, 1.0
+        return Market(
+            timeframe=timeframe,
+            slug=slug,
+            title=ev.get("title", slug),
+            window_start=start_ts,
+            window_end=end_ts,
+            token_up=tok["Up"],
+            token_down=tok["Down"],
+            fees_enabled=fees_enabled and fee_rate > 0,
+            fee_rate=fee_rate,
+            fee_exponent=fee_exponent,
+        )
+    return None
+
+
+def get_book(token_id: str) -> dict | None:
+    """Real order book for one outcome token: sorted bid/ask levels + stats."""
+    try:
+        r = _session().get(f"{CLOB}/book", params={"token_id": token_id}, timeout=12)
+        raw = r.json()
+        bids = sorted(
+            ((float(b["price"]), float(b["size"])) for b in raw.get("bids", [])),
+            key=lambda x: -x[0],
+        )
+        asks = sorted(
+            ((float(a["price"]), float(a["size"])) for a in raw.get("asks", [])),
+            key=lambda x: x[0],
+        )
+    except Exception:
+        return None
+    if not bids and not asks:
+        return None
+    bid = bids[0][0] if bids else None
+    ask = asks[0][0] if asks else None
+    mid = (bid + ask) / 2 if bid is not None and ask is not None else (bid or ask)
+    return {
+        "bids": bids,
+        "asks": asks,
+        "bid": bid,
+        "ask": ask,
+        "mid": mid,
+        "spread": (ask - bid) if bid is not None and ask is not None else None,
+    }
+
+
+def resolution(slug: str) -> str | None:
+    """'Up' / 'Down' once Polymarket has resolved the market, else None."""
+    try:
+        r = _session().get(f"{GAMMA}/events", params={"slug": slug}, timeout=12)
+        events = r.json()
+        m = events[0]["markets"][0]
+        outcomes = json.loads(m["outcomes"])
+        prices = [float(p) for p in json.loads(m["outcomePrices"])]
+    except Exception:
+        return None
+    for name, p in zip(outcomes, prices):
+        if p >= 0.99:
+            return name
+    return None

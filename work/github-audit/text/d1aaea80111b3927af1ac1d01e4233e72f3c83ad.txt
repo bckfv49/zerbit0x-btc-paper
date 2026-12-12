@@ -1,0 +1,173 @@
+"""
+Model B trainer — fit the LightGBM market-flow model on recorded
+`model_b_samples`. The Phase-3 analogue of training/train.py.
+
+    python -m training.train_b [--valid-frac 0.2] [--min-samples 3000]
+
+Pipeline:
+  1. Load LABELED Model B samples (chronological) from model_b_samples.
+  2. Time-split into train / out-of-sample validation.
+  3. Fit LightGBM binary classifier (P(token mid up over horizon)) with early
+     stopping on the validation fold.
+  4. Isotonic-calibrate — the confirm-threshold gate needs calibrated
+     probabilities (a 0.60 must really win ~60%).
+  5. Report logloss / AUC / Brier vs a naive base-rate baseline.
+  6. Serialize booster + calibration + metadata to models/market_flow_lgbm.*.
+
+The saved artifact is picked up automatically by
+model.market_flow.get_market_flow_model() on the next bot restart — see
+model/market_flow_lgbm.py.
+
+⚠️ Do NOT ship a model trained on a few hundred samples. Model B samples
+accumulate faster than Model A (one row per token per MODELB_SNAPSHOT_INTERVAL),
+but still wait for a few thousand LABELED rows across varied books.
+"""
+import argparse
+import json
+import logging
+import os
+from datetime import datetime, timezone
+
+import numpy as np
+from sklearn.isotonic import IsotonicRegression
+from sklearn.metrics import log_loss, roc_auc_score, brier_score_loss
+
+from training import dataset_b as ds_mod
+from model.feature_spec_b import MODELB_FEATURE_COLUMNS
+from utils.logger import setup_logging
+
+log = logging.getLogger(__name__)
+
+_MODELS_DIR = os.path.join(os.path.dirname(os.path.dirname(__file__)), "models")
+BOOSTER_PATH = os.path.join(_MODELS_DIR, "market_flow_lgbm.txt")
+META_PATH = os.path.join(_MODELS_DIR, "market_flow_lgbm.meta.json")
+
+_DEFAULT_PARAMS = {
+    "objective": "binary",
+    "metric": "binary_logloss",
+    "boosting_type": "gbdt",
+    "num_leaves": 31,
+    "learning_rate": 0.03,
+    "feature_fraction": 0.8,
+    "bagging_fraction": 0.8,
+    "bagging_freq": 1,
+    "min_data_in_leaf": 50,
+    "lambda_l1": 0.5,
+    "lambda_l2": 0.5,
+    "verbose": -1,
+}
+
+
+def _baseline_logloss(y_train, y_valid) -> float | None:
+    """Logloss of the naive constant predictor (train up-rate) — the bar the
+    model must beat. There's no market price for a mid-move, so the base rate
+    is the honest baseline."""
+    if len(y_train) < 10:
+        return None
+    p = float(np.clip(np.mean(y_train), 1e-6, 1 - 1e-6))
+    preds = np.full(len(y_valid), p)
+    return float(log_loss(y_valid, preds, labels=[0, 1]))
+
+
+def _three_way_split(full, frac: float):
+    """Chronological train / calib / test split (calib and test each ≈`frac` of
+    the whole). Trees fit on train + early-stop on calib, the isotonic
+    calibrator is fit on calib, and ALL reported metrics are computed on test —
+    data neither the trees nor the calibrator ever touched.
+
+    Closes the calibration leak: previously isotonic was fit on the same
+    validation rows it was then scored on, so its flexible fit bent through
+    those exact points and reported a logloss better than the model's true
+    out-of-sample skill. Held-out test → honest numbers."""
+    head, test = ds_mod.time_split(full, frac)
+    inner = frac / (1.0 - frac)         # size calib to ≈`frac` of the original
+    train, calib = ds_mod.time_split(head, inner)
+    return train, calib, test
+
+
+def train(valid_frac: float = 0.2, min_samples: int = 3000, num_rounds: int = 2000) -> dict:
+    import lightgbm as lgb  # imported here so the rest of the repo doesn't need it installed
+
+    full = ds_mod.load()
+    if len(full) < min_samples:
+        raise RuntimeError(f"样本量 {len(full)} < 最小要求 {min_samples} — 继续积累数据后再训练")
+
+    train_ds, calib_ds, test_ds = _three_way_split(full, valid_frac)
+
+    lgb_train = lgb.Dataset(train_ds.X, label=train_ds.y, feature_name=MODELB_FEATURE_COLUMNS)
+    lgb_calib = lgb.Dataset(calib_ds.X, label=calib_ds.y, reference=lgb_train)
+
+    booster = lgb.train(
+        _DEFAULT_PARAMS, lgb_train, num_boost_round=num_rounds,
+        valid_sets=[lgb_calib], valid_names=["calib"],
+        callbacks=[lgb.early_stopping(100), lgb.log_evaluation(50)],
+    )
+
+    # Fit the isotonic calibrator on calib, then evaluate everything on the
+    # held-out test fold (unseen by both trees and calibrator) — honest numbers.
+    raw_calib = booster.predict(calib_ds.X, num_iteration=booster.best_iteration)
+    iso = IsotonicRegression(out_of_bounds="clip")
+    iso.fit(raw_calib, calib_ds.y)
+
+    raw_test = booster.predict(test_ds.X, num_iteration=booster.best_iteration)
+    cal_test = iso.predict(raw_test)
+
+    metrics = {
+        "n_total": len(full), "n_train": len(train_ds),
+        "n_calib": len(calib_ds), "n_test": len(test_ds),
+        "up_rate": float(full.y.mean()),
+        "logloss_raw": float(log_loss(test_ds.y, np.clip(raw_test, 1e-6, 1 - 1e-6), labels=[0, 1])),
+        "logloss_calibrated": float(log_loss(test_ds.y, np.clip(cal_test, 1e-6, 1 - 1e-6), labels=[0, 1])),
+        "auc": float(roc_auc_score(test_ds.y, raw_test)) if test_ds.y.nunique() > 1 else None,
+        "brier": float(brier_score_loss(test_ds.y, cal_test)),
+        "logloss_baserate_baseline": _baseline_logloss(train_ds.y, test_ds.y),
+        "best_iteration": booster.best_iteration,
+    }
+
+    os.makedirs(_MODELS_DIR, exist_ok=True)
+    booster.save_model(BOOSTER_PATH, num_iteration=booster.best_iteration)
+    cal_x = [float(v) for v in iso.X_thresholds_]
+    cal_y = [float(v) for v in iso.y_thresholds_]
+    meta = {
+        "kind": "lgbm-flow-v1",
+        "trained_at": datetime.now(timezone.utc).isoformat(),
+        "feature_columns": MODELB_FEATURE_COLUMNS,
+        "calibration": {"type": "isotonic", "x": cal_x, "y": cal_y},
+        "metrics": metrics,
+        "params": _DEFAULT_PARAMS,
+    }
+    with open(META_PATH, "w", encoding="utf-8") as f:
+        json.dump(meta, f, indent=2, ensure_ascii=False)
+
+    log.info("=" * 60)
+    log.info(f"Model B 训练完成 → {BOOSTER_PATH}")
+    log.info(f"  [指标均在留出 test 段计算, n_test={metrics['n_test']} — 树和校准器都没见过]")
+    log.info(f"  raw logloss = {metrics['logloss_raw']:.4f}  "
+             f"校准后 logloss = {metrics['logloss_calibrated']:.4f}  "
+             f"(base-rate 基线 = {metrics['logloss_baserate_baseline']})")
+    log.info(f"  AUC = {metrics['auc']}  Brier = {metrics['brier']:.4f}")
+    if metrics["logloss_baserate_baseline"] is not None and \
+       metrics["logloss_calibrated"] >= metrics["logloss_baserate_baseline"]:
+        log.warning("  ⚠️ Model B logloss 未跑赢 base-rate 基线 — 盘口微观结构目前没有可预测的"
+                    "短期方向，不要用它做闸门，继续积累数据/迭代特征。")
+    log.info("  特征重要度 (top10):")
+    imp = sorted(zip(MODELB_FEATURE_COLUMNS, booster.feature_importance(importance_type="gain")),
+                 key=lambda x: -x[1])
+    for name, gain in imp[:10]:
+        log.info(f"    {name:28s} {gain:.0f}")
+    log.info("=" * 60)
+    return meta
+
+
+def main() -> None:
+    setup_logging()
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--valid-frac", type=float, default=0.2)
+    ap.add_argument("--min-samples", type=int, default=3000)
+    ap.add_argument("--rounds", type=int, default=2000)
+    args = ap.parse_args()
+    train(valid_frac=args.valid_frac, min_samples=args.min_samples, num_rounds=args.rounds)
+
+
+if __name__ == "__main__":
+    main()

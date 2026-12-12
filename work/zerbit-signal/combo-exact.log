@@ -1,0 +1,22 @@
+{
+  phase: 'exact',
+  coverage: {
+    archived: 288,
+    firstWindow: 1796774400,
+    lastWindow: 1796860500,
+    expected: 288,
+    first90s: 288,
+    lateBook: 285,
+    makerWalletWindows: 51,
+    takerWalletWindows: 51,
+    takerWithNoPreviousMakerWindows: 52,
+    makerComparableWalletWindows: 51,
+    takerComparableWalletWindows: 51
+  }
+}
+┌─────────┬─────────────────┬───────┬─────────┬───────┬────────┬────────┬────────┬────────┬─────────┬───────┬───────┐
+│ (index) │ name            │ posts │ windows │ fills │ pnl    │ dd     │ stress │ wallet │ overlap │ match │ extra │
+├─────────┼─────────────────┼───────┼─────────┼───────┼────────┼────────┼────────┼────────┼─────────┼───────┼───────┤
+│ 0       │ 'taker-control' │ 0     │ 142     │ 218   │ -29.49 │ 107.68 │ -99.03 │ 51     │ 46      │ 27    │ 115   │
+│ 1       │ 'three-factor'  │ 0     │ 141     │ 217   │ -47.75 │ 112.76 │ -93.74 │ 51     │ 45      │ 25    │ 116   │
+└─────────┴─────────────────┴───────┴─────────┴───────┴────────┴────────┴────────┴────────┴─────────┴───────┴───────┘

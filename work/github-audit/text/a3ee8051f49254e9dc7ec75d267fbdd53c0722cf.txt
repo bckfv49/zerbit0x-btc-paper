@@ -1,0 +1,170 @@
+"""
+Module 7 — Decision Engine.
+
+Ties the whole pipeline together for one market and produces a TradeDecision:
+
+  features → fair_prob → edge → regime(threshold mult) → order-flow gate
+  → timing gate → confidence tier → Kelly sizing → BUY | PASS
+
+Philosophy from the spec: hundreds of opportunities a day, only a handful pass.
+Every gate can only REMOVE trades; nothing here manufactures a signal.
+"""
+import logging
+from dataclasses import dataclass
+from typing import Optional
+
+from config import (
+    TradeDecision,
+    TIMING_MIN_ELAPSED,
+    TIMING_MAX_ELAPSED,
+    DECISION_MIN_CONFIDENCE,
+    MARKET_DURATION_SECONDS,
+    MODELB_ENABLED,
+    MODELB_CONFIRM_THRESHOLD,
+    MODELB_MIN_COMPLETENESS,
+)
+from features import engine as feature_engine
+from model.fair_probability import get_model
+from model import edge as edge_engine
+from model.market_flow import get_market_flow_model
+from model.feature_spec_b import live_features
+from flow import regime as regime_mod
+from flow import order_flow
+from execution import position_sizing
+from execution.risk import get_state
+
+log = logging.getLogger(__name__)
+
+_CONF_RANK = {"LOW": 0, "MED": 1, "HIGH": 2}
+
+
+@dataclass
+class _GateResult:
+    """Unified confirmation gate result (Model B learned gate, or rule-based
+    fallback). Exposes `.confirmed`/`.reason` so the rest of the engine is
+    agnostic to which gate ran."""
+    confirmed: bool
+    reason: str
+    model_b_prob: Optional[float] = None
+    kind: str = "rule"
+
+
+def _flow_gate(side: str, side_book, token_id: str, fv, prob_up: float,
+               market_prob_up: Optional[float]) -> _GateResult:
+    """Confirm/veto + time the entry. Phase-3 default: Model B (market flow)
+    predicts P(the side token's mid rises over the next horizon) and confirms
+    only when that clears MODELB_CONFIRM_THRESHOLD — i.e. the book is about to
+    move our way (决定 买不买 / 何时买). Falls back to the rule-based order-flow
+    gate when Model B is disabled, the book is missing, or the microstructure
+    features are too incomplete to trust."""
+    if MODELB_ENABLED and side_book is not None:
+        try:
+            feats, completeness = live_features(
+                token_id, side_book,
+                seconds_to_resolution=fv.seconds_to_resolution,
+                time_progress=fv.time_progress,
+                model_prob_up=prob_up, market_prob_up=market_prob_up)
+            if completeness >= MODELB_MIN_COMPLETENESS:
+                model_b = get_market_flow_model()
+                prob = model_b.predict(feats)["prob_up_move"]
+                confirmed = prob >= MODELB_CONFIRM_THRESHOLD
+                rel = "≥" if confirmed else "<"
+                reason = (f"Model B P(up)={prob:.2f} {rel} {MODELB_CONFIRM_THRESHOLD} "
+                          f"({model_b.kind})")
+                return _GateResult(confirmed, reason, model_b_prob=prob, kind=model_b.kind)
+        except Exception as exc:
+            log.debug(f"Model B 闸门异常，回退规则型盘口: {exc}")
+
+    of = order_flow.check(side, side_book)
+    return _GateResult(of.confirmed, of.reason, kind="rule")
+
+
+def _confidence(edge_res, gate_res, fv, regime: str) -> str:
+    ratio = edge_res.edge / edge_res.threshold if edge_res.threshold else 0.0
+    if (ratio >= 2.0 and fv.completeness >= 0.8 and gate_res.confirmed
+            and regime in ("TREND", "NORMAL")):
+        return "HIGH"
+    if ratio >= 1.3 and gate_res.confirmed and fv.completeness >= 0.6:
+        return "MED"
+    return "LOW"
+
+
+def evaluate(market, yes_book, no_book) -> TradeDecision:
+    """Run the full pipeline for one market. Returns a TradeDecision whose
+    should_trade flag is the final verdict; skip_reason explains a PASS."""
+    mid = market.market_id[:10]
+    elapsed = market.elapsed_seconds
+    remaining = market.remaining_seconds
+
+    def passd(reason: str, **extra) -> TradeDecision:
+        return TradeDecision(should_trade=False, side="", market_id=market.market_id,
+                             token_id="", entry_price=0.0, fair_prob=0.0, market_prob=0.0,
+                             edge=0.0, confidence="LOW", trade_size_usd=0.0,
+                             market_end_ts=market.end_timestamp, skip_reason=reason,
+                             details=extra)
+
+    # ── Timing gate ──
+    if elapsed < TIMING_MIN_ELAPSED:
+        return passd(f"时机过早 {elapsed:.0f}s<{TIMING_MIN_ELAPSED}s")
+    if elapsed > TIMING_MAX_ELAPSED:
+        return passd(f"时机过晚 {elapsed:.0f}s>{TIMING_MAX_ELAPSED}s")
+
+    if yes_book is None or no_book is None:
+        return passd("订单簿缺失")
+
+    # ── Features → fair probability ──
+    fv = feature_engine.build(remaining)
+    # market's own implied P(up) from the YES ask, for shrinkage
+    market_prob_up = yes_book.best_ask if yes_book.best_ask is not None else None
+    pred = get_model().predict(fv, market_prob=market_prob_up)
+    prob_up = pred["prob_up"]
+
+    # ── Regime (may hard-skip; else gives threshold multiplier) ──
+    pm_depth = (yes_book.total_depth() + no_book.total_depth())
+    regime, mult, regime_details = regime_mod.classify(fv, pm_depth)
+    if mult is None:
+        return passd(f"Regime={regime} 不交易", regime=regime, **regime_details)
+
+    # ── Edge ──
+    edge_res = edge_engine.compute(prob_up, yes_book, no_book, fv.atr_pct, threshold_mult=mult)
+    if not edge_res.has_edge:
+        return passd(f"Edge不足: {edge_res.reason}", regime=regime,
+                     fair_prob=prob_up, edge=edge_res.edge, threshold=edge_res.threshold)
+
+    side = edge_res.side
+    side_book = yes_book if side == "YES" else no_book
+    token_id = market.yes_token_id if side == "YES" else market.no_token_id
+
+    # ── Confirmation + timing gate (Model B market flow, rule-based fallback) ──
+    gate = _flow_gate(side, side_book, token_id, fv, prob_up, market_prob_up)
+    if not gate.confirmed:
+        return passd(f"盘口未确认: {gate.reason}", regime=regime, side=side,
+                     fair_prob=edge_res.fair_prob, edge=edge_res.edge,
+                     model_b_prob=gate.model_b_prob)
+
+    # ── Confidence tier ──
+    conf = _confidence(edge_res, gate, fv, regime)
+    if _CONF_RANK[conf] < _CONF_RANK[DECISION_MIN_CONFIDENCE]:
+        return passd(f"置信度不足 {conf}<{DECISION_MIN_CONFIDENCE}", regime=regime,
+                     side=side, edge=edge_res.edge, confidence=conf)
+
+    # ── Kelly sizing ──
+    state = get_state()
+    equity = state.balance if state.balance > 0 else 0.0
+    sizing = position_sizing.kelly_stake(edge_res.fair_prob, edge_res.entry_price, equity)
+    if sizing["stake"] <= 0:
+        return passd(f"仓位为0: {sizing['reason']}", regime=regime, side=side,
+                     edge=edge_res.edge, confidence=conf)
+
+    return TradeDecision(
+        should_trade=True, side=side, market_id=market.market_id, token_id=token_id,
+        entry_price=edge_res.entry_price, fair_prob=edge_res.fair_prob,
+        market_prob=edge_res.market_prob, edge=edge_res.edge, confidence=conf,
+        trade_size_usd=sizing["stake"], market_end_ts=market.end_timestamp, regime=regime,
+        tick_size=side_book.tick_size, min_order_size=side_book.min_order_size or 0.0,
+        neg_risk=bool(side_book.neg_risk),
+        details={"prob_up": prob_up, "kelly": sizing, "flow_gate": gate.reason,
+                 "model_b_prob": gate.model_b_prob, "model_b_kind": gate.kind,
+                 "atr_pct": fv.atr_pct, "completeness": fv.completeness,
+                 "contributions": pred["contributions"]},
+    )

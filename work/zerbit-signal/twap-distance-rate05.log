@@ -1,0 +1,23 @@
+{
+  phase: 'nov',
+  coverage: {
+    archived: 759,
+    firstWindow: 1794873600,
+    lastWindow: 1795132500,
+    expected: 864,
+    first90s: 234,
+    lateBook: 594,
+    makerWalletWindows: 89,
+    takerWalletWindows: 205,
+    takerWithNoPreviousMakerWindows: 209,
+    makerComparableWalletWindows: 33,
+    takerComparableWalletWindows: 183
+  }
+}
+┌─────────┬────────────────────────────┬───────┬─────────┬───────┬────────┬───────┬────────┬────────┬─────────┬───────┬───────┐
+│ (index) │ name                       │ posts │ windows │ fills │ pnl    │ dd    │ stress │ wallet │ overlap │ match │ extra │
+├─────────┼────────────────────────────┼───────┼─────────┼───────┼────────┼───────┼────────┼────────┼─────────┼───────┼───────┤
+│ 0       │ 'taker-control'            │ 0     │ 146     │ 203   │ 94.75  │ 63.15 │ -84.56 │ 205    │ 75      │ 46    │ 100   │
+│ 1       │ 'taker-twap'               │ 0     │ 71      │ 88    │ -31.01 │ 49.38 │ -41.26 │ 205    │ 35      │ 17    │ 54    │
+│ 2       │ 'taker-twap-distance-time' │ 0     │ 59      │ 68    │ 45.85  │ 31.98 │ -59.13 │ 205    │ 27      │ 15    │ 44    │
+└─────────┴────────────────────────────┴───────┴─────────┴───────┴────────┴───────┴────────┴────────┴─────────┴───────┴───────┘

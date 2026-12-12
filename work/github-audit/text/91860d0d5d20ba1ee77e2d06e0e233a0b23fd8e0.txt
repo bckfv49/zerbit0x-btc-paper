@@ -1,0 +1,111 @@
+-- BTC 15-min probability-bot schema.
+-- Applied idempotently by storage.db.init_schema() on startup.
+
+CREATE TABLE IF NOT EXISTS positions (
+    id              BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+    order_id        VARCHAR(80)  NOT NULL,       -- 80: real CLOB ids are 0x+64hex=66 chars
+    market_id       VARCHAR(128) NOT NULL,
+    token_id        VARCHAR(128) NOT NULL,
+    side            ENUM('YES','NO') NOT NULL,   -- YES=Up, NO=Down
+    mode            ENUM('paper','live') NOT NULL,
+    status          ENUM('OPEN','CLOSED') NOT NULL DEFAULT 'OPEN',
+
+    entry_price     DECIMAL(10,4) NOT NULL,
+    shares          DECIMAL(18,4) NOT NULL,
+    usd_size        DECIMAL(10,2) NOT NULL,
+
+    -- Decision provenance (replaces the 5m bot's combined_score/filter_scores)
+    fair_prob       DECIMAL(6,4)  NULL,          -- model P(win) for this side
+    edge            DECIMAL(6,4)  NULL,
+    confidence      ENUM('LOW','MED','HIGH') NULL,
+    regime          VARCHAR(16)   NULL,
+    decision_meta   JSON          NULL,          -- kelly, contributions, orderflow, etc.
+
+    opened_at       DATETIME(3) NOT NULL,
+    market_end_ts   DATETIME(3) NULL,
+
+    exit_price      DECIMAL(10,4) NULL,
+    closed_at       DATETIME(3) NULL,
+    exit_reason     VARCHAR(32) NULL,
+
+    pnl DECIMAL(14,6) AS (
+        CASE WHEN exit_price IS NULL THEN NULL
+             ELSE ROUND((exit_price - entry_price) * shares, 6) END
+    ) STORED,
+    result ENUM('WIN','LOSS') AS (
+        CASE WHEN exit_price IS NULL THEN NULL
+             WHEN (exit_price - entry_price) * shares > 0 THEN 'WIN'
+             ELSE 'LOSS' END
+    ) STORED,
+
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+
+    UNIQUE KEY uk_order_id (order_id),
+    KEY idx_status (status),
+    KEY idx_closed_at (closed_at)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+-- ML training set (Module 9). One row per feature snapshot; labeled after the
+-- market resolves. This is what the Phase 2 LightGBM trainer reads.
+CREATE TABLE IF NOT EXISTS ml_samples (
+    id              BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+    ts              DATETIME(3) NOT NULL,        -- snapshot time
+    market_id       VARCHAR(128) NOT NULL,
+    market_end_ts   DATETIME(3) NOT NULL,
+    window_start_ts DATETIME(3) NOT NULL,
+    seconds_to_resolution DECIMAL(8,2) NOT NULL,
+    ref_price       DECIMAL(18,4) NULL,          -- BTC spot at snapshot
+    model_prob_up   DECIMAL(6,4) NULL,           -- heuristic model's P(up) at snapshot
+    market_prob_up  DECIMAL(6,4) NULL,           -- market implied P(up) at snapshot
+    features        JSON NOT NULL,               -- full FeatureVector.to_dict()
+
+    -- Filled by recorder.label_resolved() once the window resolves:
+    label_up        TINYINT NULL,                -- 1 = BTC finished up over window, 0 = down
+    forward_return  DECIMAL(10,6) NULL,          -- realised return over the window
+    label_status    ENUM('PENDING','LABELED','UNLABELABLE') NOT NULL DEFAULT 'PENDING',
+
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    KEY idx_label_status (label_status),
+    KEY idx_market_end (market_end_ts)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+-- Model B training set (Phase 3, market-flow microstructure). One row per token
+-- book snapshot; labeled after MODELB_HORIZON_SECONDS with the token's realised
+-- mid move. Parallels ml_samples but keyed on the Polymarket book, not BTC spot.
+CREATE TABLE IF NOT EXISTS model_b_samples (
+    id              BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+    ts              DATETIME(3) NOT NULL,        -- snapshot time
+    market_id       VARCHAR(128) NOT NULL,
+    token_id        VARCHAR(128) NOT NULL,       -- the specific outcome token snapshotted
+    side            ENUM('YES','NO') NOT NULL,   -- which outcome this token is
+    market_end_ts   DATETIME(3) NOT NULL,
+    seconds_to_resolution DECIMAL(8,2) NOT NULL,
+    horizon_seconds DECIMAL(8,2) NOT NULL,       -- label look-forward horizon (e.g. 60)
+    mid_at_snapshot DECIMAL(10,6) NULL,          -- token mid at snapshot
+    model_prob_up   DECIMAL(6,4) NULL,           -- Model A P(up) at snapshot (context)
+    market_prob_up  DECIMAL(6,4) NULL,           -- market implied P(up) at snapshot (context)
+    features        JSON NOT NULL,               -- Model B feature dict (book microstructure)
+
+    -- Filled by recorder_b.label_b_matured() once the horizon elapses:
+    label_up_move   TINYINT NULL,                -- 1 = mid rose over horizon, 0 = fell/flat
+    forward_mid_return DECIMAL(12,8) NULL,        -- realised mid return over the horizon
+    label_status    ENUM('PENDING','LABELED','UNLABELABLE') NOT NULL DEFAULT 'PENDING',
+
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    KEY idx_label_status (label_status),
+    KEY idx_ts (ts)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE IF NOT EXISTS logs (
+    id         BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+    ts         DATETIME(3) NOT NULL,
+    line       TEXT NOT NULL,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE IF NOT EXISTS account_state (
+    id         TINYINT UNSIGNED PRIMARY KEY DEFAULT 1,
+    balance    DECIMAL(14,4) NOT NULL,
+    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;

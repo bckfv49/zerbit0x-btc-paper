@@ -1,0 +1,285 @@
+import csv
+import logging
+import os
+import time
+
+from config import (
+    STALE_ORDER_SECONDS,
+    DRY_RUN,
+    MIN_ORDER_SIZE,
+    MIN_ORDER_DOLLARS,
+    KELLY_FRACTION,
+    MAX_POSITION_FRACTION,
+)
+from model import calc_probability, calc_fee
+from market import PolymarketClient, Window
+from price_feed import BinanceFeed
+
+logger = logging.getLogger(__name__)
+
+TRADE_LOG = os.path.join(os.path.dirname(__file__), "logs", "trades.csv")
+TRADE_FIELDS = [
+    "timestamp", "window", "strategy", "side", "entry_price", "shares",
+    "tau_at_entry", "sigma_at_entry", "p_at_entry", "s0", "s_final",
+    "result", "pnl",
+]
+
+STRATEGIES = {
+    "conservative": {"p_entry": 0.90, "margin": 0.05, "min_tau": 120},
+    "aggressive": {"p_entry": 0.75, "margin": 0.05, "min_tau": 60},
+}
+
+
+def _log_trade(row: dict):
+    os.makedirs(os.path.dirname(TRADE_LOG), exist_ok=True)
+    write_header = not os.path.exists(TRADE_LOG)
+    with open(TRADE_LOG, "a", newline="") as f:
+        w = csv.DictWriter(f, fieldnames=TRADE_FIELDS)
+        if write_header:
+            w.writeheader()
+        w.writerow(row)
+
+
+class Position:
+    def __init__(self, side: str, token_id: str, price: float, size: float,
+                 order_id: str, tau: float = 0, sigma: float = 0, p_model: float = 0):
+        self.side = side
+        self.token_id = token_id
+        self.entry_price = price
+        self.size = size
+        self.order_id = order_id
+        self.placed_at = time.time()
+        self.tau_at_entry = tau
+        self.sigma_at_entry = sigma
+        self.p_at_entry = p_model
+
+
+class SubStrategy:
+    def __init__(self, name: str, p_entry: float, margin: float, min_tau: float):
+        self.name = name
+        self.p_entry = p_entry
+        self.margin = margin
+        self.min_tau = min_tau
+        self.position: Position | None = None
+        self.stats = {"wins": 0, "losses": 0, "skipped": 0, "total_pnl": 0.0}
+
+    def summary(self) -> str:
+        total = self.stats["wins"] + self.stats["losses"]
+        wr = self.stats["wins"] / total * 100 if total > 0 else 0
+        return (
+            f"[{self.name}] W:{self.stats['wins']} L:{self.stats['losses']} "
+            f"S:{self.stats['skipped']} WR:{wr:.0f}% PnL:${self.stats['total_pnl']:.2f}"
+        )
+
+
+class Strategy:
+    def __init__(self, feed: BinanceFeed, client: PolymarketClient):
+        self.feed = feed
+        self.client = client
+        self.window: Window | None = None
+        self.start_price: float | None = None
+        self.bankroll: float = 0.0
+        self._last_log: float = 0
+        self.subs: list[SubStrategy] = []
+        for name, params in STRATEGIES.items():
+            self.subs.append(SubStrategy(name, **params))
+
+    def set_window(self, window: Window, start_price: float):
+        self.window = window
+        self.start_price = start_price
+        for sub in self.subs:
+            sub.position = None
+        logger.info(
+            f"Window {window.slug} | S0={start_price:.2f} | "
+            f"ends in {window.tau:.0f}s"
+        )
+
+    def update_bankroll(self, balance: float):
+        if DRY_RUN:
+            self.bankroll = max(balance, 50.0)
+        else:
+            self.bankroll = balance
+
+    def tick(self):
+        if not self.window or not self.start_price:
+            return
+        if self.window.is_expired:
+            self._handle_expiry()
+            return
+
+        btc = self.feed.get_price()
+        sigma = self.feed.get_sigma()
+        if btc is None or sigma is None:
+            return
+
+        tau = self.window.tau
+        book = self.client.get_book(self.window)
+        if book is None:
+            return
+
+        p_up = calc_probability(self.start_price, btc, tau, sigma)
+        p_down = 1.0 - p_up
+
+        now = time.time()
+        if now - self._last_log >= 10:
+            delta = btc - self.start_price
+            positioned = sum(1 for s in self.subs if s.position)
+            logger.info(
+                f"BTC={btc:.2f} d={delta:+.2f} tau={tau:.0f}s "
+                f"sig={sigma:.6f} P_up={p_up:.3f} P_dn={p_down:.3f} | "
+                f"bid_up={book['bid_up']} ask_up={book['ask_up']} "
+                f"bid_dn={book['bid_down']} ask_dn={book['ask_down']} | "
+                f"{positioned}/{len(self.subs)} positioned"
+            )
+            self._last_log = now
+
+        for sub in self.subs:
+            if sub.position:
+                self._manage_position(sub)
+            else:
+                self._try_entry(sub, p_up, p_down, book, tau, sigma)
+
+    def _try_entry(self, sub: SubStrategy, p_up: float, p_down: float,
+                   book: dict, tau: float, sigma: float):
+        if tau < sub.min_tau:
+            return
+
+        best_side = None
+        best_edge = 0
+        best_price = 0
+        best_token = ""
+
+        ask_up = book["ask_up"]
+        if ask_up is not None and ask_up < 0.99:
+            cost_up = ask_up + calc_fee(ask_up)
+            taker_edge_up = p_up - cost_up
+            if taker_edge_up > best_edge:
+                best_side = "UP"
+                best_edge = taker_edge_up
+                best_price = ask_up
+                best_token = self.window.token_id_up
+
+        ask_down = book["ask_down"]
+        if ask_down is not None and ask_down < 0.99:
+            cost_down = ask_down + calc_fee(ask_down)
+            taker_edge_down = p_down - cost_down
+            if taker_edge_down > best_edge:
+                best_side = "DOWN"
+                best_edge = taker_edge_down
+                best_price = ask_down
+                best_token = self.window.token_id_down
+
+        if best_side and best_edge >= 0.02:
+            shares = self._calc_size(best_edge, best_price)
+            if shares >= MIN_ORDER_SIZE:
+                p_model = p_up if best_side == "UP" else p_down
+                logger.info(
+                    f"[{sub.name}] TAKER {best_side} | edge={best_edge:.3f} "
+                    f"ask={best_price} shares={shares} tau={tau:.0f}s"
+                )
+                if not DRY_RUN:
+                    oid = self.client.place_limit_buy(best_token, best_price, shares)
+                    if oid:
+                        sub.position = Position(best_side, best_token, best_price, shares, oid, tau, sigma, p_model)
+                else:
+                    sub.position = Position(best_side, best_token, best_price, shares, "dry", tau, sigma, p_model)
+                return
+
+        maker_side = None
+        maker_p = 0
+        maker_token = ""
+        if p_up >= sub.p_entry:
+            maker_side = "UP"
+            maker_p = p_up
+            maker_token = self.window.token_id_up
+        elif p_down >= sub.p_entry:
+            maker_side = "DOWN"
+            maker_p = p_down
+            maker_token = self.window.token_id_down
+
+        if maker_side:
+            bid_price = round(maker_p - sub.margin, 2)
+            bid_price = max(0.01, min(bid_price, 0.95))
+            edge = maker_p - bid_price
+            if edge >= sub.margin:
+                shares = self._calc_size(edge, bid_price)
+                if shares >= MIN_ORDER_SIZE:
+                    logger.info(
+                        f"[{sub.name}] MAKER {maker_side} | P={maker_p:.3f} "
+                        f"bid={bid_price} edge={edge:.3f} shares={shares} tau={tau:.0f}s"
+                    )
+                    if not DRY_RUN:
+                        oid = self.client.place_limit_buy(maker_token, bid_price, shares)
+                        if oid:
+                            sub.position = Position(maker_side, maker_token, bid_price, shares, oid, tau, sigma, maker_p)
+                    else:
+                        sub.position = Position(maker_side, maker_token, bid_price, shares, "dry", tau, sigma, maker_p)
+
+    def _manage_position(self, sub: SubStrategy):
+        pos = sub.position
+        if pos.order_id == "dry":
+            return
+        if time.time() - pos.placed_at > STALE_ORDER_SECONDS * 2:
+            logger.info(f"[{sub.name}] Stale order, cancelling {pos.order_id}")
+            self.client.cancel_order(pos.order_id)
+            sub.position = None
+
+    def _handle_expiry(self):
+        btc = self.feed.get_price()
+        for sub in self.subs:
+            if sub.position:
+                if btc and self.start_price:
+                    btc_went_up = btc >= self.start_price
+                    won = (sub.position.side == "UP" and btc_went_up) or \
+                          (sub.position.side == "DOWN" and not btc_went_up)
+                    if won:
+                        profit = (1.0 - sub.position.entry_price) * sub.position.size
+                        sub.stats["wins"] += 1
+                    else:
+                        profit = -(sub.position.entry_price * sub.position.size)
+                        sub.stats["losses"] += 1
+                    sub.stats["total_pnl"] += profit
+                    result = "WIN" if won else "LOSS"
+                    logger.info(
+                        f"[{sub.name}] {result} {sub.position.side} | "
+                        f"entry={sub.position.entry_price} pnl=${profit:+.2f}"
+                    )
+                    _log_trade({
+                        "timestamp": time.strftime("%Y-%m-%d %H:%M:%S"),
+                        "window": self.window.slug if self.window else "",
+                        "strategy": sub.name,
+                        "side": sub.position.side,
+                        "entry_price": sub.position.entry_price,
+                        "shares": sub.position.size,
+                        "tau_at_entry": round(sub.position.tau_at_entry, 0),
+                        "sigma_at_entry": round(sub.position.sigma_at_entry, 8),
+                        "p_at_entry": round(sub.position.p_at_entry, 3),
+                        "s0": round(self.start_price, 2),
+                        "s_final": round(btc, 2),
+                        "result": result,
+                        "pnl": round(profit, 2),
+                    })
+            else:
+                sub.stats["skipped"] += 1
+            sub.position = None
+
+        self.window = None
+        self.start_price = None
+
+    def _calc_size(self, edge: float, price: float) -> float:
+        if edge <= 0 or price <= 0 or self.bankroll <= 0:
+            return 0
+        f = edge / (1.0 - price) if price < 1 else 0
+        f *= KELLY_FRACTION
+        f = min(f, MAX_POSITION_FRACTION)
+        dollars = self.bankroll * f
+        shares = dollars / price
+        shares = max(shares, MIN_ORDER_SIZE)
+        if shares * price > self.bankroll * MAX_POSITION_FRACTION:
+            return 0
+        if shares * price < MIN_ORDER_DOLLARS:
+            return 0
+        return round(shares, 1)
+
+    def summary(self) -> str:
+        return " | ".join(sub.summary() for sub in self.subs)

@@ -1,0 +1,177 @@
+"""Live BTC price feed with multi-exchange fallback (Binance -> Coinbase -> Kraken).
+
+Real prices, polled every couple of seconds. Also provides historical kline
+lookups used to determine each market's "price to beat" and to settle windows.
+"""
+import math
+import threading
+import time
+from collections import deque
+
+import requests
+
+BINANCE_TICKER = "https://api.binance.com/api/v3/ticker/price?symbol=BTCUSDT"
+BINANCE_KLINES = "https://api.binance.com/api/v3/klines"
+COINBASE_SPOT = "https://api.coinbase.com/v2/prices/BTC-USD/spot"
+KRAKEN_TICKER = "https://api.kraken.com/0/public/Ticker?pair=XBTUSD"
+
+_KLINE_INTERVALS = {300: "5m", 900: "15m", 3600: "1h"}
+
+
+class PriceFeed(threading.Thread):
+    def __init__(self, poll_seconds: float = 2.0, default_annual_vol: float = 0.45):
+        super().__init__(daemon=True, name="price-feed")
+        self.poll_seconds = poll_seconds
+        self.default_annual_vol = default_annual_vol
+        self._lock = threading.Lock()
+        self._history = deque(maxlen=2000)  # (unix_ts, price)
+        self._price = None
+        self._source = None
+        self._stop = threading.Event()
+        # requests.Session is not thread-safe; engines and settle threads call
+        # kline()/price_to_beat() concurrently with the polling thread, so
+        # each thread gets its own session.
+        self._tls = threading.local()
+
+    def _session(self) -> requests.Session:
+        s = getattr(self._tls, "session", None)
+        if s is None:
+            s = self._tls.session = requests.Session()
+        return s
+
+    # ------------------------------------------------------------- polling
+    def run(self):
+        while not self._stop.is_set():
+            price, source = self._fetch_spot()
+            if price is not None:
+                with self._lock:
+                    self._price = price
+                    self._source = source
+                    self._history.append((time.time(), price))
+            self._stop.wait(self.poll_seconds)
+
+    def stop(self):
+        self._stop.set()
+
+    def _fetch_spot(self):
+        try:
+            r = self._session().get(BINANCE_TICKER, timeout=8)
+            return float(r.json()["price"]), "binance"
+        except Exception:
+            pass
+        try:
+            r = self._session().get(COINBASE_SPOT, timeout=8)
+            return float(r.json()["data"]["amount"]), "coinbase"
+        except Exception:
+            pass
+        try:
+            r = self._session().get(KRAKEN_TICKER, timeout=8)
+            data = r.json()["result"]
+            pair = next(iter(data.values()))
+            return float(pair["c"][0]), "kraken"
+        except Exception:
+            return None, None
+
+    # ------------------------------------------------------------- queries
+    @property
+    def price(self):
+        with self._lock:
+            return self._price
+
+    @property
+    def source(self):
+        with self._lock:
+            return self._source
+
+    def price_at(self, ts: float):
+        """Closest recorded price at/before ts (None if no history)."""
+        with self._lock:
+            best = None
+            for t, p in self._history:
+                if t <= ts:
+                    best = p
+                else:
+                    break
+            return best
+
+    def sigma_per_sqrt_s(self) -> float:
+        """Estimated stdev of 1-second log returns, from recent history."""
+        with self._lock:
+            hist = list(self._history)[-300:]
+        if len(hist) >= 30:
+            rets = []
+            for (t0, p0), (t1, p1) in zip(hist, hist[1:]):
+                dt = t1 - t0
+                if dt > 0 and p0 > 0:
+                    rets.append(math.log(p1 / p0) / math.sqrt(dt))
+            if len(rets) >= 20:
+                mean = sum(rets) / len(rets)
+                var = sum((r - mean) ** 2 for r in rets) / (len(rets) - 1)
+                sigma = math.sqrt(var)
+                if sigma > 0:
+                    return sigma
+        # fallback: annualized default vol converted to per-sqrt-second
+        return self.default_annual_vol / math.sqrt(365 * 86400)
+
+    def momentum_z(self, lookback_s: float = 60.0) -> float:
+        """Z-score of the return over the last `lookback_s` seconds."""
+        now = time.time()
+        p_now = self.price
+        p_then = self.price_at(now - lookback_s)
+        if p_now is None or p_then is None or p_then <= 0:
+            return 0.0
+        ret = math.log(p_now / p_then)
+        denom = self.sigma_per_sqrt_s() * math.sqrt(lookback_s)
+        return ret / denom if denom > 0 else 0.0
+
+    def window_twap_z(self, window_start_ts: float) -> float:
+        """Z-score of current price vs the time-weighted average since window start."""
+        with self._lock:
+            pts = [(t, p) for t, p in self._history if t >= window_start_ts]
+        p_now = self.price
+        if p_now is None or len(pts) < 5:
+            return 0.0
+        twap = sum(p for _, p in pts) / len(pts)
+        if twap <= 0:
+            return 0.0
+        elapsed = max(1.0, time.time() - window_start_ts)
+        denom = self.sigma_per_sqrt_s() * math.sqrt(elapsed / 2) * twap
+        return (p_now - twap) / denom if denom > 0 else 0.0
+
+    # ------------------------------------------------------------- klines
+    def kline(self, window_seconds: int, start_ts: int):
+        """(open, close, closed?) of the Binance kline starting at start_ts.
+
+        Used to approximate the market's Chainlink "price to beat" and to
+        self-settle windows when Polymarket's resolution isn't posted yet.
+        """
+        interval = _KLINE_INTERVALS.get(window_seconds)
+        if interval is None:
+            return None
+        try:
+            r = self._session().get(
+                BINANCE_KLINES,
+                params={
+                    "symbol": "BTCUSDT",
+                    "interval": interval,
+                    "startTime": int(start_ts) * 1000,
+                    "limit": 1,
+                },
+                timeout=8,
+            )
+            rows = r.json()
+            if not rows:
+                return None
+            k = rows[0]
+            open_p, close_p, close_time_ms = float(k[1]), float(k[4]), int(k[6])
+            closed = time.time() * 1000 > close_time_ms
+            return open_p, close_p, closed
+        except Exception:
+            return None
+
+    def price_to_beat(self, window_seconds: int, start_ts: int):
+        """Opening price of the window (approximation of Chainlink open)."""
+        k = self.kline(window_seconds, start_ts)
+        if k is not None:
+            return k[0]
+        return self.price_at(start_ts) or self.price

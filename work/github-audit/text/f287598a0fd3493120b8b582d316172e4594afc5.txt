@@ -1,0 +1,4 @@
+window_start,entry_second,direction,amount,entry_price,btc_at_entry,btc_change_pct,real_poly_up,real_poly_down,actual_outcome,won,pnl,confidence,unanimous,exit_reason,exit_second,judge_1,judge_2,judge_3
+2026-03-29T12:15:00+00:00,45.0,DOWN,101.4,0.57,66699.25998,-0.056819931558376426,0.46499999999999997,0.535,DOWN,True,0.7649473684210577,0.31963545986309255,False,smart_exit_jury_flip:NO_TRADE@85s roi=+1.8%,85.0,,,
+2026-03-29T12:20:00+00:00,184.0,DOWN,136.81733333333332,0.57,66709.86666584601,-0.03412622991385635,0.395,0.605,UP,False,20.234563508771952,0.5098659903076942,True,smart_exit_jury_flip:UP@194s roi=+15.8%,194.0,,,
+2026-03-29T12:25:00+00:00,129.0,UP,133.09,0.41,66744.50823871094,0.015183867021369044,0.405,0.605,DOWN,False,-25.968780487804878,0.7249140589999651,True,"clob_conviction_exit(opp_ask=0.670, remain=29s)",271.0,,,

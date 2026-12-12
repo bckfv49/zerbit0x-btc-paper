@@ -1,0 +1,391 @@
+{
+  "phase": "fullbook-oracle",
+  "start": "2026-12-09T00:00:00.000Z",
+  "exclusiveEnd": "2026-12-10T00:00:00.000Z",
+  "bitcoin": "Chainlink BTC/USD spot and official TWAP60 start",
+  "book": "Outcometick Dec 9 public sample",
+  "coverage": {
+    "archivedMarkets": 288,
+    "availableEarly": 288,
+    "availableLate": 285,
+    "walletMarkets": 197,
+    "walletPnlUSD": 218.28364
+  },
+  "strategies": [
+    {
+      "id": "cheap-bounce-15-v1",
+      "policy": {
+        "id": "cheap-bounce-15-v1",
+        "early": "bounce",
+        "late": "bounce",
+        "first": 10,
+        "earlyEnd": 150,
+        "lateFirst": 150,
+        "last": 290,
+        "cooldown": 15,
+        "maxAdds": 4,
+        "delayMs": 750,
+        "makerTtlMs": 12000,
+        "maker": false
+      },
+      "startCash": 4114,
+      "endCash": 2467.14,
+      "pnl": -1646.86,
+      "drawdown": 1646.86,
+      "minCash": 2428.74,
+      "fees": 343.56,
+      "turnover": 10020.82,
+      "maxExposure": 67.17,
+      "fills": 1216,
+      "badExecution": 114,
+      "skips": 0,
+      "settled": 288,
+      "wins": 109,
+      "kindFills": {
+        "opening": 287,
+        "addition": 929
+      },
+      "makerPosts": 0,
+      "earlyDirection": [
+        122,
+        145
+      ],
+      "medianEarlyGapSec": 51.25,
+      "lateDirection": [
+        63,
+        75
+      ],
+      "dayPnl": {
+        "2026-12-09": -1328.65,
+        "2026-12-10": -318.21
+      }
+    },
+    {
+      "id": "cheapest-no-bounce",
+      "policy": {
+        "id": "cheapest-no-bounce",
+        "early": "cheap",
+        "late": "cheap",
+        "first": 10,
+        "earlyEnd": 150,
+        "lateFirst": 150,
+        "last": 290,
+        "cooldown": 15,
+        "maxAdds": 4,
+        "delayMs": 750,
+        "makerTtlMs": 12000
+      },
+      "startCash": 4114,
+      "endCash": 2105.58,
+      "pnl": -2008.42,
+      "drawdown": 2008.42,
+      "minCash": 2105.58,
+      "fees": 389.46,
+      "turnover": 11459.3,
+      "maxExposure": 67.68,
+      "fills": 1376,
+      "badExecution": 145,
+      "skips": 0,
+      "settled": 288,
+      "wins": 121,
+      "kindFills": {
+        "opening": 288,
+        "addition": 1088
+      },
+      "makerPosts": 0,
+      "earlyDirection": [
+        112,
+        145
+      ],
+      "medianEarlyGapSec": 67.25,
+      "lateDirection": [
+        35,
+        54
+      ],
+      "dayPnl": {
+        "2026-12-09": -1642.15,
+        "2026-12-10": -366.27
+      }
+    },
+    {
+      "id": "cheapest-opening-only",
+      "policy": {
+        "id": "cheapest-opening-only",
+        "early": "cheap",
+        "late": "none",
+        "first": 10,
+        "earlyEnd": 150,
+        "lateFirst": 150,
+        "last": 290,
+        "cooldown": 15,
+        "maxAdds": 4,
+        "delayMs": 750,
+        "makerTtlMs": 12000
+      },
+      "startCash": 4114,
+      "endCash": 3765.59,
+      "pnl": -348.41,
+      "drawdown": 575,
+      "minCash": 3500.43,
+      "fees": 168.57,
+      "turnover": 5798.41,
+      "maxExposure": 46.74,
+      "fills": 288,
+      "badExecution": 28,
+      "skips": 0,
+      "settled": 288,
+      "wins": 109,
+      "kindFills": {
+        "opening": 288
+      },
+      "makerPosts": 0,
+      "earlyDirection": [
+        112,
+        145
+      ],
+      "medianEarlyGapSec": 67.25,
+      "lateDirection": null,
+      "dayPnl": {
+        "2026-12-09": -381.6,
+        "2026-12-10": 33.19
+      }
+    },
+    {
+      "id": "TWAP-value",
+      "policy": {
+        "id": "TWAP-value",
+        "early": "fair",
+        "late": "fair",
+        "first": 10,
+        "earlyEnd": 150,
+        "lateFirst": 150,
+        "last": 290,
+        "cooldown": 15,
+        "maxAdds": 4,
+        "delayMs": 750,
+        "makerTtlMs": 12000
+      },
+      "startCash": 4114,
+      "endCash": 3772.39,
+      "pnl": -341.61,
+      "drawdown": 439.29,
+      "minCash": 3689.89,
+      "fees": 151.49,
+      "turnover": 6918.54,
+      "maxExposure": 65.74,
+      "fills": 883,
+      "badExecution": 142,
+      "skips": 0,
+      "settled": 240,
+      "wins": 115,
+      "kindFills": {
+        "opening": 159,
+        "addition": 724
+      },
+      "makerPosts": 0,
+      "earlyDirection": [
+        55,
+        87
+      ],
+      "medianEarlyGapSec": 38.25,
+      "lateDirection": [
+        16,
+        62
+      ],
+      "dayPnl": {
+        "2026-12-09": -268.6,
+        "2026-12-10": -73.01
+      }
+    },
+    {
+      "id": "spot-favourite",
+      "policy": {
+        "id": "spot-favourite",
+        "early": "follow",
+        "late": "follow",
+        "first": 10,
+        "earlyEnd": 150,
+        "lateFirst": 150,
+        "last": 290,
+        "cooldown": 15,
+        "maxAdds": 4,
+        "delayMs": 750,
+        "makerTtlMs": 12000
+      },
+      "startCash": 4114,
+      "endCash": 3857.03,
+      "pnl": -256.97,
+      "drawdown": 389.71,
+      "minCash": 3744.46,
+      "fees": 88.94,
+      "turnover": 5252.98,
+      "maxExposure": 65.66,
+      "fills": 803,
+      "badExecution": 133,
+      "skips": 0,
+      "settled": 226,
+      "wins": 141,
+      "kindFills": {
+        "opening": 69,
+        "addition": 734
+      },
+      "makerPosts": 0,
+      "earlyDirection": [
+        27,
+        40
+      ],
+      "medianEarlyGapSec": 40.75,
+      "lateDirection": [
+        16,
+        60
+      ],
+      "dayPnl": {
+        "2026-12-09": -214.56,
+        "2026-12-10": -42.41
+      }
+    },
+    {
+      "id": "hybrid-hedge",
+      "policy": {
+        "id": "hybrid-hedge",
+        "early": "bounce",
+        "late": "hedge",
+        "first": 10,
+        "earlyEnd": 150,
+        "lateFirst": 150,
+        "last": 290,
+        "cooldown": 15,
+        "maxAdds": 4,
+        "delayMs": 750,
+        "makerTtlMs": 12000
+      },
+      "startCash": 4114,
+      "endCash": 3406.14,
+      "pnl": -707.86,
+      "drawdown": 739.03,
+      "minCash": 3309.13,
+      "fees": 226.68,
+      "turnover": 9003.94,
+      "maxExposure": 66.35,
+      "fills": 1036,
+      "badExecution": 130,
+      "skips": 0,
+      "settled": 287,
+      "wins": 113,
+      "kindFills": {
+        "opening": 287,
+        "addition": 749
+      },
+      "makerPosts": 0,
+      "earlyDirection": [
+        122,
+        145
+      ],
+      "medianEarlyGapSec": 51.25,
+      "lateDirection": [
+        20,
+        59
+      ],
+      "dayPnl": {
+        "2026-12-09": -697.89,
+        "2026-12-10": -9.97
+      }
+    },
+    {
+      "id": "cheap-bounce-delay-2s",
+      "policy": {
+        "id": "cheap-bounce-delay-2s",
+        "early": "bounce",
+        "late": "bounce",
+        "first": 10,
+        "earlyEnd": 150,
+        "lateFirst": 150,
+        "last": 290,
+        "cooldown": 15,
+        "maxAdds": 4,
+        "delayMs": 2000,
+        "makerTtlMs": 12000
+      },
+      "startCash": 4114,
+      "endCash": 2397.12,
+      "pnl": -1716.88,
+      "drawdown": 1721.32,
+      "minCash": 2329.15,
+      "fees": 334.4,
+      "turnover": 9679.1,
+      "maxExposure": 67.8,
+      "fills": 1181,
+      "badExecution": 287,
+      "skips": 0,
+      "settled": 288,
+      "wins": 102,
+      "kindFills": {
+        "opening": 285,
+        "addition": 896
+      },
+      "makerPosts": 0,
+      "earlyDirection": [
+        122,
+        144
+      ],
+      "medianEarlyGapSec": 50,
+      "lateDirection": [
+        55,
+        72
+      ],
+      "dayPnl": {
+        "2026-12-09": -1429.99,
+        "2026-12-10": -286.9
+      }
+    },
+    {
+      "id": "cheap-bounce-with-passive",
+      "policy": {
+        "id": "cheap-bounce-with-passive",
+        "early": "bounce",
+        "late": "bounce",
+        "first": 10,
+        "earlyEnd": 150,
+        "lateFirst": 150,
+        "last": 290,
+        "cooldown": 15,
+        "maxAdds": 4,
+        "delayMs": 750,
+        "makerTtlMs": 12000,
+        "maker": true
+      },
+      "startCash": 4114,
+      "endCash": 2396.23,
+      "pnl": -1717.77,
+      "drawdown": 1717.77,
+      "minCash": 2391.18,
+      "fees": 330.26,
+      "turnover": 9702.38,
+      "maxExposure": 67.17,
+      "fills": 1261,
+      "badExecution": 111,
+      "skips": 0,
+      "settled": 288,
+      "wins": 105,
+      "kindFills": {
+        "opening": 264,
+        "addition": 929,
+        "maker": 68
+      },
+      "makerPosts": 105,
+      "earlyDirection": [
+        116,
+        137
+      ],
+      "medianEarlyGapSec": 46.25,
+      "lateDirection": [
+        63,
+        75
+      ],
+      "dayPnl": {
+        "2026-12-09": -1403.65,
+        "2026-12-10": -314.12
+      }
+    }
+  ]
+}

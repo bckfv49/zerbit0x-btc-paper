@@ -1,0 +1,86 @@
+"""
+Module 4 — Fair Value / Edge Engine.
+
+Given the model's P(up) and the market's order books for both sides, decide
+which side (if any) carries a positive edge, and whether that edge clears a
+volatility-adaptive threshold.
+
+  market_prob(side)  = best_ask price of that side's token (cost of a $1 payout
+                       ≈ implied probability)
+  fair_prob(side)    = model P(up) for YES, 1 - P(up) for NO
+  edge(side)         = fair_prob(side) - market_prob(side)
+
+Threshold scales with volatility: calm regimes need only EDGE_THRESHOLD_BASE,
+violent regimes demand more (bigger noise → bigger required edge). Regime
+multiplier (flow/regime.py) is applied on top by the decision engine.
+"""
+from dataclasses import dataclass
+from typing import Optional
+
+from feeds.polymarket_clob import OrderBook
+from config import (
+    EDGE_THRESHOLD_BASE,
+    EDGE_THRESHOLD_VOL_SLOPE,
+    EDGE_VOL_REF_ATR_PCT,
+    EDGE_MAX_MARKET_PRICE,
+    EDGE_MIN_MARKET_PRICE,
+)
+
+
+@dataclass
+class EdgeResult:
+    has_edge: bool
+    side: Optional[str]           # "YES" | "NO" | None
+    fair_prob: float              # for the chosen side
+    market_prob: float            # for the chosen side
+    edge: float
+    threshold: float
+    entry_price: Optional[float]  # best_ask of the chosen side
+    reason: str
+    details: dict
+
+
+def volatility_threshold(atr_pct: Optional[float]) -> float:
+    """Base + slope × normalised ATR%. Clamped so it never runs away."""
+    if atr_pct is None:
+        return EDGE_THRESHOLD_BASE
+    norm = max(0.0, min(1.0, atr_pct / EDGE_VOL_REF_ATR_PCT)) if EDGE_VOL_REF_ATR_PCT else 0.0
+    return EDGE_THRESHOLD_BASE + EDGE_THRESHOLD_VOL_SLOPE * norm
+
+
+def compute(prob_up: float, yes_book: OrderBook, no_book: OrderBook,
+            atr_pct: Optional[float], threshold_mult: float = 1.0) -> EdgeResult:
+    base_threshold = volatility_threshold(atr_pct)
+    threshold = base_threshold * threshold_mult
+
+    yes_ask = yes_book.best_ask if yes_book else None
+    no_ask = no_book.best_ask if no_book else None
+
+    candidates = []
+    if yes_ask is not None:
+        candidates.append(("YES", prob_up, yes_ask))
+    if no_ask is not None:
+        candidates.append(("NO", 1.0 - prob_up, no_ask))
+
+    best = None
+    for side, fair, ask in candidates:
+        if ask < EDGE_MIN_MARKET_PRICE or ask > EDGE_MAX_MARKET_PRICE:
+            continue
+        edge = fair - ask
+        if best is None or edge > best[3]:
+            best = (side, fair, ask, edge)
+
+    if best is None:
+        return EdgeResult(False, None, prob_up, 0.0, 0.0, threshold, None,
+                          "无可交易盘口(价格越界/缺失)", {"threshold": threshold})
+
+    side, fair, ask, edge = best
+    has_edge = edge >= threshold
+    reason = (f"{side} edge={edge:+.3f} (fair={fair:.3f} 市场={ask:.3f}) "
+              f"阈值={threshold:.3f}" + ("" if has_edge else " — 不足"))
+    return EdgeResult(
+        has_edge=has_edge, side=side, fair_prob=round(fair, 4), market_prob=round(ask, 4),
+        edge=round(edge, 4), threshold=round(threshold, 4), entry_price=ask, reason=reason,
+        details={"base_threshold": round(base_threshold, 4), "threshold_mult": threshold_mult,
+                 "yes_ask": yes_ask, "no_ask": no_ask},
+    )

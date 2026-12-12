@@ -1,0 +1,61 @@
+@echo off
+REM Polymarket Trading Bot - Windows Setup Script
+echo ============================================
+echo Polymarket Trading Bot Setup
+echo ============================================
+echo.
+
+REM Check if Python is installed
+python --version >nul 2>&1
+if %errorlevel% neq 0 (
+    echo ERROR: Python is not installed or not in PATH.
+    echo Please install Python 3.9+ from https://www.python.org/downloads/
+    pause
+    exit /b 1
+)
+
+echo [1/4] Python found. Creating virtual environment...
+python -m venv venv
+if %errorlevel% neq 0 (
+    echo ERROR: Failed to create virtual environment.
+    pause
+    exit /b 1
+)
+
+echo [2/4] Activating virtual environment...
+call venv\Scripts\activate.bat
+
+echo [3/4] Installing dependencies...
+pip install -r requirements.txt
+if %errorlevel% neq 0 (
+    echo ERROR: Failed to install dependencies.
+    pause
+    exit /b 1
+)
+
+echo [4/4] Setting up environment file...
+if not exist .env (
+    copy .env.example .env
+    echo Created .env file - please edit with your settings before running!
+) else (
+    echo .env file already exists, skipping.
+)
+
+echo.
+echo ============================================
+echo Setup Complete!
+echo ============================================
+echo.
+echo Next steps:
+echo   1. Edit .env with your configuration
+echo   2. For paper trading: TRADING_MODE=paper
+echo   3. For live trading: Add PRIVATE_KEY and set TRADING_MODE=live
+echo.
+echo Available commands:
+echo   python signal.py --auto     - Auto-fetch all data and get signal
+echo   python signal.py            - Interactive mode (manual data entry)
+echo.
+echo See README.md for full documentation.
+echo ============================================
+echo.
+pause

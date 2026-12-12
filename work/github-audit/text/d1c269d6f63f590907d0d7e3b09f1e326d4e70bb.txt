@@ -1,0 +1,435 @@
+#!/usr/bin/env python3
+"""
+Backtest: Strategy A (Hard 15% SL) vs Strategy B (Model-based SL)
+Uses real trade data from live_trades.csv and HOLDING lines from live_trader.log.
+"""
+import csv
+import re
+from datetime import datetime
+from collections import defaultdict
+
+DATA_DIR = "/Users/sol/Desktop/Coding Projects/polymarket-bot/btc-bot/data"
+
+# ── Parse trades CSV ──────────────────────────────────────────────────
+def load_trades():
+    trades = []
+    with open(f"{DATA_DIR}/live_trades.csv") as f:
+        reader = csv.DictReader(f)
+        for r in reader:
+            if r["result"] in ("WIN", "LOSS", "SL"):
+                trades.append({
+                    "timestamp": r["timestamp"],
+                    "window": r["window"],
+                    "side": r["side"],
+                    "buy_price": float(r["buy_price"]),
+                    "buy_size": float(r["buy_size"]),
+                    "dollars_risked": float(r["dollars_risked"]),
+                    "s0": float(r["s0"]) if r["s0"] else None,
+                    "s_final": float(r["s_final"]) if r["s_final"] else None,
+                    "result": r["result"],
+                    "pnl": float(r["pnl"]),
+                })
+    return trades
+
+# ── Parse HOLDING lines from log to get P_win + bid trajectory per window ──
+def load_holding_data():
+    """Returns {window: [(timestamp, side, p_up, bid, bid_pct_str)]}"""
+    holdings = defaultdict(list)
+    # Pattern: HOLDING UP|DOWN | BTC=... d=... tau=...s P_up=... | bid=... (+/-...%)
+    pat = re.compile(
+        r"(\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}).*HOLDING (UP|DOWN).*P_up=([\d.]+).*bid=([\d.]+)\s*\(([^)]+)\)"
+    )
+    # We also need to map holding lines to windows. The window can be inferred from
+    # nearby BUY/WIN/LOSS/SL lines or from the timestamp.
+    # Actually, let's parse the full log and track current window.
+    
+    # Simpler approach: for each trade's window timestamp, extract the epoch and 
+    # match HOLDING lines that fall within that 5-min window.
+    
+    with open(f"{DATA_DIR}/live_trader.log") as f:
+        for line in f:
+            m = pat.search(line)
+            if m:
+                ts_str, side, p_up, bid, pct = m.groups()
+                ts = datetime.strptime(ts_str, "%Y-%m-%d %H:%M:%S")
+                holdings[ts_str[:16]].append({  # key by minute prefix for grouping
+                    "ts": ts,
+                    "side": side,
+                    "p_up": float(p_up),
+                    "bid": float(bid),
+                })
+    return holdings
+
+# ── Map HOLDING lines to trades by finding holdings within same 5-min window ──
+def map_holdings_to_trades(trades, all_holdings):
+    """For each trade, find HOLDING lines that belong to it."""
+    # Parse window epoch from window name like btc-updown-5m-1771529400
+    for t in trades:
+        parts = t["window"].split("-")
+        window_epoch = int(parts[-1])
+        window_start = datetime.utcfromtimestamp(window_epoch)
+        window_end = datetime.utcfromtimestamp(window_epoch + 300)
+        trade_ts = datetime.strptime(t["timestamp"], "%Y-%m-%d %H:%M:%S")
+        
+        # Find all holdings between trade_ts and window_end
+        t["holdings"] = []
+    
+    # Now scan all holdings and assign to trades
+    all_h_flat = []
+    pat = re.compile(
+        r"(\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}).*HOLDING (UP|DOWN).*P_up=([\d.]+).*bid=([\d.]+)"
+    )
+    with open(f"{DATA_DIR}/live_trader.log") as f:
+        for line in f:
+            m = pat.search(line)
+            if m:
+                ts = datetime.strptime(m.group(1), "%Y-%m-%d %H:%M:%S")
+                all_h_flat.append({
+                    "ts": ts,
+                    "side": m.group(2),
+                    "p_up": float(m.group(3)),
+                    "bid": float(m.group(4)),
+                })
+    
+    for t in trades:
+        parts = t["window"].split("-")
+        window_epoch = int(parts[-1])
+        window_start = datetime.utcfromtimestamp(window_epoch)
+        window_end = datetime.utcfromtimestamp(window_epoch + 300)
+        trade_ts = datetime.strptime(t["timestamp"], "%Y-%m-%d %H:%M:%S")
+        
+        t["holdings"] = [
+            h for h in all_h_flat
+            if h["ts"] >= trade_ts and h["ts"] <= window_end and h["side"] == t["side"]
+        ]
+
+
+def determine_expiry_outcome(trade):
+    """Determine if a trade would have won at expiry.
+    For SL trades that were exited early, we need s0 and s_final.
+    """
+    if trade["result"] == "WIN":
+        return "WIN"
+    elif trade["result"] == "LOSS":
+        return "LOSS"
+    elif trade["result"] == "SL":
+        # Need to determine what would have happened at expiry
+        if trade["s0"] and trade["s_final"]:
+            if trade["side"] == "UP":
+                return "WIN" if trade["s_final"] > trade["s0"] else "LOSS"
+            else:  # DOWN
+                return "WIN" if trade["s_final"] < trade["s0"] else "LOSS"
+        else:
+            # No s_final recorded - check HOLDING lines for last P_up
+            if trade["holdings"]:
+                last_h = trade["holdings"][-1]
+                p_up = last_h["p_up"]
+                if trade["side"] == "UP":
+                    return "WIN" if p_up > 0.5 else "LOSS"
+                else:
+                    return "WIN" if p_up < 0.5 else "LOSS"
+            return "UNKNOWN"
+    return "UNKNOWN"
+
+
+def strategy_b_would_sell(trade):
+    """For Strategy B: would we have sold early based on model flipping?
+    Returns (sold_early, sell_bid) or (False, None).
+    P_win for the trade's side:
+      - If side=UP, P_win = P_up
+      - If side=DOWN, P_win = 1 - P_up
+    Sell if P_win < 0.5 at any point.
+    """
+    for h in trade["holdings"]:
+        if trade["side"] == "UP":
+            p_win = h["p_up"]
+        else:
+            p_win = 1.0 - h["p_up"]
+        
+        if p_win < 0.5:
+            return True, h["bid"]
+    return False, None
+
+
+def simulate(trades, strategy, cap=None):
+    """
+    strategy: 'A' (hard 15% SL) or 'B' (model-based SL)
+    cap: if set, cap bet size at this dollar amount
+    """
+    results = []
+    for t in trades:
+        buy_price = t["buy_price"]
+        buy_size = t["buy_size"]
+        dollars_risked = t["dollars_risked"]
+        
+        if cap:
+            if dollars_risked > cap:
+                # Scale down proportionally
+                scale = cap / dollars_risked
+                buy_size = buy_size * scale
+                dollars_risked = cap
+        
+        if strategy == "A":
+            # Current behavior: SL at 15%, otherwise hold to expiry
+            if t["result"] == "SL":
+                # Actually got stopped out. PnL = sell_bid * shares - cost
+                # We know the actual PnL from the CSV, scale it
+                if cap and t["dollars_risked"] > cap:
+                    scale = cap / t["dollars_risked"]
+                    pnl = t["pnl"] * scale
+                else:
+                    pnl = t["pnl"]
+            elif t["result"] == "WIN":
+                # Won at expiry: shares worth $1 each
+                pnl = buy_size * (1.0 - buy_price)  # profit = size * (1 - buy_price)
+            elif t["result"] == "LOSS":
+                # Lost at expiry: shares worth $0
+                pnl = -dollars_risked
+            else:
+                continue
+            results.append({"pnl": pnl, "result": t["result"], "trade": t})
+        
+        elif strategy == "B":
+            # Model-based SL: sell if P_win < 0.5, otherwise hold to expiry
+            sold_early, sell_bid = strategy_b_would_sell(t)
+            expiry_outcome = determine_expiry_outcome(t)
+            
+            if sold_early:
+                # We sell at sell_bid
+                pnl = buy_size * (sell_bid - buy_price)
+                result_label = "MODEL_EXIT"
+            else:
+                # Hold to expiry
+                if expiry_outcome == "WIN":
+                    pnl = buy_size * (1.0 - buy_price)
+                elif expiry_outcome == "LOSS":
+                    pnl = -dollars_risked
+                elif expiry_outcome == "UNKNOWN":
+                    # Can't determine - use original result
+                    if t["result"] == "WIN":
+                        pnl = buy_size * (1.0 - buy_price)
+                    else:
+                        pnl = -dollars_risked
+                    result_label = t["result"]
+                else:
+                    pnl = -dollars_risked
+                result_label = expiry_outcome
+            
+            results.append({"pnl": pnl, "result": result_label, "trade": t})
+    
+    return results
+
+
+def compute_stats(results, label):
+    if not results:
+        return {"label": label, "n": 0}
+    
+    pnls = [r["pnl"] for r in results]
+    total_pnl = sum(pnls)
+    wins = sum(1 for r in results if r["pnl"] > 0)
+    losses = sum(1 for r in results if r["pnl"] <= 0)
+    win_rate = wins / len(results) if results else 0
+    
+    losing_pnls = [r["pnl"] for r in results if r["pnl"] < 0]
+    avg_loss = sum(losing_pnls) / len(losing_pnls) if losing_pnls else 0
+    avg_win = sum(r["pnl"] for r in results if r["pnl"] > 0) / wins if wins else 0
+    
+    # Max drawdown
+    cumulative = 0
+    peak = 0
+    max_dd = 0
+    for p in pnls:
+        cumulative += p
+        if cumulative > peak:
+            peak = cumulative
+        dd = peak - cumulative
+        if dd > max_dd:
+            max_dd = dd
+    
+    # Count SL trades that would have won at expiry (for context)
+    sl_would_win = sum(1 for r in results if r["trade"]["result"] == "SL" and determine_expiry_outcome(r["trade"]) == "WIN")
+    sl_total = sum(1 for r in results if r["trade"]["result"] == "SL")
+    
+    return {
+        "label": label,
+        "n": len(results),
+        "total_pnl": total_pnl,
+        "win_rate": win_rate,
+        "wins": wins,
+        "losses": losses,
+        "avg_win": avg_win,
+        "avg_loss": avg_loss,
+        "max_drawdown": max_dd,
+        "sl_would_win": sl_would_win,
+        "sl_total": sl_total,
+    }
+
+
+def format_report(stats_list, trades, sl_detail):
+    lines = []
+    lines.append("# Stop-Loss Strategy Backtest Results")
+    lines.append(f"\n**Date:** {datetime.now().strftime('%Y-%m-%d %H:%M')}")
+    lines.append(f"**Trades analyzed:** {len(trades)} (WIN: {sum(1 for t in trades if t['result']=='WIN')}, LOSS: {sum(1 for t in trades if t['result']=='LOSS')}, SL: {sum(1 for t in trades if t['result']=='SL')})")
+    lines.append("")
+    
+    # SL outcome analysis
+    lines.append("## SL Trades: What Would Have Happened at Expiry?")
+    lines.append("")
+    sl_trades = [t for t in trades if t["result"] == "SL"]
+    would_win = sum(1 for t in sl_trades if determine_expiry_outcome(t) == "WIN")
+    would_lose = sum(1 for t in sl_trades if determine_expiry_outcome(t) == "LOSS")
+    unknown = sum(1 for t in sl_trades if determine_expiry_outcome(t) == "UNKNOWN")
+    lines.append(f"- **{len(sl_trades)}** trades were stopped out by hard SL")
+    lines.append(f"- **{would_win}** ({100*would_win/len(sl_trades):.0f}%) would have **WON** at expiry (SL cost us money)")
+    lines.append(f"- **{would_lose}** ({100*would_lose/len(sl_trades):.0f}%) would have **LOST** at expiry (SL saved us money)")
+    if unknown:
+        lines.append(f"- **{unknown}** ({100*unknown/len(sl_trades):.0f}%) outcome unknown (no s_final data)")
+    lines.append("")
+    
+    # Strategy B model-exit analysis
+    lines.append("## Strategy B: Model Exit Analysis")
+    lines.append("")
+    model_exits = 0
+    model_exit_would_win = 0
+    for t in trades:
+        sold, bid = strategy_b_would_sell(t)
+        if sold:
+            model_exits += 1
+            if determine_expiry_outcome(t) == "WIN":
+                model_exit_would_win += 1
+    lines.append(f"- **{model_exits}** trades would trigger model-based exit (P_win < 0.5)")
+    if model_exits:
+        lines.append(f"- Of those, **{model_exit_would_win}** would have won at expiry anyway")
+    lines.append("")
+    
+    # Comparison table
+    lines.append("## Performance Comparison")
+    lines.append("")
+    lines.append("| Metric | A (Hard SL) $5 cap | A (Hard SL) No cap | B (Model SL) $5 cap | B (Model SL) No cap |")
+    lines.append("|--------|-------------------|-------------------|--------------------|--------------------|")
+    
+    def fmt(v, prefix="$"):
+        if isinstance(v, float):
+            if prefix == "$":
+                return f"${v:+.2f}" if v != 0 else "$0.00"
+            return f"{v:.1%}"
+        return str(v)
+    
+    metrics = [
+        ("Total PnL", "total_pnl", "$"),
+        ("Win Rate", "win_rate", "%"),
+        ("Wins / Losses", None, None),
+        ("Avg Win", "avg_win", "$"),
+        ("Avg Loss", "avg_loss", "$"),
+        ("Max Drawdown", "max_drawdown", "$"),
+    ]
+    
+    for label, key, prefix in metrics:
+        if key:
+            vals = []
+            for s in stats_list:
+                if prefix == "%":
+                    vals.append(f"{s[key]:.1%}")
+                elif prefix == "$":
+                    vals.append(f"${s[key]:+.2f}")
+                else:
+                    vals.append(str(s[key]))
+            lines.append(f"| {label} | {' | '.join(vals)} |")
+        else:
+            vals = [f"{s['wins']}/{s['losses']}" for s in stats_list]
+            lines.append(f"| {label} | {' | '.join(vals)} |")
+    
+    lines.append("")
+    
+    # Detail of SL trades
+    lines.append("## SL Trade Details")
+    lines.append("")
+    lines.append("| # | Window | Side | Buy$ | Size | SL PnL | Expiry? | Strat B Action | Strat B PnL |")
+    lines.append("|---|--------|------|------|------|--------|---------|----------------|-------------|")
+    for i, t in enumerate(sl_trades, 1):
+        expiry = determine_expiry_outcome(t)
+        sold_b, bid_b = strategy_b_would_sell(t)
+        if sold_b:
+            b_pnl = t["buy_size"] * (bid_b - t["buy_price"])
+            b_action = f"EXIT@{bid_b:.2f}"
+        else:
+            if expiry == "WIN":
+                b_pnl = t["buy_size"] * (1.0 - t["buy_price"])
+                b_action = "HOLD→WIN"
+            elif expiry == "LOSS":
+                b_pnl = -t["dollars_risked"]
+                b_action = "HOLD→LOSS"
+            else:
+                b_pnl = t["pnl"]
+                b_action = "HOLD→UNK"
+        
+        lines.append(f"| {i} | {t['window'].split('-')[-1]} | {t['side']} | {t['buy_price']:.2f} | {t['buy_size']:.1f} | ${t['pnl']:+.2f} | {expiry} | {b_action} | ${b_pnl:+.2f} |")
+    
+    lines.append("")
+    lines.append("## Recommendation")
+    lines.append("")
+    
+    # Compare strategy A no-cap vs B no-cap
+    a_nc = stats_list[1]
+    b_nc = stats_list[3]
+    diff = b_nc["total_pnl"] - a_nc["total_pnl"]
+    
+    if diff > 0:
+        lines.append(f"**Strategy B (Model-based SL) outperforms by ${diff:+.2f}** over {a_nc['n']} trades.")
+        lines.append("")
+        lines.append("The model-based approach avoids premature exits on trades that would have won,")
+        lines.append("at the cost of holding some losers to expiry. Net effect is positive.")
+    else:
+        lines.append(f"**Strategy A (Hard SL) outperforms by ${-diff:+.2f}** over {a_nc['n']} trades.")
+        lines.append("")
+        lines.append("The hard SL saves more money on losing trades than it costs on premature exits.")
+    
+    lines.append("")
+    lines.append(f"- SL trades that would have won: {would_win}/{len(sl_trades)} ({100*would_win/len(sl_trades):.0f}%)")
+    lines.append(f"- Max drawdown A: ${a_nc['max_drawdown']:.2f} vs B: ${b_nc['max_drawdown']:.2f}")
+    
+    return "\n".join(lines)
+
+
+if __name__ == "__main__":
+    print("Loading trades...")
+    trades = load_trades()
+    print(f"  {len(trades)} trades loaded")
+    
+    print("Parsing HOLDING lines from log...")
+    map_holdings_to_trades(trades, None)
+    
+    trades_with_holdings = sum(1 for t in trades if t["holdings"])
+    print(f"  {trades_with_holdings}/{len(trades)} trades have HOLDING data")
+    
+    # SL trades without holdings = problem for strategy B
+    sl_no_holdings = sum(1 for t in trades if t["result"] == "SL" and not t["holdings"])
+    print(f"  SL trades without holdings: {sl_no_holdings}")
+    
+    print("\nRunning simulations...")
+    
+    # 4 scenarios
+    results_a_cap = simulate(trades, "A", cap=5.0)
+    results_a_nocap = simulate(trades, "A", cap=None)
+    results_b_cap = simulate(trades, "B", cap=5.0)
+    results_b_nocap = simulate(trades, "B", cap=None)
+    
+    stats = [
+        compute_stats(results_a_cap, "A $5 cap"),
+        compute_stats(results_a_nocap, "A no cap"),
+        compute_stats(results_b_cap, "B $5 cap"),
+        compute_stats(results_b_nocap, "B no cap"),
+    ]
+    
+    for s in stats:
+        print(f"\n{s['label']}: PnL=${s['total_pnl']:+.2f}  WR={s['win_rate']:.1%}  MaxDD=${s['max_drawdown']:.2f}")
+    
+    # Generate SL detail for report
+    sl_detail = [t for t in trades if t["result"] == "SL"]
+    
+    report = format_report(stats, trades, sl_detail)
+    
+    out_path = f"{DATA_DIR}/sl_backtest_results.md"
+    with open(out_path, "w") as f:
+        f.write(report)
+    print(f"\nReport saved to {out_path}")

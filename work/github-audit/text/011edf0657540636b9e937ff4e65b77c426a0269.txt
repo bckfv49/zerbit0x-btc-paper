@@ -1,0 +1,359 @@
+"""
+Central configuration for the BTC 15-min Polymarket probability bot.
+
+Design principle (inherited from the 5m project): every threshold/switch lives
+here — nothing hardcoded in logic modules. This is the ML-probability version,
+so the config is organised around the pipeline:
+
+    BTC data → features → fair probability → edge → order-flow / regime filter
+    → decision → Kelly sizing → order
+
+Phase 1 note: the fair-probability model is a transparent heuristic placeholder
+(model/fair_probability.py). All the params it reads are grouped under
+"FAIR PROBABILITY (HEURISTIC)" below and will be superseded by a trained
+LightGBM model in Phase 2 — the recorder (recorder/recorder.py) is logging the
+features + outcomes needed to train it from day one.
+"""
+from dataclasses import dataclass, field
+from typing import Optional
+import os
+from dotenv import load_dotenv
+
+load_dotenv()
+
+
+# ──────────────────────────────────────────────
+# CREDENTIALS  (identical contract to the 5m bot — polymarket-client SDK)
+# ──────────────────────────────────────────────
+PRIVATE_KEY: str = os.getenv("PRIVATE_KEY", "")
+POLYMARKET_HOST: str = "https://clob.polymarket.com"
+GAMMA_HOST: str = "https://gamma-api.polymarket.com"
+USER_PNL_HOST: str = "https://user-pnl-api.polymarket.com"
+DATA_API_HOST: str = "https://data-api.polymarket.com"
+CHAIN_ID: int = 137  # Polygon mainnet
+
+FUNDER_ADDRESS: str = os.getenv("FUNDER_ADDRESS", "")
+POLYGON_RPC_URL: str = os.getenv("POLYGON_RPC_URL", "https://polygon-bor.publicnode.com")
+PUSD_CONTRACT_ADDRESS: str = os.getenv(
+    "PUSD_CONTRACT_ADDRESS", "0xC011a7E12a19f7B1f670d46F03B03f3342E82DFB"
+)
+
+
+# ──────────────────────────────────────────────
+# OPERATIONAL MODE
+# ──────────────────────────────────────────────
+PAPER_TRADING: bool = os.getenv("PAPER_TRADING", "true").lower() == "true"
+LOG_LEVEL: str = os.getenv("LOG_LEVEL", "INFO")
+TRADING_CONTROL_PASSWORD: str = os.getenv("TRADING_CONTROL_PASSWORD", "")
+TOTAL_DEPOSITS_USD: float = float(os.getenv("TOTAL_DEPOSITS_USD", "0.0"))
+WEB_PORT: int = int(os.getenv("WEB_PORT", "8081"))  # 8081 — distinct from the 5m bot's 8080
+
+# Master proxy switch (same semantics as the 5m bot).
+PROXY_ENABLED: bool = os.getenv("PROXY_ENABLED", "true").lower() == "true"
+
+# Local JSONL backup of trades (MySQL is source of truth).
+TRADE_LOG_FILE: str = "trades.jsonl"
+
+
+# ──────────────────────────────────────────────
+# MYSQL — dedicated 15m database (isolated from the 5m bot)
+# ──────────────────────────────────────────────
+MYSQL_HOST: str = os.getenv("MYSQL_HOST", "156.233.234.116")
+MYSQL_PORT: int = int(os.getenv("MYSQL_PORT", "3306"))
+MYSQL_USER: str = os.getenv("MYSQL_USER", "root")
+MYSQL_PASSWORD: str = os.getenv("MYSQL_PASSWORD", "mysql_jpdBm6")
+MYSQL_DATABASE: str = os.getenv("MYSQL_DATABASE", "polymarket_bot_15m")
+
+
+# ──────────────────────────────────────────────
+# MARKET  (Polymarket BTC 15-min Up/Down)
+# ──────────────────────────────────────────────
+# Confirmed live: slug = btc-updown-15m-{window_start_unix}, window = 900s,
+# resolved by the Chainlink BTC/USD data stream (NOT Binance spot). We use
+# Binance/OKX spot as a close proxy for paper settlement + feature/label
+# generation in Phase 1; see README "Label 参考源" caveat.
+MARKET_DURATION_SECONDS: int = 900          # 15 min
+MARKET_SLUG_PREFIX: str = "btc-updown-15m-"
+SCANNER_POLL_INTERVAL: int = 20             # re-scan Gamma every 20s
+# Windows to probe around "now" (multiples of 900s). Wider than the 5m bot's
+# because the window is 3x longer, so fewer windows are simultaneously live.
+SCANNER_WINDOW_OFFSETS: tuple = (-1, 0, 1)
+MARKET_MIN_VOLUME_USD: float = 100.0
+
+
+# ──────────────────────────────────────────────
+# POLYMARKET ORDERBOOK WEBSOCKET  (方案B — 实时盘口)
+# ──────────────────────────────────────────────
+# CLOB public "market" channel pushes book snapshots + incremental price_change
+# events, replacing 2s REST polling → sub-second book freshness + no Cloudflare
+# rate-limit risk. When enabled, feeds/polymarket_ws.py maintains a local book
+# per subscribed token and main.py reads from it; REST /book stays as fallback
+# (used when a WS book is missing or staler than ORDERBOOK_WS_STALE_SECONDS).
+# The per-token mid history buffer also powers Model B's forward-return labels.
+ORDERBOOK_WS_ENABLED: bool = os.getenv("ORDERBOOK_WS_ENABLED", "true").lower() == "true"
+POLYMARKET_WS_HOST: str = os.getenv(
+    "POLYMARKET_WS_HOST", "wss://ws-subscriptions-clob.polymarket.com/ws/market"
+)
+ORDERBOOK_WS_STALE_SECONDS: float = 5.0     # WS book older than this → REST fallback
+ORDERBOOK_MID_HISTORY_SECONDS: int = 300    # per-token mid buffer (≥ Model B horizon)
+ORDERBOOK_WS_SUB_SYNC_SECONDS: float = 5.0  # re-sync subscriptions to active markets
+
+
+# ──────────────────────────────────────────────
+# BTC DATA SOURCES
+# ──────────────────────────────────────────────
+# Spot price feed (WS trade stream) — switchable, same as 5m bot.
+BTC_PRICE_SOURCE: str = os.getenv("BTC_PRICE_SOURCE", "binance").lower()
+
+# Multi-timeframe klines for feature engineering (Module 1). Pulled over REST
+# and refreshed periodically; the current in-progress candle is kept live from
+# the spot WS tick.
+KLINE_INTERVALS: tuple = ("1m", "3m", "5m", "15m", "30m", "1h")
+KLINE_LIMIT: int = 200                      # candles per interval to retain
+KLINE_REFRESH_SECONDS: int = 30
+
+# Rolling raw-tick buffer (seconds). Must exceed the longest lookback any
+# feature needs — momentum uses up to 15m, so keep 30 min of ticks.
+PRICE_HISTORY_SECONDS: int = 1800
+
+# ── Derivatives (funding / OI / liquidation), all PUBLIC endpoints, no key ──
+# Source-switchable, same as the spot feed. Defaults to following
+# BTC_PRICE_SOURCE so one switch (BTC_PRICE_SOURCE=okx) moves EVERYTHING off
+# Binance — needed where Binance is geo-blocked (e.g. Hong Kong). Set
+# DERIVATIVES_SOURCE explicitly only to mix sources (rarely wanted).
+#   Binance USDⓈ-M: funding /fapi/v1/premiumIndex ; OI /fapi/v1/openInterest ;
+#                   liquidations forceOrder WS.
+#   OKX SWAP:       funding /api/v5/public/funding-rate ;
+#                   OI /api/v5/public/open-interest ;
+#                   liquidations WS 'liquidation-orders' channel (instType SWAP).
+DERIVATIVES_ENABLED: bool = os.getenv("DERIVATIVES_ENABLED", "true").lower() == "true"
+DERIVATIVES_SOURCE: str = (os.getenv("DERIVATIVES_SOURCE") or BTC_PRICE_SOURCE).lower()
+
+# Binance USDⓈ-M Futures
+FUTURES_REST_HOST: str = "https://fapi.binance.com"
+FUTURES_WS_HOST: str = "wss://fstream.binance.com"
+FUTURES_SYMBOL: str = "BTCUSDT"
+
+# OKX perpetual swap
+OKX_REST_HOST: str = "https://www.okx.com"
+OKX_WS_PUBLIC: str = "wss://ws.okx.com:8443/ws/v5/public"
+OKX_SWAP_INST_ID: str = "BTC-USDT-SWAP"
+OKX_SWAP_CT_VAL: float = 0.01               # 1 contract = 0.01 BTC (liq notional)
+
+DERIV_REFRESH_SECONDS: int = 30             # funding + OI poll cadence
+LIQUIDATION_WINDOW_SECONDS: int = 60        # rolling window for liq aggregation
+
+# Trade-flow aggregation window (Module 1 "Trade Flow" → buy/sell pressure).
+TRADE_FLOW_WINDOW_SECONDS: int = 30
+
+
+# ──────────────────────────────────────────────
+# FEATURE ENGINEERING  (Module 2)
+# ──────────────────────────────────────────────
+# Momentum lookbacks (seconds) → returns over each horizon.
+MOMENTUM_HORIZONS: tuple = (60, 180, 300, 900)   # 1m / 3m / 5m / 15m
+# Trend
+EMA_FAST_PERIODS: int = 12                  # in 1m-candle units
+EMA_SLOW_PERIODS: int = 26
+MACD_SIGNAL_PERIODS: int = 9
+ADX_PERIODS: int = 14
+# Mean reversion
+RSI_PERIODS: int = 14
+BOLLINGER_PERIODS: int = 20
+BOLLINGER_STDDEV: float = 2.0
+ZSCORE_PERIODS: int = 20
+# Volatility
+ATR_PERIODS: int = 14
+REALIZED_VOL_WINDOW: int = 20               # candles
+# Volume
+RELATIVE_VOLUME_WINDOW: int = 20            # candles for baseline avg
+VOLUME_SPIKE_MULT: float = 2.0              # cur vol > mult × avg → spike
+# Orderbook depth levels aggregated on the Polymarket book.
+DEPTH_LEVELS_TO_CHECK: int = 5
+
+
+# ──────────────────────────────────────────────
+# FAIR PROBABILITY (HEURISTIC)  — Module 3, Phase 1 placeholder
+# ──────────────────────────────────────────────
+# Transparent logistic blend of a handful of features → P(up in next 15m).
+# Each weight is the contribution of a z-scored/normalised feature to the
+# logit. Deliberately conservative and interpretable; a trained LightGBM model
+# replaces this wholesale in Phase 2 (same FairProbability interface).
+# Phase 2: when a trained LightGBM artifact exists at this path AND lightgbm is
+# importable, model.fair_probability.get_model() loads it automatically and the
+# heuristic below is bypassed. Set FAIRPROB_FORCE_HEURISTIC=true to pin the
+# heuristic even when a model is present (e.g. A/B comparison).
+FAIRPROB_MODEL_PATH: str = os.getenv("FAIRPROB_MODEL_PATH", "models/fair_prob_lgbm.txt")
+FAIRPROB_FORCE_HEURISTIC: bool = os.getenv("FAIRPROB_FORCE_HEURISTIC", "false").lower() == "true"
+
+FAIRPROB_BIAS: float = 0.0
+FAIRPROB_WEIGHTS: dict = {
+    "momentum_5m": 1.4,        # short momentum, strongest single driver
+    "momentum_15m": 0.8,
+    "ema_slope": 1.0,
+    "vwap_distance": -0.6,      # far above VWAP → mean-reversion drag
+    "rsi_centered": -0.9,       # RSI-50 normalised; high RSI → fade
+    "ob_imbalance_spot": 0.7,   # spot book imbalance
+    "trade_imbalance": 0.9,     # aggressor buy/sell pressure
+    "funding_rate": -0.4,       # extreme funding → crowded → fade
+    "oi_change": 0.3,
+}
+# Blend the model logit toward the market's own implied prob by this much,
+# to avoid over-confident fair values on thin feature evidence (shrinkage).
+FAIRPROB_MARKET_SHRINKAGE: float = 0.25
+
+
+# ──────────────────────────────────────────────
+# EDGE / FAIR VALUE ENGINE  — Module 4
+# ──────────────────────────────────────────────
+# edge = fair_prob - market_prob (for the side we'd take). Trade only when
+# edge exceeds a volatility-adaptive threshold: base + slope × normalised ATR.
+EDGE_THRESHOLD_BASE: float = 0.05           # 5% minimum edge in calm regime
+EDGE_THRESHOLD_VOL_SLOPE: float = 0.10      # + up to 10% as vol rises
+EDGE_VOL_REF_ATR_PCT: float = 0.30          # ATR% that maps to full slope
+EDGE_MAX_MARKET_PRICE: float = 0.90         # never buy above this (no payout room)
+EDGE_MIN_MARKET_PRICE: float = 0.10
+
+
+# ──────────────────────────────────────────────
+# REGIME DETECTION  — Module 6
+# ──────────────────────────────────────────────
+# Regime scales the edge threshold. TREND allows smaller edges; RANGE/CHOP
+# demands larger ones; EXTREME / ILLIQUID block entirely.
+REGIME_TREND_ADX: float = 25.0              # ADX above → trending
+REGIME_CHOP_ADX: float = 18.0               # ADX below → ranging/chop
+REGIME_EXTREME_ATR_PCT: float = 0.80        # ATR% above → too volatile, skip
+REGIME_ILLIQUID_MIN_DEPTH: float = 50.0     # total book depth (shares) below → skip
+REGIME_THRESHOLD_MULT: dict = {
+    "TREND":   0.7,    # trending: 0.7 × base threshold (easier)
+    "NORMAL":  1.0,
+    "RANGE":   1.6,    # choppy: demand much bigger edge
+    "EXTREME": None,   # None = hard skip
+    "ILLIQUID": None,
+}
+
+
+# ──────────────────────────────────────────────
+# ORDER FLOW (Polymarket book)  — Module 5
+# ──────────────────────────────────────────────
+# Rule-based Phase 1. Confirms/vetoes a decision based on prediction-market
+# microstructure. (Model B in Phase 3 will predict its short-horizon move.)
+ORDERFLOW_IMBALANCE_CONFIRM: float = 0.15   # book imbalance toward our side to confirm
+ORDERFLOW_MIN_DEPTH_SHARES: float = 30.0    # min best-side depth to act
+ORDERFLOW_MAX_SPREAD: float = 0.04          # skip if PM spread wider than this
+
+
+# ──────────────────────────────────────────────
+# MODEL B — MARKET FLOW  (Phase 3, 微观结构模型)
+# ──────────────────────────────────────────────
+# Model B predicts the SHORT-HORIZON move of the Polymarket book itself — the
+# calibrated probability that the traded token's mid rises over the next
+# MODELB_HORIZON_SECONDS. It replaces the rule-based order-flow gate above:
+# Model A picks direction+edge, Model B confirms "is the book about to move our
+# way?" (决定 买不买 / 何时买). Same Phase-1→2 lifecycle as Model A — runs a
+# transparent heuristic until a trained LightGBM artifact exists at
+# MODELB_MODEL_PATH (+ lightgbm importable), then market_flow.get_market_flow_model()
+# hot-swaps it on restart. Set MODELB_FORCE_HEURISTIC=true to pin the heuristic.
+# recorder/recorder_b.py logs (book features → 60s-forward mid outcome) from day one.
+MODELB_ENABLED: bool = os.getenv("MODELB_ENABLED", "true").lower() == "true"
+MODELB_MODEL_PATH: str = os.getenv("MODELB_MODEL_PATH", "models/market_flow_lgbm.txt")
+MODELB_FORCE_HEURISTIC: bool = os.getenv("MODELB_FORCE_HEURISTIC", "false").lower() == "true"
+
+MODELB_HORIZON_SECONDS: int = 60            # predict token mid move over next 60s
+MODELB_SNAPSHOT_INTERVAL: int = 3           # one Model B snapshot per token per 3s
+MODELB_CONFIRM_THRESHOLD: float = 0.55      # P(up move) ≥ this to confirm the entry
+MODELB_MIN_COMPLETENESS: float = 0.5        # below → fall back to rule-based gate
+
+# Heuristic market-flow logit weights (book-microstructure features → P(up move)).
+# Superseded by the trained model; deliberately simple and interpretable.
+MODELB_BIAS: float = 0.0
+MODELB_WEIGHTS: dict = {
+    "imbalance_l1": 1.2,        # best-level book imbalance toward bids → price up
+    "imbalance_l3": 0.8,
+    "mid_change_5s": 2.0,       # very-short mid momentum, strongest driver
+    "mid_change_15s": 1.0,
+    "mid_change_30s": 0.5,
+    "spread": -0.4,             # wide spread → noisier / less follow-through
+    "trade_flow_imbalance_token": 0.6,
+}
+
+
+# ──────────────────────────────────────────────
+# DECISION ENGINE  — Module 7
+# ──────────────────────────────────────────────
+# Entry time window inside the 15-min market (seconds elapsed). Prediction
+# markets behave very differently in the last minute vs the first ten — we
+# stay out of both extremes by default.
+TIMING_MIN_ELAPSED: int = 120               # ≥2 min in (let direction form)
+TIMING_MAX_ELAPSED: int = 780               # ≤13 min in (≥2 min to resolution)
+DECISION_MIN_CONFIDENCE: str = "MED"        # LOW | MED | HIGH gate (see decision.py)
+
+
+# ──────────────────────────────────────────────
+# POSITION SIZING (Kelly)  — Module 8
+# ──────────────────────────────────────────────
+# Fractional Kelly on the binary payout. f* = (p·b - q)/b, b = (1-price)/price.
+# We bet KELLY_FRACTION of full Kelly (quarter/half-Kelly is standard practice)
+# and clamp to [MIN, MAX] of account equity.
+KELLY_FRACTION: float = 0.25
+KELLY_MAX_STAKE_PCT: float = 0.08           # never risk >8% equity on one bet
+KELLY_MIN_STAKE_USD: float = float(os.getenv("KELLY_MIN_STAKE_USD", "1.0"))
+TRADE_SIZE_CAP_USD: float = float(os.getenv("TRADE_SIZE_CAP_USD", "50.0"))
+ACCOUNT_BALANCE_USD: float = float(os.getenv("ACCOUNT_BALANCE_USD", "10000.0"))
+
+
+# ──────────────────────────────────────────────
+# RISK ENGINE  — Module (execution/risk.py)
+# ──────────────────────────────────────────────
+MAX_CONCURRENT_POSITIONS: int = 1
+MAX_DAILY_LOSS_USD: float = float(os.getenv("MAX_DAILY_LOSS_USD", "500.0"))
+CIRCUIT_BREAKER_CONSECUTIVE_LOSSES: int = 3
+CIRCUIT_BREAKER_PAUSE_SECONDS: float = 900.0   # one full 15m candle
+
+
+# ──────────────────────────────────────────────
+# ORDER EXECUTION
+# ──────────────────────────────────────────────
+ORDER_TYPE: str = "GTC"
+ORDER_FILL_TIMEOUT_SECONDS: int = 8
+ORDER_PRICE_SLIPPAGE: float = 0.02          # limit at best_ask + 2c
+STOP_LOSS_ENABLED: bool = os.getenv("STOP_LOSS_ENABLED", "false").lower() == "true"
+TAKE_PROFIT_ENABLED: bool = os.getenv("TAKE_PROFIT_ENABLED", "false").lower() == "true"
+STOP_LOSS_RATIO: float = 0.25
+TAKE_PROFIT_DELTA: float = 0.15
+FORCE_EXIT_BEFORE_EXPIRY: int = 60          # force-flat 60s before resolution
+
+
+# ──────────────────────────────────────────────
+# ML DATA RECORDER  — Module 9 (Phase 1: collect only)
+# ──────────────────────────────────────────────
+# Snapshot the full feature vector + market state every N seconds while a
+# market is live, then label it once the window resolves. This is the training
+# set for the Phase 2 LightGBM fair-probability model.
+RECORDER_ENABLED: bool = os.getenv("RECORDER_ENABLED", "true").lower() == "true"
+RECORDER_SNAPSHOT_INTERVAL: int = 30        # one feature snapshot per market per 30s
+
+
+# ──────────────────────────────────────────────
+# Shared dataclasses
+# ──────────────────────────────────────────────
+@dataclass
+class TradeDecision:
+    """Final verdict from the decision engine → execution."""
+    should_trade: bool
+    side: str                    # "YES"(Up) or "NO"(Down)
+    market_id: str
+    token_id: str
+    entry_price: float           # best ask for our side
+    fair_prob: float             # model P(up) mapped to our side
+    market_prob: float           # market implied prob for our side
+    edge: float
+    confidence: str              # LOW | MED | HIGH
+    trade_size_usd: float
+    market_end_ts: float = 0.0
+    regime: str = "NORMAL"
+    details: dict = field(default_factory=dict)
+    tick_size: Optional[str] = None
+    min_order_size: float = 0.0
+    neg_risk: bool = False
+    skip_reason: Optional[str] = None

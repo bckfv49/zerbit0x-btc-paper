@@ -1,0 +1,67 @@
+# hound-mm-bot. Paper and live are SEPARATE instances (see run.sh) and run side by side.
+#   ./run.sh start   PAPER :8796 data/       — needs nothing below
+#   ./run.sh probe   zero-risk live preflight — needs the LIVE block
+#   ./run.sh live    LIVE  :8797 data-live/   — needs the LIVE block + explicit arming
+#
+# This file is gitignored. Never commit it with values filled in.
+LOG_LEVEL=info
+
+
+# =============================================================================
+# LIVE CREDENTIALS  — all five are required before live or probe will start.
+# Leaving them blank keeps the bot paper-only; nothing here affects paper.
+# =============================================================================
+
+# EOA private key that CONTROLS the deposit wallet. Not the wallet address.
+# The CLOB API key/secret/passphrase are derived from this automatically
+# (createOrDeriveApiKey), so there is nothing else to paste for order placement.
+LIVE_PRIVATE_KEY=0b73bc9751b6d0b4228473d0f6eb7a692462ee03003871cd9154e54ce30b68ca
+
+# The Deposit Wallet that HOLDS the funds — this is the account the bot trades as.
+# With signature type 3 the EOA above holds no funds; it only signs for this wallet.
+# The SDK verifies this address is derivable from LIVE_PRIVATE_KEY and refuses to
+# start otherwise, so a wrong value fails loudly at startup rather than silently
+# trading an empty wallet.
+LIVE_FUNDER_ADDRESS=0x88c08c70d6788165140d6f6831465937968f02ad
+
+# 3 = Deposit Wallet. Do not change unless you know the funds live elsewhere.
+LIVE_SIGNATURE_TYPE=3
+
+# Relayer API key. Signature type 3 executes split/merge/redeem through Polymarket's
+# relayer rather than from the EOA. Without this the bot cannot mint inventory, so it
+# cannot quote asks, so it is a one-sided bidder rather than a market maker.
+RELAYER_API_KEY=
+
+# Address associated with that relayer key. Defaults to LIVE_FUNDER_ADDRESS if blank.
+RELAYER_API_KEY_ADDRESS=
+
+
+# =============================================================================
+# LIVE KILL SWITCHES  — hard stops. On breach the bot cancels everything at the
+# venue and stands down for the session. Values below are the code defaults,
+# written out explicitly so they are reviewable before arming. Paper ignores these.
+# =============================================================================
+MAX_DAILY_LOSS_USD=25
+MAX_WINDOW_LOSS_USD=12
+MAX_LIVE_POSITION=30
+MAX_LIVE_EXPOSURE_USD=60
+MAX_IN_FLIGHT_ORDERS=12
+RECONCILE_ORDERS_SEC=30
+
+
+# =============================================================================
+# STRATEGY / FILL-REALISM / ECONOMICS
+#
+# Intentionally NOT listed here. Every strategy default lives in src/config.ts
+# with the measurement that produced it written beside it, and several were moved
+# deliberately after measuring against the target's live tape:
+#
+#   CLIP_SHARES 5->6   SKEW_ONE_SIDED_AT 15->8   SKEW_PRICE_PER_SHARE 0.00042->0.002
+#   MAX_POSITION_SOFT 18->12   MAX_POSITION_HARD 31->22
+#   CANCEL_AHEAD_FRAC 0.5->0.15   REBATE_BPS_OF_NOTIONAL 51->47
+#
+# An earlier version of this file carried the pre-tuning numbers as commented
+# examples; uncommenting that block would have silently reverted all of the above.
+# Override here only with a specific reason, and check src/config.ts for the
+# current value first — not this file.
+# =============================================================================

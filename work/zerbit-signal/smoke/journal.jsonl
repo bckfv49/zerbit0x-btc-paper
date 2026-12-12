@@ -1,0 +1,6 @@
+{"time":"2026-12-10T18:17:31.958Z","type":"started","mode":"paper_only","policy":"cheap-bounce-15-v1+maker","startedAt":"2026-12-10T18:17:31.956Z","endsAt":"2026-12-10T18:18:19.956Z","initialCash":4114}
+{"time":"2026-12-10T18:17:32.009Z","type":"health","phase":"collecting","market":null,"cash":4114,"fills":0,"book":false}
+{"time":"2026-12-10T18:17:38.016Z","type":"feed_error","feed":"Polymarket event","message":"The operation was aborted due to timeout"}
+{"time":"2026-12-10T18:17:38.690Z","type":"market","market":"btc-updown-5m-1796926500","feeRate":0.05,"source":"wss://ws-subscriptions-clob.polymarket.com/ws/market"}
+{"time":"2026-12-10T18:17:39.481Z","type":"book_ready","market":"btc-updown-5m-1796926500","source":"Polymarket CLOB Order Book REST","up":0.96,"down":0.05}
+{"time":"2026-12-10T18:18:19.992Z","type":"completed","phase":"complete","realizedPnl":0,"unsettled":0}

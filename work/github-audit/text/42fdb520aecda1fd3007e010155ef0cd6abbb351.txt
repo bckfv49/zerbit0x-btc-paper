@@ -1,0 +1,47 @@
+#!/usr/bin/env python3
+"""Debug window creation"""
+
+import pandas as pd
+from datetime import datetime
+
+def debug_windows():
+    # Load data
+    df = pd.read_csv('data/btc_prices.csv')
+    df['timestamp'] = pd.to_datetime(df['timestamp'])
+    df['unix'] = (df['timestamp'] - pd.Timestamp("1970-01-01")) // pd.Timedelta('1s')
+    df = df.sort_values('unix')
+    
+    print("Data range:")
+    print(f"Start: {df['timestamp'].min()} (unix: {df['unix'].min()})")
+    print(f"End: {df['timestamp'].max()} (unix: {df['unix'].max()})")
+    print(f"Total ticks: {len(df)}")
+    
+    # Check window boundaries
+    start_unix = df['unix'].min()
+    end_unix = df['unix'].max()
+    
+    window_start = (start_unix // 300) * 300
+    window_end = (end_unix // 300) * 300
+    
+    print(f"\nWindow boundaries:")
+    print(f"Start window: {window_start} ({datetime.fromtimestamp(window_start)})")
+    print(f"End window: {window_end} ({datetime.fromtimestamp(window_end)})")
+    print(f"Total duration: {(window_end - window_start) / 3600:.1f} hours")
+    print(f"Expected windows: {(window_end - window_start) // 300}")
+    
+    # Check a few sample windows
+    print("\nSample windows:")
+    for i in range(5):
+        window_ts = window_start + i * 300
+        window_data = df[
+            (df['unix'] >= window_ts) & 
+            (df['unix'] < window_ts + 300)
+        ]
+        
+        print(f"Window {i}: ts={window_ts}, ticks={len(window_data)}")
+        if len(window_data) > 0:
+            print(f"  Start: {window_data.iloc[0]['timestamp']} (price={window_data.iloc[0]['price']})")
+            print(f"  End: {window_data.iloc[-1]['timestamp']} (price={window_data.iloc[-1]['price']})")
+
+if __name__ == "__main__":
+    debug_windows()

@@ -1,0 +1,100 @@
+"""
+Phase-2 LightGBM inference wrapper for the fair-probability model.
+
+Implements the SAME interface as the Phase-1 heuristic
+(`FairProbabilityModel.predict(fv, market_prob) -> dict`), so swapping it in is
+transparent to edge/decision/sizing. `model.fair_probability.get_model()` loads
+this automatically when a trained artifact exists (models/fair_prob_lgbm.txt)
+and lightgbm is importable; otherwise it falls back to the heuristic.
+
+Calibration (isotonic knots from training) is applied via plain linear
+interpolation so inference needs numpy but not sklearn.
+"""
+import json
+import logging
+import math
+import os
+from typing import Optional
+
+from features.engine import FeatureVector
+from model.feature_spec import row_from_features, features_from_vector
+from config import FAIRPROB_MARKET_SHRINKAGE
+
+log = logging.getLogger(__name__)
+
+
+def _market_logit(market_prob: Optional[float]) -> float:
+    """Market implied prob → logit (the residual-boosting prior). None/NaN →
+    neutral 0.0 (prob 0.5). Mirrors training's `_market_logit`."""
+    if market_prob is None:
+        return 0.0
+    try:
+        p = float(market_prob)
+    except (TypeError, ValueError):
+        return 0.0
+    if math.isnan(p):
+        return 0.0
+    p = min(1 - 1e-6, max(1e-6, p))
+    return math.log(p / (1 - p))
+
+_MODELS_DIR = os.path.join(os.path.dirname(os.path.dirname(__file__)), "models")
+DEFAULT_BOOSTER_PATH = os.path.join(_MODELS_DIR, "fair_prob_lgbm.txt")
+DEFAULT_META_PATH = os.path.join(_MODELS_DIR, "fair_prob_lgbm.meta.json")
+
+
+class LightGBMModel:
+    def __init__(self, booster_path: str = DEFAULT_BOOSTER_PATH, meta_path: str = DEFAULT_META_PATH):
+        import lightgbm as lgb
+        import numpy as np
+        self._np = np
+        self._booster = lgb.Booster(model_file=booster_path)
+        with open(meta_path, "r", encoding="utf-8") as f:
+            self.meta = json.load(f)
+        self.kind = self.meta.get("kind", "lgbm-v1")
+        cal = self.meta.get("calibration") or {}
+        self._cal_x = np.array(cal.get("x", []), dtype=float)
+        self._cal_y = np.array(cal.get("y", []), dtype=float)
+        self._feature_columns = self.meta.get("feature_columns", [])
+        self._market_offset = bool(self.meta.get("market_offset", False))
+        log.info(f"LightGBM fair-prob 模型已加载: {self.kind} "
+                 f"(trained_at={self.meta.get('trained_at')}, "
+                 f"valid_logloss={self.meta.get('metrics', {}).get('logloss_calibrated')})")
+
+    def _calibrate(self, raw: float) -> float:
+        if self._cal_x.size == 0:
+            return raw
+        return float(self._np.interp(raw, self._cal_x, self._cal_y))
+
+    def _raw_prob(self, row: list) -> float:
+        pred = self._booster.predict(self._np.array([row], dtype=float))
+        return float(pred[0])
+
+    def _combined_prob(self, row: list, market_prob: Optional[float]) -> float:
+        """Calibrated P(up) accounting for the training mode: in market-offset
+        mode the booster outputs a residual margin that is added to the market
+        prior logit before the sigmoid; otherwise the booster outputs P(up)
+        directly."""
+        if self._market_offset:
+            margin = float(self._booster.predict(
+                self._np.array([row], dtype=float), raw_score=True)[0])
+            combined = 1.0 / (1.0 + math.exp(-(_market_logit(market_prob) + margin)))
+            return self._calibrate(combined)
+        return self._calibrate(self._raw_prob(row))
+
+    def predict_prob_up(self, features: dict, market_prob: Optional[float] = None) -> float:
+        """Calibrated P(up) from a feature dict (used by the backtester)."""
+        return self._combined_prob(row_from_features(features), market_prob)
+
+    def predict(self, fv: FeatureVector, market_prob: Optional[float] = None) -> dict:
+        row = row_from_features(features_from_vector(fv))
+        prob = self._combined_prob(row, market_prob)
+
+        shrunk = prob
+        if market_prob is not None:
+            conf = max(0.0, min(1.0, fv.completeness))
+            alpha = FAIRPROB_MARKET_SHRINKAGE + (1 - conf) * (1 - FAIRPROB_MARKET_SHRINKAGE)
+            alpha = min(0.9, alpha)
+            shrunk = (1 - alpha) * prob + alpha * market_prob
+
+        return {"prob_up": round(shrunk, 4), "prob_up_raw": round(prob, 4),
+                "logit": None, "kind": self.kind, "contributions": {}}

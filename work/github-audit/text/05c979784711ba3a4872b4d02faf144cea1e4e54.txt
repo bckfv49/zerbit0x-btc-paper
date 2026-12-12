@@ -1,0 +1,422 @@
+"""
+MySQL storage — positions, ML training samples, logs, account balance.
+
+Synchronous PyMySQL + PooledDB connection pool; async callers wrap every call
+in run_in_executor (same pattern as the 5m bot). Source of truth for stats/PnL
+and for the ML training set.
+"""
+import json
+import logging
+import os
+from datetime import datetime, timezone
+from typing import Optional
+
+import pymysql
+import pymysql.cursors
+from dbutils.pooled_db import PooledDB
+
+from config import MYSQL_HOST, MYSQL_PORT, MYSQL_USER, MYSQL_PASSWORD, MYSQL_DATABASE
+from execution.risk import OpenPosition
+
+log = logging.getLogger(__name__)
+
+_SCHEMA_PATH = os.path.join(os.path.dirname(__file__), "schema.sql")
+_pool: Optional[PooledDB] = None
+
+
+def _get_pool() -> PooledDB:
+    global _pool
+    if _pool is None:
+        _pool = PooledDB(creator=pymysql, maxconnections=8, mincached=1, blocking=True,
+                         host=MYSQL_HOST, port=MYSQL_PORT, user=MYSQL_USER,
+                         password=MYSQL_PASSWORD, database=MYSQL_DATABASE, charset="utf8mb4",
+                         cursorclass=pymysql.cursors.DictCursor, autocommit=True)
+    return _pool
+
+
+def _to_dt(ts: float) -> Optional[datetime]:
+    if not ts:
+        return None
+    return datetime.fromtimestamp(ts, tz=timezone.utc).replace(tzinfo=None)
+
+
+def _to_ts(dt: Optional[datetime]) -> float:
+    if dt is None:
+        return 0.0
+    return dt.replace(tzinfo=timezone.utc).timestamp()
+
+
+def init_schema() -> None:
+    with open(_SCHEMA_PATH, "r", encoding="utf-8") as f:
+        ddl = f.read()
+    cleaned = "\n".join(l for l in ddl.splitlines() if not l.strip().startswith("--"))
+    statements = [s.strip() for s in cleaned.split(";") if s.strip()]
+    conn = _get_pool().connection()
+    try:
+        with conn.cursor() as cur:
+            for stmt in statements:
+                cur.execute(stmt)
+    finally:
+        conn.close()
+    log.info("MySQL 表已就绪 (positions/ml_samples/model_b_samples/logs/account_state)")
+
+
+# ── positions ──
+def insert_open(pos: OpenPosition, mode: str, usd_size: float, fair_prob: float,
+                edge: float, confidence: str, regime: str, meta: dict) -> None:
+    conn = _get_pool().connection()
+    try:
+        with conn.cursor() as cur:
+            cur.execute(
+                """INSERT INTO positions
+                   (order_id, market_id, token_id, side, mode, status, entry_price, shares,
+                    usd_size, fair_prob, edge, confidence, regime, decision_meta, opened_at, market_end_ts)
+                   VALUES (%s,%s,%s,%s,%s,'OPEN',%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)""",
+                (pos.order_id, pos.market_id, pos.token_id, pos.side, mode, pos.entry_price,
+                 pos.shares, usd_size, fair_prob, edge, confidence, regime,
+                 json.dumps(meta, default=str), _to_dt(pos.opened_at), _to_dt(pos.market_end_ts)))
+    finally:
+        conn.close()
+
+
+def close_position(order_id: str, exit_price: float, exit_reason: str) -> Optional[dict]:
+    conn = _get_pool().connection()
+    try:
+        with conn.cursor() as cur:
+            cur.execute("""UPDATE positions SET exit_price=%s, closed_at=UTC_TIMESTAMP(3),
+                           exit_reason=%s, status='CLOSED' WHERE order_id=%s""",
+                        (exit_price, exit_reason, order_id))
+            cur.execute("SELECT pnl, result FROM positions WHERE order_id=%s", (order_id,))
+            row = cur.fetchone()
+    finally:
+        conn.close()
+    if row is None or row["pnl"] is None:
+        return None
+    return {"pnl": float(row["pnl"]), "result": row["result"]}
+
+
+def get_stats() -> dict:
+    conn = _get_pool().connection()
+    try:
+        with conn.cursor() as cur:
+            cur.execute("""SELECT COUNT(*) total_trades, COALESCE(SUM(result='WIN'),0) wins,
+                           COALESCE(SUM(result='LOSS'),0) losses, COALESCE(SUM(pnl),0) total_pnl
+                           FROM positions""")
+            overall = cur.fetchone()
+            cur.execute("""SELECT COUNT(*) today_trades, COALESCE(SUM(result='WIN'),0) today_wins,
+                           COALESCE(SUM(result='LOSS'),0) today_losses, COALESCE(SUM(pnl),0) today_pnl
+                           FROM positions WHERE DATE(opened_at)=UTC_DATE()""")
+            today = cur.fetchone()
+    finally:
+        conn.close()
+    return {"total_trades": int(overall["total_trades"]), "wins": int(overall["wins"]),
+            "losses": int(overall["losses"]), "total_pnl": float(overall["total_pnl"]),
+            "today_trades": int(today["today_trades"]), "today_wins": int(today["today_wins"]),
+            "today_losses": int(today["today_losses"]), "today_pnl": float(today["today_pnl"])}
+
+
+def get_recent_closed(limit: Optional[int] = 50) -> list[dict]:
+    sql = """SELECT order_id, mode, side, entry_price, exit_price, shares, pnl, result,
+             exit_reason, fair_prob, edge, confidence, regime, opened_at, closed_at
+             FROM positions WHERE status='CLOSED' ORDER BY closed_at DESC"""
+    conn = _get_pool().connection()
+    try:
+        with conn.cursor() as cur:
+            cur.execute(sql if limit is None else sql + " LIMIT %s", () if limit is None else (limit,))
+            rows = cur.fetchall()
+    finally:
+        conn.close()
+    return [{"order_id": r["order_id"], "mode": r["mode"], "side": r["side"],
+             "entry_price": float(r["entry_price"]),
+             "exit_price": float(r["exit_price"]) if r["exit_price"] is not None else None,
+             "shares": float(r["shares"]), "pnl": float(r["pnl"]) if r["pnl"] is not None else 0.0,
+             "result": r["result"], "exit_reason": r["exit_reason"],
+             "fair_prob": float(r["fair_prob"]) if r["fair_prob"] is not None else None,
+             "edge": float(r["edge"]) if r["edge"] is not None else None,
+             "confidence": r["confidence"], "regime": r["regime"],
+             "opened_at": _to_ts(r["opened_at"]), "closed_at": _to_ts(r["closed_at"])}
+            for r in rows]
+
+
+def load_open_positions() -> list[OpenPosition]:
+    conn = _get_pool().connection()
+    try:
+        with conn.cursor() as cur:
+            cur.execute("""SELECT order_id, market_id, token_id, side, entry_price, shares,
+                           usd_size, fair_prob, edge, opened_at, market_end_ts
+                           FROM positions WHERE status='OPEN'""")
+            rows = cur.fetchall()
+    finally:
+        conn.close()
+    return [OpenPosition(market_id=r["market_id"], token_id=r["token_id"], side=r["side"],
+                         entry_price=float(r["entry_price"]), shares=float(r["shares"]),
+                         usd_size=float(r["usd_size"]), fair_prob=float(r["fair_prob"] or 0),
+                         edge=float(r["edge"] or 0), opened_at=_to_ts(r["opened_at"]),
+                         order_id=r["order_id"], market_end_ts=_to_ts(r["market_end_ts"]))
+            for r in rows]
+
+
+# ── ML samples (Module 9) ──
+def insert_ml_sample(row: dict) -> None:
+    conn = _get_pool().connection()
+    try:
+        with conn.cursor() as cur:
+            cur.execute(
+                """INSERT INTO ml_samples
+                   (ts, market_id, market_end_ts, window_start_ts, seconds_to_resolution,
+                    ref_price, model_prob_up, market_prob_up, features)
+                   VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s)""",
+                (_to_dt(row["ts"]), row["market_id"], _to_dt(row["market_end_ts"]),
+                 _to_dt(row["window_start_ts"]), row["seconds_to_resolution"], row["ref_price"],
+                 row["model_prob_up"], row["market_prob_up"], json.dumps(row["features"], default=str)))
+    finally:
+        conn.close()
+
+
+def get_unlabeled_resolved_samples(limit: int = 200) -> list[dict]:
+    conn = _get_pool().connection()
+    try:
+        with conn.cursor() as cur:
+            cur.execute("""SELECT id, market_end_ts, window_start_ts FROM ml_samples
+                           WHERE label_status='PENDING' AND market_end_ts < UTC_TIMESTAMP(3)
+                           ORDER BY market_end_ts ASC LIMIT %s""", (limit,))
+            rows = cur.fetchall()
+    finally:
+        conn.close()
+    return [{"id": r["id"], "market_end_ts": _to_ts(r["market_end_ts"]),
+             "window_start_ts": _to_ts(r["window_start_ts"])} for r in rows]
+
+
+def label_ml_sample(sample_id: int, label_up: int, forward_return: float) -> None:
+    conn = _get_pool().connection()
+    try:
+        with conn.cursor() as cur:
+            cur.execute("""UPDATE ml_samples SET label_up=%s, forward_return=%s, label_status='LABELED'
+                           WHERE id=%s""", (label_up, forward_return, sample_id))
+    finally:
+        conn.close()
+
+
+def mark_ml_sample_unlabelable(sample_id: int) -> None:
+    conn = _get_pool().connection()
+    try:
+        with conn.cursor() as cur:
+            cur.execute("UPDATE ml_samples SET label_status='UNLABELABLE' WHERE id=%s", (sample_id,))
+    finally:
+        conn.close()
+
+
+def fetch_labeled_samples(limit: Optional[int] = None) -> list[dict]:
+    """All LABELED training rows, chronological (oldest first). Used by the
+    Phase-2 trainer / backtester. Returns raw rows; the dataset builder parses
+    the features JSON into the model's feature vector."""
+    sql = """SELECT ts, market_id, market_end_ts, seconds_to_resolution, ref_price,
+             model_prob_up, market_prob_up, features, label_up, forward_return
+             FROM ml_samples WHERE label_status='LABELED' ORDER BY ts ASC"""
+    conn = _get_pool().connection()
+    try:
+        with conn.cursor() as cur:
+            cur.execute(sql if limit is None else sql + " LIMIT %s", () if limit is None else (limit,))
+            rows = cur.fetchall()
+    finally:
+        conn.close()
+    out = []
+    for r in rows:
+        feats = r["features"]
+        if isinstance(feats, str):
+            try:
+                feats = json.loads(feats)
+            except Exception:
+                feats = {}
+        out.append({
+            "ts": _to_ts(r["ts"]),
+            "market_id": r["market_id"],
+            "market_end_ts": _to_ts(r["market_end_ts"]),
+            "seconds_to_resolution": float(r["seconds_to_resolution"]),
+            "ref_price": float(r["ref_price"]) if r["ref_price"] is not None else None,
+            "model_prob_up": float(r["model_prob_up"]) if r["model_prob_up"] is not None else None,
+            "market_prob_up": float(r["market_prob_up"]) if r["market_prob_up"] is not None else None,
+            "features": feats,
+            "label_up": int(r["label_up"]) if r["label_up"] is not None else None,
+            "forward_return": float(r["forward_return"]) if r["forward_return"] is not None else None,
+        })
+    return out
+
+
+def get_ml_sample_counts() -> dict:
+    conn = _get_pool().connection()
+    try:
+        with conn.cursor() as cur:
+            cur.execute("""SELECT label_status, COUNT(*) n FROM ml_samples GROUP BY label_status""")
+            rows = cur.fetchall()
+    finally:
+        conn.close()
+    counts = {r["label_status"]: int(r["n"]) for r in rows}
+    counts["total"] = sum(counts.values())
+    return counts
+
+
+# ── Model B samples (Phase 3, market flow) ──
+def insert_model_b_sample(row: dict) -> None:
+    conn = _get_pool().connection()
+    try:
+        with conn.cursor() as cur:
+            cur.execute(
+                """INSERT INTO model_b_samples
+                   (ts, market_id, token_id, side, market_end_ts, seconds_to_resolution,
+                    horizon_seconds, mid_at_snapshot, model_prob_up, market_prob_up, features)
+                   VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)""",
+                (_to_dt(row["ts"]), row["market_id"], row["token_id"], row["side"],
+                 _to_dt(row["market_end_ts"]), row["seconds_to_resolution"], row["horizon_seconds"],
+                 row["mid_at_snapshot"], row["model_prob_up"], row["market_prob_up"],
+                 json.dumps(row["features"], default=str)))
+    finally:
+        conn.close()
+
+
+def get_unlabeled_matured_b_samples(limit: int = 500) -> list[dict]:
+    """PENDING Model B rows whose horizon has elapsed (ts + horizon < now)."""
+    conn = _get_pool().connection()
+    try:
+        with conn.cursor() as cur:
+            cur.execute("""SELECT id, ts, token_id, horizon_seconds, mid_at_snapshot
+                           FROM model_b_samples
+                           WHERE label_status='PENDING'
+                             AND ts + INTERVAL horizon_seconds SECOND < UTC_TIMESTAMP(3)
+                           ORDER BY ts ASC LIMIT %s""", (limit,))
+            rows = cur.fetchall()
+    finally:
+        conn.close()
+    return [{"id": r["id"], "ts": _to_ts(r["ts"]), "token_id": r["token_id"],
+             "horizon_seconds": float(r["horizon_seconds"]),
+             "mid_at_snapshot": float(r["mid_at_snapshot"]) if r["mid_at_snapshot"] is not None else None}
+            for r in rows]
+
+
+def label_model_b_sample(sample_id: int, label_up_move: int, forward_mid_return: float) -> None:
+    conn = _get_pool().connection()
+    try:
+        with conn.cursor() as cur:
+            cur.execute("""UPDATE model_b_samples SET label_up_move=%s, forward_mid_return=%s,
+                           label_status='LABELED' WHERE id=%s""",
+                        (label_up_move, forward_mid_return, sample_id))
+    finally:
+        conn.close()
+
+
+def mark_model_b_unlabelable(sample_id: int) -> None:
+    conn = _get_pool().connection()
+    try:
+        with conn.cursor() as cur:
+            cur.execute("UPDATE model_b_samples SET label_status='UNLABELABLE' WHERE id=%s", (sample_id,))
+    finally:
+        conn.close()
+
+
+def fetch_labeled_b_samples(limit: Optional[int] = None) -> list[dict]:
+    """All LABELED Model B rows, chronological. Used by the Model B trainer /
+    backtester. The dataset builder parses the features JSON into feature rows."""
+    sql = """SELECT ts, market_id, token_id, side, seconds_to_resolution, horizon_seconds,
+             mid_at_snapshot, model_prob_up, market_prob_up, features, label_up_move, forward_mid_return
+             FROM model_b_samples WHERE label_status='LABELED' ORDER BY ts ASC"""
+    conn = _get_pool().connection()
+    try:
+        with conn.cursor() as cur:
+            cur.execute(sql if limit is None else sql + " LIMIT %s", () if limit is None else (limit,))
+            rows = cur.fetchall()
+    finally:
+        conn.close()
+    out = []
+    for r in rows:
+        feats = r["features"]
+        if isinstance(feats, str):
+            try:
+                feats = json.loads(feats)
+            except Exception:
+                feats = {}
+        out.append({
+            "ts": _to_ts(r["ts"]),
+            "market_id": r["market_id"],
+            "token_id": r["token_id"],
+            "side": r["side"],
+            "seconds_to_resolution": float(r["seconds_to_resolution"]),
+            "horizon_seconds": float(r["horizon_seconds"]),
+            "mid_at_snapshot": float(r["mid_at_snapshot"]) if r["mid_at_snapshot"] is not None else None,
+            "model_prob_up": float(r["model_prob_up"]) if r["model_prob_up"] is not None else None,
+            "market_prob_up": float(r["market_prob_up"]) if r["market_prob_up"] is not None else None,
+            "features": feats,
+            "label_up_move": int(r["label_up_move"]) if r["label_up_move"] is not None else None,
+            "forward_mid_return": float(r["forward_mid_return"]) if r["forward_mid_return"] is not None else None,
+        })
+    return out
+
+
+def get_model_b_sample_counts() -> dict:
+    conn = _get_pool().connection()
+    try:
+        with conn.cursor() as cur:
+            cur.execute("""SELECT label_status, COUNT(*) n FROM model_b_samples GROUP BY label_status""")
+            rows = cur.fetchall()
+    finally:
+        conn.close()
+    counts = {r["label_status"]: int(r["n"]) for r in rows}
+    counts["total"] = sum(counts.values())
+    return counts
+
+
+# ── logs ──
+def insert_log(ts: float, line: str) -> None:
+    conn = _get_pool().connection()
+    try:
+        with conn.cursor() as cur:
+            cur.execute("INSERT INTO logs (ts, line) VALUES (%s,%s)", (_to_dt(ts), line))
+    finally:
+        conn.close()
+
+
+def get_recent_logs(limit: int = 200) -> list[str]:
+    conn = _get_pool().connection()
+    try:
+        with conn.cursor() as cur:
+            cur.execute("SELECT line FROM logs ORDER BY id DESC LIMIT %s", (limit,))
+            rows = cur.fetchall()
+    finally:
+        conn.close()
+    return [r["line"] for r in reversed(rows)]
+
+
+def prune_logs(keep: int = 5000) -> None:
+    conn = _get_pool().connection()
+    try:
+        with conn.cursor() as cur:
+            cur.execute("SELECT MAX(id) max_id FROM logs")
+            row = cur.fetchone()
+            if row and row["max_id"] is not None:
+                cur.execute("DELETE FROM logs WHERE id <= %s", (row["max_id"] - keep,))
+    finally:
+        conn.close()
+
+
+# ── account balance ──
+def get_or_init_balance(seed: float) -> float:
+    conn = _get_pool().connection()
+    try:
+        with conn.cursor() as cur:
+            cur.execute("SELECT balance FROM account_state WHERE id=1")
+            row = cur.fetchone()
+            if row is not None:
+                return float(row["balance"])
+            cur.execute("INSERT INTO account_state (id, balance) VALUES (1, %s)", (seed,))
+            return seed
+    finally:
+        conn.close()
+
+
+def update_balance(balance: float) -> None:
+    conn = _get_pool().connection()
+    try:
+        with conn.cursor() as cur:
+            cur.execute("INSERT INTO account_state (id, balance) VALUES (1,%s) "
+                        "ON DUPLICATE KEY UPDATE balance=%s", (balance, balance))
+    finally:
+        conn.close()

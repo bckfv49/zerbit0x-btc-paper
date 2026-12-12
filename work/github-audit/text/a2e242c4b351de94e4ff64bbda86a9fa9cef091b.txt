@@ -1,0 +1,6 @@
+py-clob-client==0.34.5
+python-dotenv
+requests
+websockets
+numpy
+scipy

@@ -1,0 +1,70 @@
+# BTC Bot — Running Processes
+
+All running from `/Users/sol/Desktop/Coding Projects/polymarket-bot/btc-bot/`
+
+## 🔴 LIVE (Real Money)
+
+| PID | Script | Purpose |
+|-----|--------|---------|
+| 40463 | `live_trader.py` | **LIVE TRADER** — Variant _b (P=0.70, Kelly 5-35%). Bankroll: $98.87. Gasless auto-redeem on wins. |
+
+## 📊 Monitoring
+
+| PID | Script | Purpose |
+|-----|--------|---------|
+| 37928 | `edge_monitor_live.py` | Hourly edge decay regression + Telegram alerts |
+| 31732 | `bid_decay.py` | Bid survival tracking after BTC moves |
+
+## 📝 Data Collection
+
+| PID | Script | Purpose |
+|-----|--------|---------|
+| 4514 | `recorder.py` | BTC prices, orderbooks, sigma, window data |
+
+## 🧪 Paper Traders v2 (fresh $100, started Feb 18 7:42PM)
+
+| PID | Script | Config |
+|-----|--------|--------|
+| 38039 | `paper_split_e2.py` | **_e mirror** — P=0.82, Kelly 40-50% |
+| 38126 | `paper_split_v2.py` | base — P=0.82, Kelly 5-35% |
+| 38127 | `paper_split_88_v2.py` | P=0.88, Kelly 5-35% |
+| 38128 | `paper_split_90_v2.py` | P=0.90, Kelly 5-35% |
+| 38129 | `paper_split_b_v2.py` | P=0.70, Kelly 5-35% |
+| 38130 | `paper_split_c_v2.py` | P=0.82, Kelly 5-35% (variant) |
+| 38131 | `paper_split_d_v2.py` | P=0.82, Kelly 5-35% (variant) |
+| 38132 | `paper_split_f_v2.py` | P=0.90, Kelly 5-35% (variant) |
+| 38133 | `paper_split_g_v2.py` | P=0.82, MIN_TAU=200 |
+| 38134 | `paper_split_h_v2.py` | P=0.82, Kelly 5-35% (variant) |
+| 38135 | `paper_split_z_v2.py` | (custom) |
+
+**15 total processes**
+
+## Gasless Redemption
+
+After a WIN, the live bot automatically redeems winning CTF tokens via Polymarket's Builder Relayer (no MATIC needed). Standalone script: `redeem.py` redeems all pending positions.
+
+**Requires:** `BUILDER_API_KEY`, `BUILDER_SECRET`, `BUILDER_PASS_PHRASE` in `../.env`
+
+## Key Files
+
+- **Live trades:** `data/live_trades.csv`
+- **Live log:** `data/live_trader.log`
+- **Paper v2 trades:** `data/paper_trades_*_v2.csv`
+- **Edge analysis:** `data/edge_decay.csv`
+- **Redeem script:** `redeem.py` (standalone gasless redemption)
+
+## How to Restart
+
+```bash
+cd "/Users/sol/Desktop/Coding Projects/polymarket-bot/btc-bot/"
+nohup python3 live_trader.py > /dev/null 2>&1 &
+nohup python3 edge_monitor_live.py >> data/edge_monitor_live.log 2>&1 &
+nohup python3 recorder.py >> data/recorder.log 2>&1 &
+
+# Redeem all stuck positions
+python3 redeem.py
+python3 redeem.py --dry-run  # preview only
+```
+
+---
+*Last updated: Feb 18, 2026 9:00PM ECT*

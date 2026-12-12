@@ -1,0 +1,134 @@
+import asyncio
+import logging
+import logging.handlers
+import os
+import signal
+import time
+
+from config import TICK_INTERVAL, WINDOW_SECONDS, DRY_RUN
+from price_feed import BinanceFeed
+from market import PolymarketClient, current_window_timestamp, next_window_timestamp
+from strategy import Strategy
+
+LOG_DIR = os.path.join(os.path.dirname(__file__), "logs")
+os.makedirs(LOG_DIR, exist_ok=True)
+
+fmt = logging.Formatter("%(asctime)s [%(levelname)s] %(name)s: %(message)s", datefmt="%Y-%m-%d %H:%M:%S")
+
+root = logging.getLogger()
+root.setLevel(logging.INFO)
+
+console = logging.StreamHandler()
+console.setFormatter(fmt)
+root.addHandler(console)
+
+file_handler = logging.handlers.RotatingFileHandler(
+    os.path.join(LOG_DIR, "bot.log"), maxBytes=10_000_000, backupCount=5
+)
+file_handler.setFormatter(fmt)
+root.addHandler(file_handler)
+
+logging.getLogger("httpx").setLevel(logging.WARNING)
+logging.getLogger("httpcore").setLevel(logging.WARNING)
+logger = logging.getLogger("btc-bot")
+
+
+async def run():
+    feed = BinanceFeed()
+    client = PolymarketClient()
+    strat = Strategy(feed, client)
+
+    feed_task = asyncio.create_task(feed.start())
+
+    logger.info("Waiting for Binance price feed...")
+    for _ in range(30):
+        if feed.get_price() is not None:
+            break
+        await asyncio.sleep(1)
+    else:
+        logger.error("Could not connect to Binance feed")
+        feed.stop()
+        return
+
+    balance = client.fetch_balance()
+    strat.update_bankroll(balance)
+    logger.info(f"Balance: ${balance:.2f} | DRY_RUN={DRY_RUN}")
+
+    try:
+        while True:
+            await asyncio.sleep(0)
+            strat.tick()
+
+            if strat.window is None or strat.window.is_expired:
+                if strat.window and strat.window.is_expired:
+                    logger.info(f"Window done | {strat.summary()}")
+
+                now = time.time()
+                current_ts = current_window_timestamp()
+                window_end = current_ts + WINDOW_SECONDS
+
+                if now < window_end - 30:
+                    window = client.fetch_window(current_ts)
+                else:
+                    nxt = next_window_timestamp()
+                    wait = nxt - now
+                    if wait > 0:
+                        logger.info(f"Window ending soon, waiting {wait:.0f}s for next")
+                        await asyncio.sleep(wait + 1)
+                        continue
+                    window = client.fetch_window(nxt)
+
+                if window and window.is_active:
+                    await asyncio.sleep(1)
+                    btc = feed.snapshot_price()
+                    if btc:
+                        strat.set_window(window, btc)
+                        await asyncio.sleep(0)
+                        balance = client.fetch_balance()
+                        strat.update_bankroll(balance)
+                    else:
+                        logger.warning("No BTC price for window start")
+                        await asyncio.sleep(5)
+                elif window and not window.is_active:
+                    wait = window.start_time - time.time()
+                    if wait > 0:
+                        logger.info(f"Next window in {wait:.0f}s")
+                        await asyncio.sleep(min(wait, 10))
+                        continue
+                else:
+                    await asyncio.sleep(10)
+                    continue
+
+            await asyncio.sleep(TICK_INTERVAL)
+
+    except asyncio.CancelledError:
+        pass
+    finally:
+        logger.info(f"Shutting down | {strat.summary()}")
+        feed.stop()
+        feed_task.cancel()
+        try:
+            await feed_task
+        except asyncio.CancelledError:
+            pass
+
+
+def main():
+    loop = asyncio.new_event_loop()
+
+    def shutdown(sig, frame):
+        logger.info(f"Received {sig}, shutting down...")
+        for task in asyncio.all_tasks(loop):
+            task.cancel()
+
+    signal.signal(signal.SIGINT, lambda s, f: shutdown(s, f))
+    signal.signal(signal.SIGTERM, lambda s, f: shutdown(s, f))
+
+    try:
+        loop.run_until_complete(run())
+    finally:
+        loop.close()
+
+
+if __name__ == "__main__":
+    main()

@@ -1,0 +1,372 @@
+"""
+Order manager — paper + live execution, exit management, on-chain
+reconciliation. Ported from the 5m bot (the CLOB SDK mechanics are
+period-independent); adapted to the 15m TradeDecision (fair_prob/edge/
+confidence instead of filter scores) and the 900s settlement window.
+
+Live path uses polymarket-client's AsyncSecureClient — see the 5m project's
+PROJECT_REFERENCE.md §4 for why not py-clob-client-v2, and the four SDK
+gotchas (lowercase status, tick rounding, negRisk refusal, confirm-before-close).
+"""
+import asyncio
+import logging
+import time
+import uuid
+from typing import Optional
+
+import aiohttp
+
+from config import (
+    PAPER_TRADING, PRIVATE_KEY, FUNDER_ADDRESS, POLYGON_RPC_URL, PUSD_CONTRACT_ADDRESS,
+    DATA_API_HOST, ORDER_PRICE_SLIPPAGE, ORDER_FILL_TIMEOUT_SECONDS,
+    STOP_LOSS_ENABLED, TAKE_PROFIT_ENABLED, STOP_LOSS_RATIO, TAKE_PROFIT_DELTA,
+    FORCE_EXIT_BEFORE_EXPIRY, MARKET_DURATION_SECONDS, TradeDecision,
+)
+from execution.risk import OpenPosition, get_state
+from storage import db
+from utils.logger import log_trade
+
+log = logging.getLogger(__name__)
+
+_clob_client = None
+_clob_client_lock = asyncio.Lock()
+
+
+async def _get_clob_client():
+    global _clob_client
+    if _clob_client is None:
+        async with _clob_client_lock:
+            if _clob_client is None:
+                from polymarket import AsyncSecureClient
+                _clob_client = await AsyncSecureClient.create(
+                    private_key=PRIVATE_KEY, wallet=FUNDER_ADDRESS or None)
+    return _clob_client
+
+
+def _round_to_tick(price: float, tick_size) -> float:
+    tick_str = str(tick_size) if tick_size else "0.01"
+    try:
+        tick = float(tick_str)
+    except (TypeError, ValueError):
+        tick, tick_str = 0.01, "0.01"
+    if tick <= 0:
+        tick, tick_str = 0.01, "0.01"
+    decimals = len(tick_str.split(".")[-1]) if "." in tick_str else 0
+    rounded = round(round(price / tick) * tick, decimals)
+    return min(max(rounded, tick), 1 - tick)
+
+
+# ── balance (live) ──
+def _encode_balance_of_call(address: str) -> str:
+    return "0x70a08231" + address.lower().removeprefix("0x").rjust(64, "0")
+
+
+async def _fetch_funder_onchain_balance(session: aiohttp.ClientSession) -> Optional[float]:
+    if not FUNDER_ADDRESS:
+        return None
+    payload = {"jsonrpc": "2.0", "id": 1, "method": "eth_call",
+               "params": [{"to": PUSD_CONTRACT_ADDRESS, "data": _encode_balance_of_call(FUNDER_ADDRESS)}, "latest"]}
+    try:
+        async with session.post(POLYGON_RPC_URL, json=payload, timeout=aiohttp.ClientTimeout(total=10)) as resp:
+            resp.raise_for_status()
+            body = await resp.json()
+        result = body.get("result")
+        if not result or result == "0x":
+            return None
+        return int(result, 16) / 1_000_000
+    except Exception as exc:
+        log.warning(f"[实盘] 链上余额查询失败: {exc}")
+        return None
+
+
+async def get_funder_onchain_balance_usdc(session: Optional[aiohttp.ClientSession] = None) -> Optional[float]:
+    if session is not None:
+        return await _fetch_funder_onchain_balance(session)
+    from feeds.polymarket_clob import create_session
+    async with create_session() as owned:
+        return await _fetch_funder_onchain_balance(owned)
+
+
+async def get_wallet_balance_usdc() -> Optional[float]:
+    try:
+        client = await _get_clob_client()
+        resp = await client.get_balance_allowance(asset_type="COLLATERAL")
+        return resp.balance / 1_000_000 if resp.balance is not None else None
+    except Exception as exc:
+        log.warning(f"[实盘] CLOB余额查询失败: {exc}")
+        return None
+
+
+def _log_open(pos: OpenPosition, d: TradeDecision, mode_label: str) -> None:
+    icon = "^" if pos.side == "YES" else "v"
+    log.info(f"OPEN {icon} {pos.side} @ {pos.entry_price:.3f} qty={pos.shares:.2f} "
+             f"${pos.usd_size:.2f} fair={d.fair_prob:.3f} edge={d.edge:+.3f} "
+             f"conf={d.confidence} regime={d.regime} {pos.order_id}")
+
+
+def _persist_open(pos: OpenPosition, mode: str, d: TradeDecision) -> None:
+    db.insert_open(pos, mode, pos.usd_size, d.fair_prob, d.edge, d.confidence, d.regime, d.details)
+    log_trade({"mode": mode, "order_id": pos.order_id, "market_id": pos.market_id, "side": pos.side,
+               "token_id": pos.token_id, "entry_price": pos.entry_price, "shares": pos.shares,
+               "usd_size": pos.usd_size, "fair_prob": d.fair_prob, "edge": d.edge,
+               "confidence": d.confidence, "regime": d.regime, "timestamp": time.time()})
+
+
+# ── paper ──
+async def _paper_execute(d: TradeDecision) -> bool:
+    state = get_state()
+    ok, reason = state.can_trade(d.trade_size_usd)
+    if not ok:
+        log.warning(f"[模拟] 风控拦截: {reason}")
+        return False
+    fill = d.entry_price
+    shares = d.trade_size_usd / fill if fill > 0 else 0
+    order_id = f"PAPER-{uuid.uuid4().hex[:8]}"
+    pos = OpenPosition(market_id=d.market_id, token_id=d.token_id, side=d.side, entry_price=fill,
+                       shares=shares, opened_at=time.time(), order_id=order_id,
+                       market_end_ts=d.market_end_ts, usd_size=d.trade_size_usd,
+                       fair_prob=d.fair_prob, edge=d.edge)
+    state.record_open(pos)
+    _log_open(pos, d, "模拟")
+    loop = asyncio.get_event_loop()
+    await loop.run_in_executor(None, lambda: _persist_open(pos, "paper", d))
+    await loop.run_in_executor(None, lambda: db.update_balance(state.balance))
+    return True
+
+
+# ── live ──
+async def _live_execute(d: TradeDecision) -> bool:
+    if d.neg_risk:
+        log.warning(f"[实盘] 跳过 negRisk 市场 token={d.token_id[:12]}…")
+        return False
+    state = get_state()
+    ok, reason = state.can_trade(0)
+    if not ok:
+        log.warning(f"[实盘] 风控拦截: {reason}")
+        return False
+    balance = await get_funder_onchain_balance_usdc() or await get_wallet_balance_usdc()
+    if balance is None:
+        log.warning("[实盘] 无法查询余额，跳过下单")
+        return False
+    if balance < d.trade_size_usd:
+        log.warning(f"[实盘] 余额不足 {balance:.2f} < {d.trade_size_usd:.2f}")
+        return False
+
+    client = await _get_clob_client()
+    limit_price = _round_to_tick(d.entry_price + ORDER_PRICE_SLIPPAGE, d.tick_size)
+    shares = round(d.trade_size_usd / limit_price, 2)
+    if d.min_order_size and shares < d.min_order_size:
+        log.warning(f"[实盘] 下单量 {shares:.2f} < 最小 {d.min_order_size:.2f}")
+        return False
+
+    log.info(f"[实盘] 提交买单 {d.side} token={d.token_id[:12]}… 限价={limit_price:.4f} 数量={shares:.2f} ${d.trade_size_usd:.2f}")
+    try:
+        resp = await client.place_limit_order(token_id=d.token_id, price=limit_price, size=shares, side="BUY")
+    except Exception as exc:
+        log.error(f"[实盘] 下单失败: {exc}")
+        return False
+    if not resp.ok:
+        log.warning(f"[实盘] 订单被拒: {resp.code} — {resp.message}")
+        return False
+    order_id = resp.order_id
+    log.info(f"[实盘] 订单已提交: {order_id}")
+
+    fill_price, filled = await _wait_for_fill(client, order_id, limit_price, shares)
+    if filled <= 0:
+        log.warning(f"[实盘] {order_id} 未成交，撤单")
+        await client.cancel_order(order_id=order_id)
+        return False
+    if filled < shares - 1e-6:
+        await client.cancel_order(order_id=order_id)
+
+    cost = filled * fill_price
+    pos = OpenPosition(market_id=d.market_id, token_id=d.token_id, side=d.side, entry_price=fill_price,
+                       shares=filled, opened_at=time.time(), order_id=order_id,
+                       market_end_ts=d.market_end_ts, usd_size=cost, fair_prob=d.fair_prob, edge=d.edge)
+    state.record_open(pos)
+    _log_open(pos, d, "实盘")
+    await asyncio.get_event_loop().run_in_executor(None, lambda: _persist_open(pos, "live", d))
+    return True
+
+
+async def _wait_for_fill(client, order_id, limit_price, requested):
+    deadline = time.time() + ORDER_FILL_TIMEOUT_SECONDS
+    size_matched, fill_price = 0.0, limit_price
+    while time.time() < deadline:
+        try:
+            status = await client.get_order(order_id=order_id)
+            status_val = str(status.status or "").lower()
+            size_matched = float(status.size_matched or 0)
+            fill_price = float(status.price or limit_price)
+            if status_val == "matched" or size_matched >= requested - 1e-6:
+                return fill_price, min(size_matched, requested)
+            if status_val in ("unmatched", "cancelled", "canceled"):
+                return (fill_price, size_matched) if size_matched > 0 else (None, 0.0)
+        except Exception:
+            pass
+        await asyncio.sleep(1.0)
+    return (fill_price, size_matched) if size_matched > 0 else (None, 0.0)
+
+
+async def execute(d: TradeDecision) -> bool:
+    return await _paper_execute(d) if PAPER_TRADING else await _live_execute(d)
+
+
+# ── exits (mirrors the 5m bot) ──
+_pending_exits: dict = {}
+
+
+async def _submit_exit(state, pos, exit_reason, best_bid) -> None:
+    try:
+        client = await _get_clob_client()
+        resp = await client.place_limit_order(token_id=pos.token_id, price=round(best_bid, 4),
+                                              size=round(pos.shares, 2), side="SELL")
+        if not resp.ok:
+            log.warning(f"[实盘] {exit_reason} 卖单被拒 {pos.order_id}: {resp.message}")
+            return
+        _pending_exits[pos.order_id] = {"pos": pos, "sell_order_id": resp.order_id,
+                                        "exit_reason": exit_reason, "submitted_at": time.time()}
+        log.info(f"[实盘] {exit_reason} 卖单已提交 {pos.order_id} @ {best_bid:.3f}")
+    except Exception as exc:
+        log.warning(f"[实盘] {exit_reason} 卖出失败 {pos.order_id}: {exc}")
+
+
+async def _poll_pending_exits(state) -> None:
+    if not _pending_exits:
+        return
+    client = await _get_clob_client()
+    for key, info in list(_pending_exits.items()):
+        pos, sell_id, exit_reason = info["pos"], info["sell_order_id"], info["exit_reason"]
+        try:
+            status = await client.get_order(order_id=sell_id)
+            status_val = str(status.status or "").lower()
+            size_matched = float(status.size_matched or 0)
+            fill_price = float(status.price or 0)
+        except Exception as exc:
+            log.warning(f"[实盘] 查卖单失败 {sell_id}: {exc}")
+            continue
+        if status_val == "matched" or size_matched >= pos.shares - 1e-6:
+            exit_price = fill_price if fill_price > 0 else pos.entry_price
+            pnl = state.record_close(pos.market_id, exit_price)
+            log.info(f"EXIT {exit_reason} {pos.side} {pos.entry_price:.3f}->{exit_price:.3f} pnl={pnl:+.2f} {pos.order_id}")
+            await asyncio.get_event_loop().run_in_executor(None, lambda: db.close_position(pos.order_id, exit_price, exit_reason))
+            del _pending_exits[key]
+        elif status_val in ("unmatched", "cancelled", "canceled"):
+            log.warning(f"[实盘] {exit_reason} 卖单未成交 {sell_id} — 下轮重试")
+            del _pending_exits[key]
+        elif time.time() - info["submitted_at"] > ORDER_FILL_TIMEOUT_SECONDS * 3:
+            await client.cancel_order(order_id=sell_id)
+            del _pending_exits[key]
+
+
+async def check_early_exits(session) -> None:
+    from feeds.polymarket_clob import fetch_order_book
+    state = get_state()
+    if not PAPER_TRADING:
+        await _poll_pending_exits(state)
+    if not state.open_positions:
+        return
+    for pos in list(state.open_positions):
+        if not PAPER_TRADING and pos.order_id in _pending_exits:
+            continue
+        book = await fetch_order_book(session, pos.token_id)
+        if book is None or book.best_bid is None:
+            continue
+        best_bid = book.best_bid
+        stop_price = pos.entry_price - pos.entry_price * STOP_LOSS_RATIO
+        tp_price = pos.entry_price + TAKE_PROFIT_DELTA
+        now = time.time()
+        force_exit = pos.market_end_ts > 0 and (pos.market_end_ts - now) <= FORCE_EXIT_BEFORE_EXPIRY
+
+        exit_reason = None
+        if STOP_LOSS_ENABLED and best_bid <= stop_price:
+            exit_reason = "STOP_LOSS"
+        elif TAKE_PROFIT_ENABLED and best_bid >= tp_price:
+            exit_reason = "TAKE_PROFIT"
+        elif force_exit:
+            exit_reason = "FORCE_EXIT"
+        if exit_reason is None:
+            continue
+
+        if PAPER_TRADING:
+            pnl = state.record_close(pos.market_id, best_bid)
+            log.info(f"EXIT {exit_reason} {pos.side} {pos.entry_price:.3f}->{best_bid:.3f} pnl={pnl:+.2f} {pos.order_id}")
+            loop = asyncio.get_event_loop()
+            await loop.run_in_executor(None, lambda: db.close_position(pos.order_id, best_bid, exit_reason))
+            await loop.run_in_executor(None, lambda: db.update_balance(state.balance))
+        else:
+            await _submit_exit(state, pos, exit_reason, best_bid)
+
+
+async def resolve_expired_positions() -> None:
+    """Settle positions whose 15m window has resolved. Paper: judge by BTC
+    move over the market's own [end-900, end] window (Binance spot proxy for
+    Chainlink — see README caveat). Live: query CLOB last trade price."""
+    from feeds import btc_price
+    state = get_state()
+    now = time.time()
+    for pos in list(state.open_positions):
+        if pos.market_end_ts > 0 and now < pos.market_end_ts + 5:
+            continue
+        if pos.market_end_ts <= 0 and (now - pos.opened_at) < MARKET_DURATION_SECONDS + 60:
+            continue
+
+        if PAPER_TRADING:
+            btc_open = btc_price.get_price_at(pos.market_end_ts - MARKET_DURATION_SECONDS)
+            btc_close = btc_price.get_price_at(pos.market_end_ts)
+            if btc_open is not None and btc_close is not None:
+                up = btc_close >= btc_open
+                won = (pos.side == "YES" and up) or (pos.side == "NO" and not up)
+                exit_price = 1.0 if won else 0.0
+                result = "WIN" if won else "LOSS"
+                outcome = "UP" if up else "DOWN"
+            else:
+                exit_price, result, outcome = 0.5, "unknown", "unknown"
+            pnl = state.record_close(pos.market_id, exit_price)
+            log.info(f"SETTLE {result} {pos.side} {pos.entry_price:.3f}->{exit_price:.1f} BTC={outcome} pnl={pnl:+.2f} {pos.order_id}")
+            loop = asyncio.get_event_loop()
+            await loop.run_in_executor(None, lambda: db.close_position(pos.order_id, exit_price, "SETTLE"))
+            await loop.run_in_executor(None, lambda: db.update_balance(state.balance))
+        else:
+            try:
+                client = await _get_clob_client()
+                trade = await client.get_last_trade_price(token_id=pos.token_id)
+                exit_price = float(trade.price) if trade and trade.price is not None else 0.5
+                pnl = state.record_close(pos.market_id, exit_price)
+                log.info(f"[实盘] 结算过期仓位 {pos.order_id} @ {exit_price:.3f} pnl={pnl:+.4f}")
+                await asyncio.get_event_loop().run_in_executor(None, lambda: db.close_position(pos.order_id, exit_price, "SETTLE"))
+            except Exception as exc:
+                log.warning(f"结算失败 {pos.order_id}: {exc}")
+
+
+async def reconcile_positions(session: aiohttp.ClientSession) -> None:
+    if PAPER_TRADING:
+        return
+    try:
+        client = await _get_clob_client()
+        wallet = client.wallet
+    except Exception as exc:
+        log.warning(f"[对账] 无法获取钱包地址: {exc}")
+        return
+    try:
+        async with session.get(f"{DATA_API_HOST}/positions", params={"user": wallet},
+                               timeout=aiohttp.ClientTimeout(total=10)) as resp:
+            resp.raise_for_status()
+            onchain = await resp.json()
+    except Exception as exc:
+        log.warning(f"[对账] 查询链上持仓失败: {exc}")
+        return
+    onchain_by_token: dict[str, float] = {}
+    for p in onchain if isinstance(onchain, list) else []:
+        token = p.get("asset")
+        try:
+            size = float(p.get("size", 0) or 0)
+        except (TypeError, ValueError):
+            size = 0.0
+        if token and size > 1e-6:
+            onchain_by_token[token] = onchain_by_token.get(token, 0.0) + size
+    state = get_state()
+    tracked = {pos.token_id: pos for pos in state.open_positions}
+    for token, pos in tracked.items():
+        if token not in onchain_by_token:
+            log.warning(f"[对账] 本地持仓 {pos.order_id} 链上无对应 — 可能已平/未成交")

@@ -1,0 +1,227 @@
+# Backtest Methodology — BTC 5-Min Bot
+
+## Overview
+
+This document describes how to properly backtest strategy changes for the Polymarket BTC Up/Down 5-minute bot. Follow this exactly — shortcuts produce misleading results.
+
+## Data Sources
+
+All in `data/`:
+
+| File | Rows | Content | Period |
+|---|---|---|---|
+| `btc_prices.csv` | ~432K | BTC/USDT price ticks (~1/sec) | Feb 15-21+ |
+| `orderbooks.csv` | ~35K | Best bid/ask + depth per window | 449 windows |
+| `book_depth.csv` | ~35K | Full orderbook (JSON price levels + sizes) | 449 windows |
+| `live_trades.csv` | 236+ | Actual bot trades with results | Feb 19-21+ |
+| `live_trader.log` | — | Real-time HOLDING lines with P_win, bid trajectories | Rolling |
+
+**Rule: Use real data only.** Never simulate theoretical prices or estimate fills with infinite liquidity.
+
+## How the Bot Works
+
+### Entry Conditions
+```
+P_model >= 0.84  (model confidence threshold)
+tau in [30, 250]  (seconds until expiry)
+buy_price in [0.70, 0.90]
+effective_cost < 0.99
+edge >= 0 (p_model >= buy_price)
+sigma within VOL_KILL range
+```
+
+### Model: `calc_probability(s0, st, tau, sigma)`
+```python
+delta = log(st / s0)
+d = delta / (sigma * sqrt(tau))
+d *= MEAN_REVERSION_DAMPEN  # 0.85
+return norm.cdf(d)
+```
+- Uses log-normal CDF with mean reversion dampening
+- `sigma` = EWMA volatility from BinanceFeed (5s samples, buffer=120, halflife=24, min 30 obs)
+
+### Fee Structure
+```python
+calc_fee(price) = price * (1 - price) * FEE_RATE  # FEE_RATE = 0.02
+```
+- Fee at $0.80 = 0.80 * 0.20 * 0.02 = $0.0032/share
+- Fee at $1.00 (redemption) = 0 (win payouts are fee-free!)
+- Fee at $0.50 = max fee point = $0.005/share
+
+### Resolution
+```
+went_up = btc_price_at_expiry >= btc_price_at_open
+```
+- **Ties go to UP** (>=, not >)
+- Only the final price vs open price matters — mid-window movement is irrelevant to resolution
+- UP bet wins if went_up, DOWN bet wins if !went_up
+
+### Position Sizing
+```
+Kelly fraction, scaled by sigmoid of bankroll growth
+MAX_BET_DOLLARS = 5.0 (hard cap)
+```
+
+## Backtest Steps
+
+### Step 1: Reconstruct Windows
+
+From `btc_prices.csv`:
+```python
+window_ts = floor(unix_timestamp / 300) * 300  # 5-min aligned
+s0 = price at window_ts
+s_final = price at window_ts + 300
+```
+
+This gives ~1786 windows from 6 days of data.
+
+### Step 2: Calculate Volatility
+
+Must match `price_feed.py` exactly:
+```python
+# Sample every 5 seconds
+# EWMA with halflife=24 samples
+# Minimum 30 observations before producing sigma
+# sigma_per_second = sqrt(ewma_variance) / sqrt(5)
+```
+
+Use a rolling buffer of the 120 most recent 5-second samples. For backtesting, pre-compute sigma for each window from preceding price history.
+
+### Step 3: Simulate Entry Decisions
+
+For each window, step through ticks every ~15 seconds (matching TICK_INTERVAL):
+```python
+for each tick in window:
+    tau = window_end - current_time
+    p_up = calc_probability(s0, btc_now, tau, sigma)
+    p_down = 1 - p_up
+    
+    if p_up >= 0.84 and 30 <= tau <= 250:
+        side = "UP", buy at bid_up from orderbook
+    elif p_down >= 0.84 and 30 <= tau <= 250:
+        side = "DOWN", buy at bid_down from orderbook
+```
+
+**If orderbook data exists** for this window: use real bid prices.
+**If no orderbook data:** use model probability as proxy for market price (less accurate — flag these trades separately).
+
+### Step 4: Simulate Holding / Exit
+
+For each entered trade, continue stepping through ticks:
+```python
+for each tick while holding:
+    p_win_now = calc_probability(...)  # recalculate with current BTC
+    
+    # Test threshold: would this threshold trigger an exit?
+    if p_win_now < threshold:
+        exit_price = bid * 0.97  # aggressive sell pricing
+        # If book_depth available, simulate market impact
+        pnl = (exit_price - buy_price) * shares - fees
+```
+
+### Step 5: Simulate Resolution
+
+If held to expiry:
+```python
+if s_final >= s0:  # UP wins
+    if side == "UP": pnl = shares * 1.0 - cost  # $1/share, no redemption fee
+    else: pnl = -cost  # shares worth $0
+else:  # DOWN wins
+    if side == "DOWN": pnl = shares * 1.0 - cost
+    else: pnl = -cost
+```
+
+### Step 6: Apply Friction
+
+| Friction | How to Model |
+|---|---|
+| Buy fee | `calc_fee(buy_price)` per share |
+| Sell fee (early exit) | `calc_fee(sell_price)` per share |
+| Sell slippage | Use `book_depth.csv` to simulate walking the book. If no depth data, assume 3-5% below bid. |
+| Redemption fee | $0 (calc_fee(1.0) = 0) |
+| Fill probability | Not all limit orders fill. From real data: check fill rate. |
+| Ghost fills | 21% of wins → payout $0 instead of $1 (nonce exploit). **Only applies at scale — at $5 bets, ghost fill rate is ~0%.** |
+
+### Step 7: Ghost Fill Scenarios
+
+Run each strategy twice:
+1. **Clean:** All wins pay out
+2. **Ghost fills (21%):** Each win has 21% random chance of $0 payout
+
+Note: At $5 cap, ghost fills are unlikely (exploiters don't target small bets). Include for completeness but note this caveat.
+
+### Step 8: Monte Carlo
+
+```python
+for each (threshold, ghost_fill_rate) scenario:
+    pnl_distribution = [...per-trade PnLs from backtest...]
+    
+    for path in range(10_000):
+        bankroll = 86.0  # current starting point
+        max_drawdown = 0
+        peak = bankroll
+        
+        for trade in range(500):
+            bet = min(5.0, bankroll)
+            pnl = random.choice(pnl_distribution) * (bet / 5.0)  # scale to bet size
+            bankroll += pnl
+            peak = max(peak, bankroll)
+            drawdown = (peak - bankroll) / peak
+            max_drawdown = max(max_drawdown, drawdown)
+            if bankroll < 1.0:
+                break  # ruin
+        
+        record(final_bankroll, max_drawdown, ruined)
+    
+    report:
+        median, 5th pct, 95th pct, ruin probability, median max drawdown
+```
+
+## Output Format
+
+Save to `data/sl_backtest_vN.md`:
+
+1. **Methodology:** What was simulated, sample sizes, data tiers
+2. **Strategy comparison table:**
+
+| Threshold | Clean PnL | Clean WR | Ghost PnL | Ghost WR | Avg Win | Avg Loss |
+|---|---|---|---|---|---|---|
+
+3. **Monte Carlo table:**
+
+| Threshold | Median Bankroll | 5th Pct | 95th Pct | Ruin % | Med Drawdown |
+|---|---|---|---|---|---|
+
+4. **Recommendation** with confidence level and caveats
+5. **Trade-by-trade detail** for the optimal strategy vs current
+
+## Common Mistakes to Avoid
+
+1. **Using theoretical prices** — always use recorded orderbook/BTC data
+2. **Ignoring slippage on exits** — selling into thin books costs 3-10% extra
+3. **Conflating "price went up" with "market resolved UP"** — only S_final vs S0 matters
+4. **Trusting internal bankroll tracker** — always verify against on-chain balance
+5. **Small sample sizes** — 55 trades is not enough. Use the full price dataset to simulate 1000+.
+6. **Ignoring ghost fills at scale** — at uncapped bets, 21% of wins vanish. At $5 cap, ~0%.
+7. **Look-ahead bias** — don't use future information to decide entries
+8. **Wrong sigma** — must use EWMA with exact same params as price_feed.py
+9. **Forgetting MEAN_REVERSION_DAMPEN** — the model multiplies d by 0.85
+
+## Files Reference
+
+| File | Purpose |
+|---|---|
+| `model.py` | `calc_probability()`, `calc_fee()`, Kelly sizing |
+| `config.py` | All constants (FEE_RATE, VOL params, MEAN_REVERSION_DAMPEN) |
+| `price_feed.py` | EWMA volatility calculation |
+| `market.py` | Window definition, resolution |
+| `live_trader.py` | Full bot logic — entry, holding, exit, redemption |
+
+## When to Re-Run
+
+Re-run this backtest when:
+- Changing entry threshold (P_ENTRY)
+- Changing exit/SL logic
+- Changing Kelly sizing or bet caps
+- After accumulating 1+ week of new data
+- After significant market regime change (e.g., BTC volatility shift)

@@ -1,0 +1,1038 @@
+{
+  "08-15": {
+    "lo": "08-15",
+    "hi": "08-21",
+    "markets": 1897,
+    "count": 1897,
+    "raw": 12129,
+    "noBook": 11464,
+    "late": {
+      "instant": {
+        "fills": 84,
+        "wins": 34,
+        "settled": 61,
+        "spend": 431.491,
+        "fees": 11.491,
+        "open": 0,
+        "available": 4068.184,
+        "realized": -45.816,
+        "dd": 72.296
+      },
+      "lag750": {
+        "fills": 6,
+        "wins": 1,
+        "settled": 6,
+        "spend": 30.747,
+        "fees": 0.748,
+        "open": 0,
+        "available": 4093.056,
+        "realized": -20.944,
+        "dd": 25.625
+      },
+      "lag2000": {
+        "fills": 29,
+        "wins": 8,
+        "settled": 23,
+        "spend": 149.478,
+        "fees": 4.477,
+        "open": 0,
+        "available": 4086.911,
+        "realized": -27.089,
+        "dd": 41.337
+      },
+      "missing": 76,
+      "capOrDepth": 2,
+      "validInstant": {
+        "fills": 8,
+        "wins": 1,
+        "settled": 8,
+        "spend": 41.017,
+        "fees": 1.018,
+        "open": 0,
+        "available": 4082.786,
+        "realized": -31.214,
+        "dd": 31.214
+      },
+      "commonInstant": {
+        "fills": 6,
+        "wins": 1,
+        "settled": 6,
+        "spend": 30.702,
+        "fees": 0.703,
+        "open": 0,
+        "available": 4093.101,
+        "realized": -20.899,
+        "dd": 25.58
+      },
+      "guardedInstant": {
+        "fills": 69,
+        "wins": 30,
+        "settled": 61,
+        "spend": 354.368,
+        "fees": 9.368,
+        "open": 0,
+        "available": 4108.107,
+        "realized": -5.893,
+        "dd": 46.476
+      },
+      "guarded750": {
+        "fills": 6,
+        "wins": 1,
+        "settled": 6,
+        "spend": 30.747,
+        "fees": 0.748,
+        "open": 0,
+        "available": 4093.056,
+        "realized": -20.944,
+        "dd": 25.625
+      }
+    },
+    "early": {
+      "instant": {
+        "fills": 68,
+        "wins": 21,
+        "settled": 68,
+        "spend": 958.237,
+        "fees": 31.287,
+        "open": 0,
+        "available": 4205.763,
+        "realized": 91.763,
+        "dd": 155.592
+      },
+      "lag750": {
+        "fills": 10,
+        "wins": 2,
+        "settled": 10,
+        "spend": 127.811,
+        "fees": 4.311,
+        "open": 0,
+        "available": 4086.189,
+        "realized": -27.811,
+        "dd": 74.102
+      },
+      "lag2000": {
+        "fills": 41,
+        "wins": 12,
+        "settled": 41,
+        "spend": 535.407,
+        "fees": 17.843,
+        "open": 0,
+        "available": 4178.593,
+        "realized": 64.593,
+        "dd": 86.026
+      },
+      "missing": 58,
+      "capOrDepth": 0,
+      "validInstant": {
+        "fills": 10,
+        "wins": 2,
+        "settled": 10,
+        "spend": 130.061,
+        "fees": 4.342,
+        "open": 0,
+        "available": 4083.939,
+        "realized": -30.061,
+        "dd": 76.878
+      },
+      "commonInstant": {
+        "fills": 10,
+        "wins": 2,
+        "settled": 10,
+        "spend": 130.061,
+        "fees": 4.342,
+        "open": 0,
+        "available": 4083.939,
+        "realized": -30.061,
+        "dd": 76.878
+      }
+    }
+  },
+  "11-17": {
+    "lo": "11-17",
+    "hi": "11-22",
+    "markets": 1511,
+    "count": 1511,
+    "raw": 22294,
+    "noBook": 20596,
+    "late": {
+      "instant": {
+        "fills": 184,
+        "wins": 106,
+        "settled": 132,
+        "spend": 944.037,
+        "fees": 24.037,
+        "open": 0,
+        "available": 4299.912,
+        "realized": 185.912,
+        "dd": 66.783
+      },
+      "lag750": {
+        "fills": 22,
+        "wins": 5,
+        "settled": 21,
+        "spend": 113.045,
+        "fees": 3.045,
+        "open": 0,
+        "available": 4047.934,
+        "realized": -66.066,
+        "dd": 66.066
+      },
+      "lag2000": {
+        "fills": 43,
+        "wins": 18,
+        "settled": 39,
+        "spend": 221.209,
+        "fees": 6.209,
+        "open": 0,
+        "available": 4100.583,
+        "realized": -13.417,
+        "dd": 33.862
+      },
+      "missing": 149,
+      "capOrDepth": 13,
+      "validInstant": {
+        "fills": 35,
+        "wins": 15,
+        "settled": 31,
+        "spend": 179.48,
+        "fees": 4.48,
+        "open": 0,
+        "available": 4074.69,
+        "realized": -39.31,
+        "dd": 58.479
+      },
+      "commonInstant": {
+        "fills": 22,
+        "wins": 5,
+        "settled": 21,
+        "spend": 113.005,
+        "fees": 3.005,
+        "open": 0,
+        "available": 4048.013,
+        "realized": -65.987,
+        "dd": 65.987
+      },
+      "guardedInstant": {
+        "fills": 155,
+        "wins": 87,
+        "settled": 132,
+        "spend": 795.385,
+        "fees": 20.385,
+        "open": 0,
+        "available": 4265.569,
+        "realized": 151.569,
+        "dd": 47.824
+      },
+      "guarded750": {
+        "fills": 21,
+        "wins": 5,
+        "settled": 21,
+        "spend": 107.885,
+        "fees": 2.885,
+        "open": 0,
+        "available": 4053.094,
+        "realized": -60.906,
+        "dd": 60.906
+      }
+    },
+    "early": {
+      "instant": {
+        "fills": 159,
+        "wins": 46,
+        "settled": 159,
+        "spend": 2186.468,
+        "fees": 70.558,
+        "open": 0,
+        "available": 4227.532,
+        "realized": 113.532,
+        "dd": 192.746
+      },
+      "lag750": {
+        "fills": 31,
+        "wins": 5,
+        "settled": 31,
+        "spend": 364.44,
+        "fees": 12.241,
+        "open": 0,
+        "available": 3999.56,
+        "realized": -114.44,
+        "dd": 131.966
+      },
+      "lag2000": {
+        "fills": 83,
+        "wins": 15,
+        "settled": 83,
+        "spend": 1043.837,
+        "fees": 34.941,
+        "open": 0,
+        "available": 3820.163,
+        "realized": -293.837,
+        "dd": 334.933
+      },
+      "missing": 124,
+      "capOrDepth": 4,
+      "validInstant": {
+        "fills": 35,
+        "wins": 8,
+        "settled": 35,
+        "spend": 443.558,
+        "fees": 14.42,
+        "open": 0,
+        "available": 4070.442,
+        "realized": -43.558,
+        "dd": 127.1
+      },
+      "commonInstant": {
+        "fills": 31,
+        "wins": 5,
+        "settled": 31,
+        "spend": 357.031,
+        "fees": 12.026,
+        "open": 0,
+        "available": 4006.969,
+        "realized": -107.031,
+        "dd": 124.66
+      }
+    }
+  },
+  "11-23": {
+    "lo": "11-23",
+    "hi": "12-02",
+    "markets": 2460,
+    "count": 2460,
+    "raw": 28570,
+    "noBook": 26312,
+    "late": {
+      "instant": {
+        "fills": 275,
+        "wins": 149,
+        "settled": 210,
+        "spend": 1411.963,
+        "fees": 36.963,
+        "open": 0,
+        "available": 4337.279,
+        "realized": 223.279,
+        "dd": 41.683
+      },
+      "lag750": {
+        "fills": 28,
+        "wins": 17,
+        "settled": 25,
+        "spend": 144.072,
+        "fees": 4.072,
+        "open": 0,
+        "available": 4174.338,
+        "realized": 60.338,
+        "dd": 10.992
+      },
+      "lag2000": {
+        "fills": 67,
+        "wins": 33,
+        "settled": 62,
+        "spend": 344.657,
+        "fees": 9.657,
+        "open": 0,
+        "available": 4135.034,
+        "realized": 21.034,
+        "dd": 34.161
+      },
+      "missing": 233,
+      "capOrDepth": 14,
+      "validInstant": {
+        "fills": 42,
+        "wins": 22,
+        "settled": 38,
+        "spend": 215.912,
+        "fees": 5.912,
+        "open": 0,
+        "available": 4154.198,
+        "realized": 40.198,
+        "dd": 18.086
+      },
+      "commonInstant": {
+        "fills": 28,
+        "wins": 17,
+        "settled": 25,
+        "spend": 144.071,
+        "fees": 4.071,
+        "open": 0,
+        "available": 4175.798,
+        "realized": 61.798,
+        "dd": 10.865
+      },
+      "guardedInstant": {
+        "fills": 240,
+        "wins": 128,
+        "settled": 210,
+        "spend": 1232.581,
+        "fees": 32.581,
+        "open": 0,
+        "available": 4312.331,
+        "realized": 198.331,
+        "dd": 36.423
+      },
+      "guarded750": {
+        "fills": 26,
+        "wins": 15,
+        "settled": 25,
+        "spend": 133.837,
+        "fees": 3.837,
+        "open": 0,
+        "available": 4165.678,
+        "realized": 51.678,
+        "dd": 11.188
+      }
+    },
+    "early": {
+      "instant": {
+        "fills": 271,
+        "wins": 77,
+        "settled": 271,
+        "spend": 3286.829,
+        "fees": 109.057,
+        "open": 0,
+        "available": 4677.171,
+        "realized": 563.171,
+        "dd": 210.071
+      },
+      "lag750": {
+        "fills": 51,
+        "wins": 6,
+        "settled": 51,
+        "spend": 510.861,
+        "fees": 17.337,
+        "open": 0,
+        "available": 3903.139,
+        "realized": -210.861,
+        "dd": 210.861
+      },
+      "lag2000": {
+        "fills": 155,
+        "wins": 34,
+        "settled": 155,
+        "spend": 1691.119,
+        "fees": 57.218,
+        "open": 0,
+        "available": 4122.881,
+        "realized": 8.881,
+        "dd": 300.608
+      },
+      "missing": 220,
+      "capOrDepth": 0,
+      "validInstant": {
+        "fills": 51,
+        "wins": 6,
+        "settled": 51,
+        "spend": 469.959,
+        "fees": 16.332,
+        "open": 0,
+        "available": 3944.041,
+        "realized": -169.959,
+        "dd": 169.959
+      },
+      "commonInstant": {
+        "fills": 51,
+        "wins": 6,
+        "settled": 51,
+        "spend": 469.959,
+        "fees": 16.332,
+        "open": 0,
+        "available": 3944.041,
+        "realized": -169.959,
+        "dd": 169.959
+      }
+    }
+  },
+  "12-03": {
+    "lo": "12-03",
+    "hi": "12-08",
+    "markets": 1504,
+    "count": 1504,
+    "raw": 59327,
+    "noBook": 54817,
+    "late": {
+      "instant": {
+        "fills": 331,
+        "wins": 171,
+        "settled": 209,
+        "spend": 1700.226,
+        "fees": 45.226,
+        "open": 0,
+        "available": 4412.526,
+        "realized": 298.526,
+        "dd": 38.409
+      },
+      "lag750": {
+        "fills": 31,
+        "wins": 18,
+        "settled": 26,
+        "spend": 159.208,
+        "fees": 4.208,
+        "open": 0,
+        "available": 4172.396,
+        "realized": 58.396,
+        "dd": 21.43
+      },
+      "lag2000": {
+        "fills": 100,
+        "wins": 40,
+        "settled": 88,
+        "spend": 514.399,
+        "fees": 14.399,
+        "open": 0,
+        "available": 4112.029,
+        "realized": -1.971,
+        "dd": 67.217
+      },
+      "missing": 278,
+      "capOrDepth": 22,
+      "validInstant": {
+        "fills": 53,
+        "wins": 29,
+        "settled": 44,
+        "spend": 271.892,
+        "fees": 6.892,
+        "open": 0,
+        "available": 4159.363,
+        "realized": 45.363,
+        "dd": 43.793
+      },
+      "commonInstant": {
+        "fills": 31,
+        "wins": 18,
+        "settled": 26,
+        "spend": 159.179,
+        "fees": 4.179,
+        "open": 0,
+        "available": 4172.494,
+        "realized": 58.494,
+        "dd": 22.065
+      },
+      "guardedInstant": {
+        "fills": 274,
+        "wins": 140,
+        "settled": 209,
+        "spend": 1407.438,
+        "fees": 37.438,
+        "open": 0,
+        "available": 4347.179,
+        "realized": 233.179,
+        "dd": 31.282
+      },
+      "guarded750": {
+        "fills": 30,
+        "wins": 18,
+        "settled": 26,
+        "spend": 154.053,
+        "fees": 4.053,
+        "open": 0,
+        "available": 4177.551,
+        "realized": 63.551,
+        "dd": 16.275
+      }
+    },
+    "early": {
+      "instant": {
+        "fills": 246,
+        "wins": 82,
+        "settled": 246,
+        "spend": 3522.994,
+        "fees": 113.274,
+        "open": 0,
+        "available": 4691.006,
+        "realized": 577.006,
+        "dd": 226.411
+      },
+      "lag750": {
+        "fills": 49,
+        "wins": 16,
+        "settled": 49,
+        "spend": 694.154,
+        "fees": 22.183,
+        "open": 0,
+        "available": 4219.846,
+        "realized": 105.846,
+        "dd": 95.182
+      },
+      "lag2000": {
+        "fills": 142,
+        "wins": 42,
+        "settled": 142,
+        "spend": 1976.234,
+        "fees": 63.266,
+        "open": 0,
+        "available": 4237.766,
+        "realized": 123.766,
+        "dd": 192.713
+      },
+      "missing": 195,
+      "capOrDepth": 2,
+      "validInstant": {
+        "fills": 51,
+        "wins": 17,
+        "settled": 51,
+        "spend": 719.449,
+        "fees": 23.016,
+        "open": 0,
+        "available": 4244.551,
+        "realized": 130.551,
+        "dd": 92.334
+      },
+      "commonInstant": {
+        "fills": 49,
+        "wins": 16,
+        "settled": 49,
+        "spend": 672.207,
+        "fees": 21.774,
+        "open": 0,
+        "available": 4241.793,
+        "realized": 127.793,
+        "dd": 92.334
+      }
+    }
+  },
+  "12-09": {
+    "lo": "12-09",
+    "hi": "12-09",
+    "markets": 288,
+    "count": 288,
+    "raw": 5122,
+    "noBook": 2847,
+    "late": {
+      "instant": {
+        "fills": 252,
+        "wins": 108,
+        "settled": 151,
+        "spend": 1295.975,
+        "fees": 35.975,
+        "open": 0,
+        "available": 4039.809,
+        "realized": -74.191,
+        "dd": 148.287
+      },
+      "lag750": {
+        "fills": 140,
+        "wins": 50,
+        "settled": 104,
+        "spend": 721.805,
+        "fees": 21.805,
+        "open": 0,
+        "available": 4040.614,
+        "realized": -73.386,
+        "dd": 113.121
+      },
+      "lag2000": {
+        "fills": 111,
+        "wins": 38,
+        "settled": 91,
+        "spend": 572.561,
+        "fees": 17.561,
+        "open": 0,
+        "available": 4041.162,
+        "realized": -72.838,
+        "dd": 106.913
+      },
+      "missing": 25,
+      "capOrDepth": 87,
+      "validInstant": {
+        "fills": 227,
+        "wins": 96,
+        "settled": 141,
+        "spend": 1167.495,
+        "fees": 32.495,
+        "open": 0,
+        "available": 4060.913,
+        "realized": -53.087,
+        "dd": 112.617
+      },
+      "commonInstant": {
+        "fills": 140,
+        "wins": 50,
+        "settled": 104,
+        "spend": 721.556,
+        "fees": 21.556,
+        "open": 0,
+        "available": 4020.87,
+        "realized": -93.13,
+        "dd": 118.255
+      },
+      "guardedInstant": {
+        "fills": 199,
+        "wins": 89,
+        "settled": 151,
+        "spend": 1023.236,
+        "fees": 28.236,
+        "open": 0,
+        "available": 4099.141,
+        "realized": -14.859,
+        "dd": 92.654
+      },
+      "guarded750": {
+        "fills": 119,
+        "wins": 46,
+        "settled": 104,
+        "spend": 613.541,
+        "fees": 18.541,
+        "open": 0,
+        "available": 4114.67,
+        "realized": 0.67,
+        "dd": 59.976
+      }
+    },
+    "early": {
+      "instant": {
+        "fills": 277,
+        "wins": 96,
+        "settled": 277,
+        "spend": 4648.555,
+        "fees": 143.63,
+        "open": 0,
+        "available": 4265.445,
+        "realized": 151.445,
+        "dd": 326.409
+      },
+      "lag750": {
+        "fills": 213,
+        "wins": 65,
+        "settled": 213,
+        "spend": 3525.558,
+        "fees": 110.053,
+        "open": 0,
+        "available": 3838.442,
+        "realized": -275.558,
+        "dd": 350.146
+      },
+      "lag2000": {
+        "fills": 190,
+        "wins": 55,
+        "settled": 190,
+        "spend": 3129.289,
+        "fees": 97.584,
+        "open": 0,
+        "available": 3734.711,
+        "realized": -379.289,
+        "dd": 421.066
+      },
+      "missing": 38,
+      "capOrDepth": 26,
+      "validInstant": {
+        "fills": 239,
+        "wins": 80,
+        "settled": 239,
+        "spend": 4026.582,
+        "fees": 124.703,
+        "open": 0,
+        "available": 4087.418,
+        "realized": -26.582,
+        "dd": 346.3
+      },
+      "commonInstant": {
+        "fills": 213,
+        "wins": 65,
+        "settled": 213,
+        "spend": 3435.036,
+        "fees": 108.691,
+        "open": 0,
+        "available": 3928.964,
+        "realized": -185.036,
+        "dd": 340.288
+      }
+    }
+  },
+  "12-10": {
+    "lo": "12-10",
+    "hi": "12-10",
+    "markets": 250,
+    "count": 250,
+    "raw": 4870,
+    "noBook": 4546,
+    "late": {
+      "instant": {
+        "fills": 56,
+        "wins": 29,
+        "settled": 36,
+        "spend": 287.463,
+        "fees": 7.463,
+        "open": 0,
+        "available": 4162.41,
+        "realized": 48.41,
+        "dd": 28.003
+      },
+      "lag750": {
+        "fills": 9,
+        "wins": 3,
+        "settled": 8,
+        "spend": 46.052,
+        "fees": 1.052,
+        "open": 0,
+        "available": 4100.252,
+        "realized": -13.748,
+        "dd": 25.633
+      },
+      "lag2000": {
+        "fills": 18,
+        "wins": 5,
+        "settled": 16,
+        "spend": 92.782,
+        "fees": 2.782,
+        "open": 0,
+        "available": 4095.814,
+        "realized": -18.186,
+        "dd": 31.069
+      },
+      "missing": 45,
+      "capOrDepth": 2,
+      "validInstant": {
+        "fills": 11,
+        "wins": 4,
+        "settled": 9,
+        "spend": 56.27,
+        "fees": 1.27,
+        "open": 0,
+        "available": 4102.847,
+        "realized": -11.153,
+        "dd": 30.567
+      },
+      "commonInstant": {
+        "fills": 9,
+        "wins": 3,
+        "settled": 8,
+        "spend": 46.035,
+        "fees": 1.035,
+        "open": 0,
+        "available": 4100.582,
+        "realized": -13.418,
+        "dd": 25.618
+      },
+      "guardedInstant": {
+        "fills": 45,
+        "wins": 23,
+        "settled": 36,
+        "spend": 231.056,
+        "fees": 6.056,
+        "open": 0,
+        "available": 4154.59,
+        "realized": 40.59,
+        "dd": 25.53
+      },
+      "guarded750": {
+        "fills": 8,
+        "wins": 3,
+        "settled": 8,
+        "spend": 40.915,
+        "fees": 0.915,
+        "open": 0,
+        "available": 4105.39,
+        "realized": -8.61,
+        "dd": 20.495
+      }
+    },
+    "early": {
+      "instant": {
+        "fills": 38,
+        "wins": 9,
+        "settled": 38,
+        "spend": 533.305,
+        "fees": 17.237,
+        "open": 0,
+        "available": 4030.695,
+        "realized": -83.305,
+        "dd": 182.191
+      },
+      "lag750": {
+        "fills": 13,
+        "wins": 2,
+        "settled": 13,
+        "spend": 157.084,
+        "fees": 5.144,
+        "open": 0,
+        "available": 4056.916,
+        "realized": -57.084,
+        "dd": 73.906
+      },
+      "lag2000": {
+        "fills": 26,
+        "wins": 4,
+        "settled": 26,
+        "spend": 379.943,
+        "fees": 11.854,
+        "open": 0,
+        "available": 3934.057,
+        "realized": -179.943,
+        "dd": 199.296
+      },
+      "missing": 25,
+      "capOrDepth": 0,
+      "validInstant": {
+        "fills": 13,
+        "wins": 2,
+        "settled": 13,
+        "spend": 154.738,
+        "fees": 5.101,
+        "open": 0,
+        "available": 4059.262,
+        "realized": -54.738,
+        "dd": 74.878
+      },
+      "commonInstant": {
+        "fills": 13,
+        "wins": 2,
+        "settled": 13,
+        "spend": 154.738,
+        "fees": 5.101,
+        "open": 0,
+        "available": 4059.262,
+        "realized": -54.738,
+        "dd": 74.878
+      }
+    }
+  },
+  "12-11": {
+    "lo": "12-11",
+    "hi": "12-11",
+    "markets": 85,
+    "count": 85,
+    "raw": 1540,
+    "noBook": 1428,
+    "late": {
+      "instant": {
+        "fills": 11,
+        "wins": 7,
+        "settled": 9,
+        "spend": 56.16,
+        "fees": 1.16,
+        "open": 0,
+        "available": 4109.166,
+        "realized": -4.834,
+        "dd": 10.29
+      },
+      "lag750": {
+        "fills": 1,
+        "wins": 1,
+        "settled": 1,
+        "spend": 5.097,
+        "fees": 0.098,
+        "open": 0,
+        "available": 4117.099,
+        "realized": 3.099,
+        "dd": 0
+      },
+      "lag2000": {
+        "fills": 2,
+        "wins": 1,
+        "settled": 2,
+        "spend": 10.24,
+        "fees": 0.24,
+        "open": 0,
+        "available": 4110.802,
+        "realized": -3.198,
+        "dd": 5.167
+      },
+      "missing": 10,
+      "capOrDepth": 0,
+      "validInstant": {
+        "fills": 1,
+        "wins": 1,
+        "settled": 1,
+        "spend": 5.093,
+        "fees": 0.092,
+        "open": 0,
+        "available": 4116.844,
+        "realized": 2.844,
+        "dd": 0
+      },
+      "commonInstant": {
+        "fills": 1,
+        "wins": 1,
+        "settled": 1,
+        "spend": 5.093,
+        "fees": 0.092,
+        "open": 0,
+        "available": 4116.844,
+        "realized": 2.844,
+        "dd": 0
+      },
+      "guardedInstant": {
+        "fills": 10,
+        "wins": 6,
+        "settled": 9,
+        "spend": 51.092,
+        "fees": 1.092,
+        "open": 0,
+        "available": 4107.384,
+        "realized": -6.616,
+        "dd": 11.733
+      },
+      "guarded750": {
+        "fills": 1,
+        "wins": 1,
+        "settled": 1,
+        "spend": 5.097,
+        "fees": 0.098,
+        "open": 0,
+        "available": 4117.099,
+        "realized": 3.099,
+        "dd": 0
+      }
+    },
+    "early": {
+      "instant": {
+        "fills": 9,
+        "wins": 2,
+        "settled": 9,
+        "spend": 123.987,
+        "fees": 4.187,
+        "open": 0,
+        "available": 4090.013,
+        "realized": -23.987,
+        "dd": 61.466
+      },
+      "lag750": {
+        "fills": 0,
+        "wins": 0,
+        "settled": 0,
+        "spend": 0,
+        "fees": 0,
+        "open": 0,
+        "available": 4114,
+        "realized": 0,
+        "dd": 0
+      },
+      "lag2000": {
+        "fills": 4,
+        "wins": 1,
+        "settled": 4,
+        "spend": 52.698,
+        "fees": 1.769,
+        "open": 0,
+        "available": 4111.302,
+        "realized": -2.698,
+        "dd": 31.665
+      },
+      "missing": 9,
+      "capOrDepth": 0,
+      "validInstant": {
+        "fills": 0,
+        "wins": 0,
+        "settled": 0,
+        "spend": 0,
+        "fees": 0,
+        "open": 0,
+        "available": 4114,
+        "realized": 0,
+        "dd": 0
+      },
+      "commonInstant": {
+        "fills": 0,
+        "wins": 0,
+        "settled": 0,
+        "spend": 0,
+        "fees": 0,
+        "open": 0,
+        "available": 4114,
+        "realized": 0,
+        "dd": 0
+      }
+    }
+  }
+}

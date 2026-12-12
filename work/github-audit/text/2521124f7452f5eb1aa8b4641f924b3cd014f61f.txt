@@ -1,0 +1,8 @@
+node_modules
+data/
+data-live/
+*.log
+.env
+.env.*
+!.env.example
+*.pid

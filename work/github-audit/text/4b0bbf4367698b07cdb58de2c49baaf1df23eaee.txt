@@ -1,0 +1,2457 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>PolymarketGo</title>
+<script src="https://cdn.jsdelivr.net/npm/lightweight-charts@4.1.0/dist/lightweight-charts.standalone.production.js"></script>
+<!-- marked.js dropped 2026-08-01: its only use was rendering the optimization
+     records' markdown in the doc modal, which is disabled. One less CDN request. -->
+<!-- <script src="https://cdn.jsdelivr.net/npm/marked@12/marked.min.js"></script> -->
+<style>
+  /* ── Palette (restyled 2026-08-01 to match Polymarket's dark theme) ────────
+     Two deliberate changes from the old scheme beyond the hues themselves:
+
+     1. --accent and --green are now DIFFERENT colours. They used to both be
+        #27a69a, which conflated "brand / primary action" with "profit". Here
+        indigo carries brand + CTA, green means profit only. Anything that reads
+        as a value judgement (P&L, win/loss) must use --green/--red; anything
+        that's just chrome (buttons, active tabs, links) uses --accent.
+     2. Greys are NEUTRAL, not blue-teal tinted. Dim text especially — the old
+        #7a9aaa read as a colour, which fought with the accent.
+
+     --accent-soft / --red-soft are the tinted fills that used to be written as
+     one-off rgba() literals; going through variables keeps them in step if the
+     accent ever moves again. */
+  :root {
+    --bg:          #181e1e;
+    --card:        #1f2727;
+    --card-hover:  #263131;
+    --border:      #31413f;
+    --text:        #8ce7c8;
+    --text-dim:    #5f9c88;
+    --accent:      #8ce7c8;
+    --accent-hi:   #a8f0d8;   /* hover state for accent-filled buttons */
+    --accent-soft: rgba(140, 231, 200, 0.14);
+    /* --accent is a FILL colour. At #453ae0 on a #0d0d0f background it fails
+       contrast as small text (~3.2:1), so anything using it for TEXT — links,
+       headings, the logo, log lines — uses this lighter tint instead (~8.5:1). */
+    --accent-text: #8ce7c8;
+    --green:       #8ce7c8;
+    --red:         #ef4444;
+    --red-soft:    rgba(239, 68, 68, 0.14);
+    --yellow:      #eab308;
+    --font: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto,
+            'Helvetica Neue', 'PingFang SC', 'Microsoft YaHei', sans-serif;
+    /* Kept for the few places where digits must not reflow as they tick. */
+    --font-mono: 'JetBrains Mono', 'SF Mono', Consolas, monospace;
+  }
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+
+  /* Hide scrollbars everywhere (page + inner scroll containers) without
+     disabling scrolling — wheel/drag/touch/keyboard scroll all still work. */
+  * {
+    scrollbar-width: none;      /* Firefox */
+    -ms-overflow-style: none;   /* old Edge/IE */
+  }
+  *::-webkit-scrollbar { display: none; width: 0; height: 0; }  /* Chrome/Safari/Edge */
+
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: var(--font);
+    font-size: 12px;
+    min-height: 100vh;
+  }
+
+  /* ── Header ─────────────────────────────── */
+  /* An independent floating card like the other modules — not flush against
+     the viewport edge, not square-cornered. */
+  .header {
+    position: relative;   /* anchor point for the mobile-only pinned CLICK-ME button */
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin: 20px 24px 0;
+    padding: 16px 24px;
+    border: 1px solid var(--border);
+    /* Flatter, rounder cards than before: the reference UI separates surfaces
+       with a subtle border and a lifted background, not a drop shadow. Dropping
+       the shadow also stops the cards reading as "floating" on the near-black
+       background, where a soft black shadow is invisible anyway. */
+    border-radius: 14px;
+    background: var(--card);
+  }
+  .header-left { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; min-width: 0; }
+  .header { flex-wrap: wrap; }
+  .api-health {
+    flex: 0 0 100%; display: flex; flex-wrap: wrap; align-items: center;
+    gap: 10px 20px; margin-top: 14px; padding-top: 12px;
+    border-top: 1px solid var(--border); color: var(--text-dim); font-size: 11px;
+  }
+  .api-health-item { display: inline-flex; align-items: center; gap: 6px; min-width: 0; white-space: nowrap; }
+  .api-health-text { overflow: hidden; text-overflow: ellipsis; }
+  .api-health-item::before {
+    content: ''; width: 6px; height: 6px; flex-shrink: 0; border-radius: 50%; background: currentColor;
+  }
+  .api-health-item.ok { color: var(--green); }
+  .api-health-item.slow { color: var(--yellow); }
+  .api-health-item.error { color: var(--red); }
+  .header-market { display: flex; align-items: center; gap: 8px; }
+  .header-period { font-size: 10px; color: var(--text-dim); padding-left: 8px; border-left: 1px solid var(--border); }
+  .header-meta { display: flex; flex-direction: column; align-items: flex-end; gap: 10px; }
+  .logo {
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--text);        /* white wordmark, like the reference */
+    letter-spacing: -0.2px;
+  }
+  .mode-badge {
+    background: var(--accent-soft);
+    color: var(--accent-text);   /* mint accent text on its own soft tint */
+    padding: 3px 10px;
+    border-radius: 999px;
+    font-size: 10px;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.4px;
+  }
+  .mode-badge.live {
+    background: var(--red-soft);
+    color: #fca5a5;
+  }
+  .header-right {
+    display: flex;
+    align-items: center;
+    gap: 16px;
+    color: var(--text-dim);
+    font-size: 11px;
+  }
+  .btc-price { font-size: 26px; font-weight: 600; line-height: 1.15; letter-spacing: -0.6px; font-variant-numeric: tabular-nums; color: var(--text); }
+  .conn-dot {
+    display: inline-block;
+    width: 8px; height: 8px;
+    border-radius: 50%;
+    margin-right: 6px;
+  }
+  .conn-dot.on  { background: var(--green); box-shadow: 0 0 6px var(--green); }
+  .conn-dot.off { background: var(--red); }
+
+  /* The "15M AI BOT" jump button (.btn-15m) was removed 2026-08-01 along with
+     its markup — nothing references it any more, so the rules are gone too. */
+
+  .header-status, .ws-status {
+    display: flex;
+    align-items: center;
+    color: var(--text-dim);
+    font-size: 11px;
+  }
+
+  /* Polymarket account avatar, right end of the header. Fixed square so a
+     non-square source image can't distort the header's height. */
+  .avatar {
+    width: 34px;
+    height: 34px;
+    border-radius: 50%;
+    object-fit: cover;
+    border: 1px solid var(--border);
+    background: var(--card);
+    display: block;
+  }
+  .avatar[hidden] { display: none; }
+
+
+  /* ── Info row (Total Deposits + UTC clock) — DISABLED 2026-08-01.
+     Rules kept so restoring the markup brings the styling back with it. ──
+  .info-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin: 12px 24px 0;
+    padding: 14px 24px;
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    box-shadow: 0 2px 10px rgba(0, 0, 0, 0.25);
+    background: var(--card);
+  }
+  .info-item { display: flex; align-items: center; gap: 8px; }
+  .info-label {
+    font-size: 10px;
+    color: var(--text-dim);
+    text-transform: uppercase;
+    letter-spacing: 1px;
+  }
+  .info-value { font-size: 15px; font-weight: 700; color: var(--text); }
+  @media (max-width: 768px) {
+    .info-row { margin: 10px 12px 0; padding: 12px 14px; flex-wrap: wrap; gap: 8px 16px; }
+  }
+  ── end of disabled info-row styles ── */
+
+  /* ── Modal — shared base styles (used by the optimization-record modal) ── */
+  .modal-overlay {
+    display: none;
+    position: fixed;
+    inset: 0;
+    background: rgba(0, 0, 0, 0.6);
+    align-items: center;
+    justify-content: center;
+    padding: 20px;
+    z-index: 100;
+  }
+  .modal-overlay.open { display: flex; }
+  .modal-card {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    width: 100%;
+    max-width: 480px;
+    max-height: 85vh;
+    overflow-y: auto;
+    padding: 20px 22px;
+  }
+  .modal-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 14px;
+  }
+  .modal-title {
+    font-size: 11px;
+    font-weight: 700;
+    color: var(--accent-text);
+    text-transform: uppercase;
+    letter-spacing: 1px;
+  }
+  .modal-close {
+    background: none;
+    border: none;
+    color: var(--text-dim);
+    font-size: 20px;
+    line-height: 1;
+    padding: 4px 6px;
+    cursor: pointer;
+    -webkit-tap-highlight-color: transparent;
+  }
+  .modal-close:hover { color: var(--text); }
+  .history-header-actions { display: flex; align-items: center; gap: 12px; }
+  .ai-report-trigger {
+    display: inline-flex; align-items: center; gap: 6px;
+    padding: 6px 10px; border: 1px solid rgba(167, 139, 250, .45);
+    border-radius: 8px; color: #ddd6fe; font-size: 11px; font-weight: 600;
+    background: linear-gradient(120deg, rgba(124, 58, 237, .2), rgba(59, 130, 246, .12));
+    cursor: pointer; white-space: nowrap;
+  }
+  .ai-report-trigger:hover { border-color: #a78bfa; background-color: rgba(124, 58, 237, .2); }
+  .ai-report-trigger:focus-visible { outline: 2px solid #a78bfa; outline-offset: 3px; }
+  .ai-report-trigger svg { width: 15px; height: 15px; }
+  .ai-report-dialog {
+    width: min(880px, calc(100vw - 24px)); max-width: none;
+    max-height: 85vh; max-height: 85dvh; margin: auto; box-sizing: border-box;
+    padding: 20px; border: 1px solid var(--border); border-radius: 12px;
+    background: var(--card); color: var(--text); overflow-y: auto;
+  }
+  .ai-report-dialog::backdrop { background: rgba(0, 0, 0, .7); }
+  .ai-report-dialog p { font-size: 12px; line-height: 1.7; overflow-wrap: anywhere; }
+  .ai-report-actions { display: flex; flex-wrap: wrap; gap: 8px; margin: 12px 0; }
+  .ai-report-actions button, .ai-report-actions select {
+    max-width: 100%; min-width: 0; padding: 7px 10px; border: 1px solid var(--border);
+    border-radius: 6px; background: var(--card); color: var(--text); font-size: 12px;
+  }
+  .ai-report-actions button { cursor: pointer; }
+  .ai-report-actions button:disabled { opacity: .5; cursor: wait; }
+  .ai-report-text {
+    width: 100%; box-sizing: border-box; min-height: 280px; height: 42vh;
+    background: var(--card); color: var(--text); border: 1px solid var(--border);
+    border-radius: 8px; padding: 12px; white-space: pre-wrap; font-size: 13px; line-height: 1.7;
+  }
+  .modal-body {
+    font-size: 12.5px;
+    line-height: 1.9;
+    color: var(--text);
+    white-space: pre-line;
+  }
+
+  /* Optimization-record modal: wider card + rendered-markdown body. */
+  .doc-card { max-width: 780px; }
+  .doc-body {
+    white-space: normal;   /* override .modal-body — this is real HTML from marked */
+    font-size: 12.5px;
+    line-height: 1.7;
+  }
+  .doc-body h1 { font-size: 16px; color: var(--accent-text); margin: 4px 0 12px; }
+  .doc-body h2 { font-size: 14px; color: var(--text); margin: 18px 0 8px; padding-top: 10px; border-top: 1px solid var(--border); }
+  .doc-body h3 { font-size: 12.5px; color: var(--accent-text); margin: 14px 0 6px; }
+  .doc-body p  { margin: 8px 0; }
+  .doc-body ul, .doc-body ol { margin: 8px 0 8px 20px; }
+  .doc-body li { margin: 3px 0; }
+  .doc-body strong { color: var(--text); font-weight: 700; }
+  .doc-body code {
+    background: var(--bg); color: var(--yellow);
+    padding: 1px 5px; border-radius: 3px; font-size: 11.5px;
+  }
+  .doc-body hr { border: none; border-top: 1px solid var(--border); margin: 14px 0; }
+  .doc-body a { color: var(--accent-text); }
+  .doc-body table { border-collapse: collapse; width: 100%; margin: 10px 0; font-size: 11.5px; }
+  .doc-body th, .doc-body td { border: 1px solid var(--border); padding: 6px 8px; text-align: left; }
+  .doc-body th { background: var(--bg); color: var(--text-dim); font-weight: 600; }
+  .doc-body blockquote {
+    border-left: 3px solid var(--border); margin: 8px 0;
+    padding: 2px 12px; color: var(--text-dim);
+  }
+
+  /* ── Stats grid — standalone bordered cards, same look as the
+     Portfolio/Profit-Loss blocks above ─────────────────────────────── */
+  .stats-row {
+    padding: 16px 10px 0;
+  }
+  /* Today Trades | Today P&L, side by side */
+  .stats {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 16px;
+  }
+  .stat-card {
+    background: var(--card);
+    padding: 18px 24px;
+    border: 1px solid var(--border);
+    border-radius: 14px;
+  }
+  /* Sentence case, no tracking — the all-caps wide-tracked labels read as a
+     terminal UI, which is what this restyle moves away from. */
+  .stat-label {
+    font-size: 11.5px;
+    color: var(--text-dim);
+    text-transform: none;
+    letter-spacing: 0;
+    margin-bottom: 6px;
+  }
+  .stat-value { font-size: 22px; font-weight: 700; letter-spacing: -0.3px; }
+  .stat-sub { font-size: 10px; color: var(--text-dim); margin-top: 4px; }
+  .positive { color: var(--green); }
+  .negative { color: var(--red); }
+  .neutral  { color: var(--text); }
+
+  /* ── Portfolio + Profit/Loss row (two independent floating cards, not
+     flush against the header or square-cornered) ── */
+  .pnl-row {
+    display: flex;
+    gap: 16px;
+    margin: 20px 24px 0;
+  }
+  .pnl-half {
+    flex: 1 1 0;
+    min-width: 0;
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 14px;   /* shadow dropped — see .header */
+    padding: 16px 20px;
+    display: flex;
+    flex-direction: column;
+  }
+  @media (max-width: 768px) {
+    .pnl-row { flex-direction: column; margin: 12px 12px 0; }
+  }
+
+  /* Left block — Portfolio / balance */
+  .portfolio-header {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 8px;
+    margin-bottom: 10px;
+  }
+  /* Portfolio title doubles as a link to the Polymarket account profile. */
+  a.portfolio-link { text-decoration: none; color: var(--text-dim); transition: color 0.15s ease; }
+  a.portfolio-link:hover { color: var(--accent-text); }
+  .portfolio-link-icon { width: 14px; height: 14px; margin-left: -1px; vertical-align: -2px; opacity: 0.85; border-radius: 50%; object-fit: cover; }
+  .portfolio-avail { text-align: right; }
+  .portfolio-avail-label {
+    font-size: 11.5px;
+    color: var(--text-dim);
+    text-transform: none;
+    letter-spacing: 0;
+  }
+  .portfolio-avail-value { font-size: 15px; font-weight: 700; margin-top: 2px;
+    font-variant-numeric: tabular-nums; }
+  .portfolio-balance { font-size: 30px; font-weight: 700; line-height: 1.2;
+    letter-spacing: -0.5px; font-variant-numeric: tabular-nums; }
+  .portfolio-sub { font-size: 11.5px; color: var(--text-dim); margin: 3px 0 14px; }
+  /* Deposit / Withdraw / pause-resume all share one row now — Deposit stays
+     the primary action (wider), Withdraw and the pause toggle are narrower
+     and equal-width, so adding the toggle doesn't grow the card's height. */
+  .portfolio-actions { display: flex; gap: 10px; margin-top: auto; }
+  .portfolio-actions a,
+  .btn-trading-toggle {
+    text-align: center;
+    padding: 11px 0;
+    border-radius: 8px;
+    font-family: var(--font);
+    font-size: 12px;
+    font-weight: 700;
+    text-decoration: none;
+    cursor: pointer;
+  }
+  .btn-deposit { flex: 1.6; background: var(--accent); color: var(--bg); }
+  .btn-deposit:hover { background: var(--accent-hi); }
+  .btn-withdraw {
+    flex: 1;
+    background: transparent;
+    border: 1px solid var(--border);
+    color: var(--text);
+  }
+  .btn-withdraw:hover { border-color: var(--text-dim); }
+
+  /* Password-gated pause/resume switch — same width as Withdraw, sitting
+     right next to it. Neutral by default; flips to a red "paused" state
+     once active so it's obvious at a glance that new trades are held back. */
+  .btn-trading-toggle {
+    flex: 1;
+    letter-spacing: 0.3px;
+    background: transparent;
+    border: 1px solid var(--border);
+    color: var(--text);
+  }
+  .btn-trading-toggle:hover { border-color: var(--text-dim); }
+  .btn-trading-toggle.paused {
+    background: var(--red-soft);
+    border-color: var(--red);
+    color: #fca5a5;
+  }
+  .btn-trading-toggle.paused:hover { background: rgba(239, 68, 68, 0.24); }
+
+  /* Password prompt for the pause/resume toggle — reuses the shared .modal-* base. */
+  .pause-input {
+    width: 100%;
+    padding: 10px 12px;
+    background: var(--bg);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    color: var(--text);
+    font-family: var(--font);
+    /* 16px, not 13px: iOS/mobile browsers auto-zoom the viewport on focus
+       for any input with a computed font-size below 16px. */
+    font-size: 16px;
+  }
+  /* Focus ring uses the LIGHT accent on purpose: --accent (#453ae0) against the
+     card's #17171b is nearly invisible as a 1px line. */
+  .pause-input:focus { outline: none; border-color: var(--accent-text); }
+  .pause-error { color: var(--red); font-size: 11px; margin-top: 8px; min-height: 14px; }
+  .pause-confirm {
+    margin-top: 12px;
+    width: 100%;
+    padding: 10px 0;
+    border-radius: 8px;
+    background: var(--accent);
+    color: var(--bg);         /* mint fill is light — dark text on it */
+    border: none;
+    font-family: var(--font);
+    font-size: 12px;
+    font-weight: 700;
+    cursor: pointer;
+  }
+  .pause-confirm:hover { background: var(--accent-hi); }
+
+  /* Right block — Profit/Loss chart. Watermark echoing Polymarket's widget. */
+  .pnl-watermark {
+    position: absolute;
+    top: 2px;
+    right: 4px;
+    font-size: 10px;
+    font-weight: 700;
+    color: var(--text-dim);
+    opacity: 0.5;
+    letter-spacing: 0.5px;
+    pointer-events: none;
+  }
+  .pnl-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 10px;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+  .pnl-title {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    font-size: 12px;
+    color: var(--text);
+    text-transform: none;
+    letter-spacing: 0;
+    font-weight: 600;
+  }
+  .pnl-dot {
+    width: 7px; height: 7px;
+    border-radius: 50%;
+    background: var(--accent);
+    flex-shrink: 0;
+  }
+  /* Range chips: borderless pills that fill in when active (Polymarket style),
+     rather than outlined boxes. */
+  .pnl-ranges { display: flex; gap: 2px; }
+  .pnl-ranges button {
+    font-family: var(--font);
+    font-size: 10.5px;
+    font-weight: 600;
+    color: var(--text-dim);
+    background: transparent;
+    border: none;
+    border-radius: 999px;
+    padding: 5px 10px;
+    cursor: pointer;
+    transition: background 0.15s ease, color 0.15s ease;
+  }
+  .pnl-ranges button:hover { color: var(--text); background: var(--card-hover); }
+  .pnl-ranges button.active {
+    color: var(--bg);
+    background: var(--accent);
+  }
+  .pnl-balance { font-size: 30px; font-weight: 700; line-height: 1.2;
+    letter-spacing: -0.5px; }
+  .pnl-sub { font-size: 11.5px; color: var(--text-dim); margin: 3px 0 8px; }
+  .pnl-chart-wrap { height: 110px; position: relative; overflow: hidden; }
+
+  /* Left-to-right "trend draws in" reveal on range switch (Polymarket-style):
+     a curtain covers the chart, the new range's data is swapped in
+     underneath while hidden (so there's no instant jump-cut), then the
+     curtain slides away to the right, uncovering the new curve from left to
+     right as if the path were being traced in. See switchPnlRange(). */
+  .pnl-reveal-mask {
+    position: absolute;
+    inset: 0;
+    background: var(--card);
+    z-index: 6;
+    pointer-events: none;
+    transform: translateX(0%);
+  }
+  .pnl-reveal-mask.pnl-reveal-animate { transition: transform 0.65s cubic-bezier(0.22, 1, 0.36, 1); }
+  .pnl-reveal-mask.pnl-reveal-open { transform: translateX(100%); }
+
+  /* Polymarket-style "flip counter" — each digit sits in its own tiny reel
+     (0-9 stacked vertically) and rolls to the new value via transform,
+     instead of the text just snapping to the new number. Driven by
+     _setOdometerText(), used for the P&L headline while scrubbing the chart. */
+  /* The reel positions each digit in a 1ch-wide box. The palette's font is now
+     proportional, where digit advance widths can differ — that made the reels
+     shift horizontally as values changed. tabular-nums forces fixed-width
+     figures inside the same typeface, so the columns stay put without giving up
+     the sans-serif look. Applied to every ticking readout, not just the reel. */
+  .odo-digit, .odo-char, .pnl-balance, .btc-price,
+  .stat-value, .positions-table td {
+    font-variant-numeric: tabular-nums;
+    font-feature-settings: 'tnum' 1;
+  }
+  .odo-digit {
+    display: inline-block;
+    position: relative;
+    overflow: hidden;
+    width: 1ch;
+    height: 1em;
+    line-height: 1;
+    vertical-align: text-bottom;
+  }
+  .odo-strip {
+    position: absolute;
+    left: 0; top: 0;
+    transition: transform 0.32s cubic-bezier(0.22, 1, 0.36, 1);
+    will-change: transform;
+  }
+  .odo-strip span {
+    display: block;
+    height: 1em;
+    line-height: 1;
+    text-align: center;
+  }
+  .odo-char {
+    display: inline-block;
+    line-height: 1;
+    vertical-align: text-bottom;
+  }
+
+  /* ── Chart card ─────────────────────────── */
+  .chart-card {
+    background: var(--card);
+    padding: 14px 18px 10px;
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+  }
+  .chart-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 8px;
+    flex-shrink: 0;
+  }
+  .chart-title {
+    font-size: 10px;
+    font-weight: 600;
+    color: var(--accent-text);
+    text-transform: uppercase;
+    letter-spacing: 1px;
+  }
+  .chart-sub { font-size: 10px; color: var(--text-dim); }
+  .chart-wrap { flex: 1; position: relative; min-height: 120px; }
+
+  /* ── BTC 5m candlestick chart (disabled 2026-08-01 — rules kept for restore) ── */
+  /* .btc-chart-card { border: 1px solid var(--border); border-radius: 12px; } */
+  /* .btc-chart-card .chart-wrap { height: 460px; flex: none; } */
+  /* Target readout below the title, in yellow — replaces the label that used
+     to float on the dashed price line itself. */
+  .btc-target-label {
+    color: var(--yellow);
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 0.5px;
+    margin: 0 0 8px;
+    flex-shrink: 0;
+  }
+
+  /* 5-min countdown badge — pinned to the right edge of the chart, positioned
+     in JS just below the native last-price label so it visually "follows"
+     the price up/down as the current candle moves. Hidden until a valid
+     price/coordinate is available. */
+  /* Countdown appended inline after the "Reference Target $xxx" text. */
+  .btc-countdown {
+    margin-left: 10px;
+    color: var(--text-dim);
+    font-weight: 700;
+  }
+  .btc-countdown:empty { display: none; }
+
+  /* Trade-marker legend, appended after the countdown on the same line. */
+  .btc-marker-legend {
+    margin-left: 14px;
+    color: var(--text-dim);
+    font-weight: 400;
+    letter-spacing: normal;
+  }
+  .btc-marker-legend b { color: inherit; }
+
+  /* Curved connector lines from each trade box back to its entry candle —
+     pure SVG, sits below the label layer, ignores pointer events entirely. */
+  .trade-connector-layer {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    pointer-events: none;
+    z-index: 4;
+  }
+
+  /* Always-visible, draggable trade detail boxes, absolutely positioned in JS
+     over the chart (see renderTradeLabels()). The layer itself ignores
+     pointer events so it never blocks chart scroll/zoom/crosshair — only the
+     boxes themselves (which opt back in) are interactive. */
+  .trade-label-layer {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    z-index: 5;
+  }
+  .trade-label {
+    position: absolute;
+    width: 110px;
+    background: var(--card-hover);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    padding: 5px 7px;
+    font-size: 10px;
+    line-height: 1.5;
+    color: var(--text);
+    box-shadow: 0 2px 8px rgba(0,0,0,0.4);
+    pointer-events: auto;
+    cursor: move;
+    user-select: none;
+    touch-action: none; /* let JS own the gesture instead of the browser scrolling/zooming under a drag */
+  }
+  .trade-label.dragging {
+    z-index: 10;
+    box-shadow: 0 4px 16px rgba(0,0,0,0.6);
+    opacity: 0.9;
+  }
+
+  /* ── Section — standalone bordered card (matches Portfolio/Profit-Loss).
+     overflow:hidden clips the header background + tables to the rounded
+     corners. ── */
+  .section {
+    background: var(--card);   /* was transparent — cards need the lifted surface */
+    border: 1px solid var(--border);
+    border-radius: 14px;
+    overflow: hidden;
+  }
+  .section-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 12px 24px;
+    background: var(--card);
+    border-bottom: 1px solid var(--border);
+  }
+  .section-title {
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--text);          /* plain white titles, not accent-coloured */
+    text-transform: none;        /* reference uses sentence case, not caps */
+    letter-spacing: 0;
+  }
+
+  /* ── Tables ──────────────────────────────── */
+  .positions-table { width: 100%; border-collapse: collapse; }
+  .positions-table th {
+    text-align: left;
+    padding: 9px 24px;
+    font-size: 11px;
+    color: var(--text-dim);
+    text-transform: none;
+    letter-spacing: 0;
+    background: var(--card);
+    font-weight: 500;
+  }
+  .positions-table td {
+    padding: 10px 24px;
+    border-top: 1px solid var(--border);
+    font-size: 12px;
+  }
+  .positions-table tr:hover td { background: rgba(255, 255, 255, 0.03); }
+  .side-yes { color: var(--green); font-weight: 700; }
+  .side-no  { color: var(--red);   font-weight: 700; }
+  /* Position History: UP/DOWN labels use normal weight (not bold). */
+  .position-history-section .side-yes,
+  .position-history-section .side-no { font-weight: 400; }
+  /* Side column: keep arrow + YES/NO on one line, never wrap */
+  .positions-table th:first-child,
+  .positions-table td:first-child { white-space: nowrap; min-width: 72px; }
+  .empty-row { text-align: center; color: var(--text-dim); padding: 24px !important; }
+
+  /* History row: Side on the left, PnL (top) + Reason (below) right-aligned. */
+  .positions-table th.th-right { text-align: right; }
+  .positions-table td.pnl-cell { text-align: right; }
+  .pnl-main {
+    display: inline-block;
+    font-family: var(--font-mono);
+    font-size: 15px;
+    font-weight: 500;
+    font-variant-numeric: tabular-nums;
+    letter-spacing: 0;
+    line-height: 1.3;
+    padding-bottom: 2px;
+  }
+  .pnl-reason {
+    margin-top: 4px;
+    font-family: var(--font);
+    font-size: 11px;
+    font-weight: 400;
+    color: var(--text-dim);
+    line-height: 1.3;
+  }
+  .positions-table td { vertical-align: middle; padding-top: 14px; padding-bottom: 14px; }
+  .position-history-section .positions-table th { font-size: 10px; }
+  .position-history-section .positions-table td { font-size: 11px; }
+  .position-history-section .pnl-main { font-size: inherit; }
+  .position-history-section .pnl-reason { font-size: 10px; }
+  .position-history-section .market-cell { margin-top: 4px; color: var(--text-dim); font-size: 10px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .position-history-section .market-link { color: inherit; text-decoration: underline; text-underline-offset: 3px; }
+  .position-history-section .market-link:hover,
+  .position-history-section .market-link:focus-visible { color: var(--text); }
+  .position-history-section .execution-cell { font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .position-history-section .shares-detail { margin-top: 4px; color: var(--text-dim); font-size: 10px; }
+  /* Fixed height showing ~6 rows; the rest scrolls. Header stays sticky. */
+  .history-container { height: 280px; overflow-y: auto; }
+  .history-container thead th { position: sticky; top: 0; z-index: 1; }
+
+  .log-container { height: 280px; overflow: auto; padding: 10px 14px; font: 12px/1.8 monospace; -webkit-overflow-scrolling: touch; }
+  .log-line { white-space: nowrap; overflow-wrap: normal; width: max-content; min-width: 100%; color: var(--text-dim); }
+  .log-line[data-event="SIGNAL"], .log-line[data-event="EDGE"] { color: var(--text); }
+  .log-line[data-event="OPEN"] { color: #6dcda1; }
+  .log-line[data-event="CLOSE"], .log-line[data-event="SETTLE"] { color: #e4bf79; }
+
+  .ws-status { font-size: 10px; display: flex; align-items: center; gap: 4px; }
+
+  /* ── Main row (desktop): BTC chart + Live Log side by side on top,
+     Open Positions and Position History full-width below. Mobile overrides
+     this back to the original chart → Open Positions → Position History →
+     Live Log stacking order via grid-area:auto + order, in the media query
+     below — see that block for why this needs explicit per-section rules
+     rather than a generic ":last-child" border rule (named-area placement
+     decouples visual order from DOM order, so "last child" no longer means
+     "visually last"). */
+  /* BTC chart removed 2026-08-01 — the "chart" area is gone and Live Log now
+     spans the full first row. To restore the chart, put "chart history" back as
+     the first row and re-add the `chart` area. */
+  .main-row {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    /* "positions" row removed 2026-08-01 with the Open Positions module. */
+    grid-template-areas:
+      "poshistory poshistory"
+      "logs logs";
+    gap: 16px;
+    padding: 16px 10px;
+  }
+  /* Each cell is now a standalone bordered card (see .section / .btc-chart-card);
+     the grid `gap` provides the separation the old edge borders used to. */
+  /* Chart card disabled 2026-08-01 — the `chart` area no longer exists above. */
+  /* .main-row > .btc-chart-card { grid-area: chart; min-width: 0; } */
+  /* .main-row > .open-positions-section { grid-area: positions; min-width: 0; } */
+  .main-row > .position-history-section { grid-area: poshistory; min-width: 0; }
+  .main-row > .live-log-section { grid-area: logs; min-width: 0; }
+
+  /* ── Mobile / narrow screens ─────────────────
+     Stack the 50/50 grids, let wide tables scroll horizontally,
+     and tighten paddings/fonts so everything fits a phone. */
+  @media (max-width: 768px) {
+    .header { margin: 12px 12px 0; padding: 14px; gap: 12px; flex-wrap: wrap; }
+    .api-health { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; font-size: 10px; }
+    .api-health-item { gap: 4px; justify-content: center; }
+    .header-left { flex: 1; gap: 8px; }
+    .header-right { gap: 10px; flex: 0 0 auto; margin-left: auto; }
+    .header-meta { gap: 8px; }
+    .btc-price { font-size: 22px; }
+    .avatar { width: 28px; height: 28px; }
+
+    /* Modal: near-fullscreen sheet instead of a centered card */
+    .modal-overlay { padding: 12px; }
+    .modal-card { padding: 16px 16px; max-height: 82vh; }
+    .modal-body { font-size: 12px; line-height: 1.8; }
+
+    /* Stats keep the 2×2 layout from the base rules, just tighter on phones. */
+    .stat-card  { padding: 14px 16px; }
+    .stat-value { font-size: 19px; }
+    .chart-wrap { min-height: 0; }
+
+    /* BTC candlestick disabled 2026-08-01 — rules kept for restore */
+    /* .btc-chart-card { height: 400px; } */
+    /* .btc-chart-card .chart-wrap { height: 330px; } */
+
+    /* Stack the main row in the ORIGINAL order regardless of the desktop
+       swap above: chart → Open Positions → Position History → Live Log.
+       Named grid areas don't apply on a single column, so fall back to
+       plain top-to-bottom stacking via `order` on each section. */
+    .main-row { grid-template-columns: 1fr; grid-template-areas: none; }
+    /* Single column: keep the desktop card borders, just reorder. The grid
+       `gap` provides vertical spacing, so no per-section edge borders here. */
+    /* .btc-chart-card and .open-positions-section are disabled (2026-08-01);
+       their rules are kept commented so restoring either keeps this order. */
+    /* .main-row > .btc-chart-card { grid-area: auto; order: 1; } */
+    /* .main-row > .open-positions-section { grid-area: auto; order: 2; } */
+    .main-row > .position-history-section { grid-area: auto; order: 3; }
+    .main-row > .live-log-section { grid-area: auto; order: 4; }
+    /* JS only measures/applies the matched height above 768px (see
+       syncHistoryHeightToChart) and clears the inline style below it, so no
+       CSS override is needed here — this comment just documents why. */
+
+    /* Wide tables scroll sideways instead of squishing/wrapping */
+    .table-scroll,
+    .history-container { overflow-x: auto; -webkit-overflow-scrolling: touch; }
+    .positions-table { width: max-content; min-width: 100%; }
+    .positions-table th,
+    .positions-table td { padding: 8px 12px; white-space: nowrap; }
+    .empty-row { padding: 16px !important; }
+
+    .section-header { padding: 10px 14px; }
+
+  }
+</style>
+</head>
+<body>
+
+<!-- Header -->
+<div class="header">
+  <div class="header-left">
+    <div class="header-market">
+      <span class="logo">SPOT BTC/USD</span>
+      <span class="header-period">5 MIN</span>
+    </div>
+    <div class="header-status">
+      <span class="conn-dot off" id="btcDot"></span>
+      <span class="btc-price" id="btcPrice">--</span>
+    </div>
+  </div>
+  <div class="header-right">
+    <div class="header-meta">
+      <span class="mode-badge" id="mode">PAPER</span>
+      <div class="ws-status">
+        <span class="conn-dot off" id="wsDot"></span>
+        <span id="wsLabel">disconnected</span>
+      </div>
+    </div>
+    <!-- Static file: pol-profile-pic.png in the repo root, served by
+         web/server.py at /avatar.png. onerror hides it so a missing file
+         leaves no broken-image icon. -->
+    <img class="avatar" id="avatar" src="/avatar.png" alt="Polymarket 账户头像"
+         onerror="this.hidden = true">
+  </div>
+  <div class="api-health" id="apiHealth" role="status" aria-live="polite">
+    <span>等待检测</span>
+  </div>
+</div>
+
+<!-- DISABLED 2026-08-01: the whole info-row (Total Deposits + UTC Time).
+     Restore by uncommenting this block, the render() code that fills
+     #totalDeposits, the _tickUtcClock() block, and the .info-* CSS rules.
+<div class="info-row">
+  <div class="info-item">
+    <span class="info-label">Total Deposits</span>
+    <span class="info-value" id="totalDeposits">$0.00</span>
+  </div>
+  <div class="info-item">
+    <span class="info-label">UTC Time</span>
+    <span class="info-value" id="utcClock">--:--:--</span>
+  </div>
+</div>
+-->
+
+
+<!-- DISABLED 2026-08-01: optimization-record modal (rendered markdown).
+     Nothing opens it now that /api/optimizations and loadOptimizations() are off.
+<div class="modal-overlay" id="docModal">
+  <div class="modal-card doc-card">
+    <div class="modal-header">
+      <span class="modal-title" id="docTitle">优化记录</span>
+      <button class="modal-close" id="docClose" type="button" aria-label="Close">&times;</button>
+    </div>
+    <div class="modal-body doc-body" id="docBody"></div>
+  </div>
+</div>
+-->
+
+
+<!-- Password prompt for the pause/resume trading toggle -->
+<div class="modal-overlay" id="pauseModal">
+  <div class="modal-card">
+    <div class="modal-header">
+      <span class="modal-title" id="pauseModalTitle">Stop</span>
+      <button class="modal-close" id="pauseModalClose" type="button" aria-label="Close">&times;</button>
+    </div>
+    <div class="modal-body" style="white-space: normal;">
+      <p style="margin-bottom: 10px; color: var(--text-dim); font-size: 11.5px;">请输入密码确认操作</p>
+      <input type="password" class="pause-input" id="pauseModalInput" placeholder="密码" autocomplete="off">
+      <div class="pause-error" id="pauseModalError"></div>
+      <button class="pause-confirm" id="pauseModalConfirm" type="button">确认</button>
+    </div>
+  </div>
+</div>
+
+<!-- Portfolio (left) + cumulative Profit/Loss (right), two 50% bordered blocks
+     styled after Polymarket's own account widget. -->
+<div class="pnl-row">
+
+  <!-- Left: Portfolio balance -->
+  <div class="pnl-half">
+    <div class="portfolio-header">
+      <a class="pnl-title portfolio-link" href="https://polymarket.com/@0xsamisadvme50"
+         target="_blank" rel="noopener" title="在 Polymarket 查看账户">
+        <span class="pnl-dot"></span>Portfolio<img class="portfolio-link-icon" src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABwAAAAcCAMAAABF0y+mAAAAkFBMVEUWUvAMTvAAS/AARfAAPus8aekSUPAASfAATulxjeu6xvDy9vf+//hJcOibruzb4vP///z///3m6/T7/fgAR/AUVOZ6lOzBzfCXq+4AMOynuPJTd+nc5PL////u8/asvPJMc+eDnOgANuzJ1PEsXulef+rn7POuve5ohu4APvCDmuzS2/AsYOWQpO5zkeNzj+tSUrVuAAAA5ElEQVR4AbyRRZaFQAwAadpwCO7uev/TjXvzt5NdXr1IJdI/BnpIZEwouy3hRFE13SB/AXspMS3bAd31fkPkkyCMPAA7pkn6u5JlaQ5FqamIcOZXvyCqi6JsghbLr9lfaIIBXtf0xEdMhMWQVaNTlNPM8SLA2fdJsEYGOFujCRC9yeD6RabwbuG7kAg5x3yeSgfGNBIW2o/NAadbg6UVVHQo8jTDWGbS3RFO0mJ0cwQmXZoOkFsmeSl9hX8/QuNXiSgM3g4v/lJWpxIgtz9VhJfuR2e8VN4HevVF0sNgzwPK0RIAAINmEwPxHkscAAAAAElFTkSuQmCC" alt="Polymarket">
+      </a>
+      <div class="portfolio-avail">
+        <div class="portfolio-avail-label">Available to trade</div>
+        <div class="portfolio-avail-value" id="portfolioAvail">$0.00</div>
+      </div>
+    </div>
+    <div class="portfolio-balance" id="portfolioBalance">$0.00</div>
+    <div class="portfolio-sub" id="portfolioSub">&nbsp;</div>
+    <div class="portfolio-actions">
+      <a class="btn-deposit" href="https://polymarket.com/portfolio" target="_blank" rel="noopener">Deposit</a>
+      <a class="btn-withdraw" href="https://polymarket.com/portfolio" target="_blank" rel="noopener">Withdraw</a>
+      <button class="btn-trading-toggle" id="tradingToggleBtn" type="button">Stop</button>
+    </div>
+  </div>
+
+  <!-- Right: Profit/Loss line chart. Starts at the ALL range — keep the active
+       range button and _pnlRange's initial value in sync. -->
+  <div class="pnl-half" id="pnlHalf">
+    <div class="pnl-header">
+      <span class="pnl-title"><span class="pnl-dot"></span>Profit/Loss</span>
+      <div class="pnl-ranges" id="pnlRanges">
+        <button type="button" data-range="1D">1D</button>
+        <button type="button" data-range="1W">1W</button>
+        <button type="button" data-range="1M">1M</button>
+        <button type="button" data-range="1Y">1Y</button>
+        <button type="button" data-range="YTD">YTD</button>
+        <button type="button" data-range="ALL" class="active">ALL</button>
+      </div>
+    </div>
+    <div class="pnl-balance" id="pnlBalance">$0.00</div>
+    <div class="pnl-sub" id="pnlSub">&nbsp;</div>
+    <div class="pnl-chart-wrap" id="pnlChartWrap">
+      <div id="pnlChart" style="width:100%;height:100%"></div>
+      <span class="pnl-watermark">Polymarket</span>
+      <div class="pnl-reveal-mask pnl-reveal-open" id="pnlRevealMask"></div>
+    </div>
+  </div>
+
+</div>
+
+<!-- Stats grid -->
+<div class="stats-row">
+
+  <div class="stats">
+    <div class="stat-card">
+      <div class="stat-label">Today Trades</div>
+      <div class="stat-value neutral" id="todayTrades">0</div>
+      <div class="stat-sub">All time: <span id="allTrades">0</span></div>
+    </div>
+    <div class="stat-card">
+      <div class="stat-label">Today P&amp;L</div>
+      <div class="stat-value" id="todayPnl">$0.00</div>
+      <div class="stat-sub">All time: <span id="allPnl">$0.00</span></div>
+    </div>
+  </div>
+
+</div>
+
+<!-- Desktop: BTC chart (left) + Live Log (right); Open Positions and Position
+     History full-width below; mobile: stacked in the original
+     chart → Open Positions → Position History → Live Log order -->
+<div class="main-row">
+
+  <!-- DISABLED 2026-08-01: BTC/USDT candlestick chart module.
+       Restore by uncommenting this block, the JS block further down, and the
+       "chart" grid area in .main-row above.
+  <div class="chart-card btc-chart-card">
+    <div class="chart-header">
+      <span class="chart-title">BTC/USDT · 5minute · CEX</span>
+      <span class="chart-sub" id="btcChartSub">—</span>
+    </div>
+    <div class="btc-target-label">
+      <span id="btcTargetLabel">Reference Target —</span><span class="btc-countdown" id="btcCountdown"></span
+      >
+    </div>
+    <div class="chart-wrap">
+      <div id="btcChart" style="width:100%;height:100%"></div>
+      <svg class="trade-connector-layer" id="btcConnectorLayer"></svg>
+      <div class="trade-label-layer" id="btcLabelLayer"></div>
+    </div>
+  </div>
+  -->
+
+
+  <section class="section live-log-section">
+    <div class="section-header">
+      <span class="section-title">Bot Log</span>
+      <span id="logCount" class="ws-status">0</span>
+    </div>
+    <div id="logContainer" class="log-container" role="log" aria-label="Bot Log" aria-live="polite">
+      <div class="log-line">等待开仓检查或交易事件…</div>
+    </div>
+  </section>
+
+  <!-- DISABLED 2026-08-01: Open Positions module.
+       Restore by uncommenting this block, the render() code that fills #posBody,
+       and the "positions" grid area in .main-row above.
+  <div class="section open-positions-section">
+    <div class="section-header">
+      <span class="section-title">Open Positions</span>
+      <span style="color:var(--text-dim);font-size:10px" id="posCount">0</span>
+    </div>
+    <div class="table-scroll">
+      <table class="positions-table">
+        <thead>
+          <tr><th>Side</th><th>Hold</th><th>Qty</th><th>Expiry</th></tr>
+        </thead>
+        <tbody id="posBody">
+          <tr><td colspan="4" class="empty-row">No open positions</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+  -->
+
+
+  <div class="section position-history-section">
+    <div class="section-header">
+      <span class="section-title">Position History</span>
+      <div class="history-header-actions">
+        <span style="color:var(--text-dim);font-size:10px" id="histCount">0</span>
+        <button type="button" class="ai-report-trigger" id="aiOpen" aria-haspopup="dialog" aria-controls="aiDialog">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="m12 3 2.5 6.5L21 12l-6.5 2.5L12 21l-2.5-6.5L3 12l6.5-2.5L12 3Z"/><path d="M20 2v4M18 4h4"/></svg>
+          <span>AI 分析</span>
+        </button>
+      </div>
+    </div>
+    <div class="history-container" id="historyContainer">
+      <table class="positions-table">
+        <thead>
+          <tr><th>Side / Market</th><th>Entry / Exit</th><th class="th-right">PnL / Reason</th></tr>
+        </thead>
+        <tbody id="histBody">
+          <tr><td colspan="3" class="empty-row">No closed positions yet</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+</div>
+
+
+
+<dialog class="ai-report-dialog" id="aiDialog" aria-labelledby="aiDialogTitle">
+  <div class="modal-header">
+    <span class="modal-title" id="aiDialogTitle">AI 每日亏损分析</span>
+    <button type="button" class="modal-close" id="aiClose" aria-label="关闭 AI 分析报告" autofocus>&times;</button>
+  </div>
+  <p id="aiStatus">正在读取分析状态…</p>
+  <p style="color:var(--text-dim)">达到日净亏损阈值后自动生成一份报告。交易日北京时间 08:00 切换；报告仅提供建议，可复制给本地 AI 审核。</p>
+  <div class="ai-report-actions">
+    <button type="button" id="aiCopy">复制报告</button>
+  </div>
+  <p id="aiMessage" role="status"></p>
+  <textarea id="aiReport" class="ai-report-text" readonly aria-label="AI分析报告正文"></textarea>
+</dialog>
+<script src="/static/ai_analysis.js" defer></script>
+<script>
+const $ = id => document.getElementById(id);
+
+/* ═══ DISABLED 2026-08-01: BTC/USDT candlestick chart module ═══════════════
+   Everything from here to the "Portfolio + cumulative Profit/Loss" marker
+   below is the BTC chart: init, kline loading, live candle ticking, target
+   lines, and the trade-label/connector overlay drawn on top of it.
+   Disabled together with /api/klines + /api/price (web/server.py) and the
+   kline REST task (feeds/btc_price.py::start_feed).
+   NOTE: the LightweightCharts CDN <script> in <head> must STAY — the P&L
+   chart below still uses it.
+   To restore: remove this opening marker and the closing one below.
+
+// ── BTC 5m candlestick chart (exchange-style, live current candle + target lines) ──
+// One candle = one 5-min up/down market window.
+let _btcChart = null;
+let _btcSeries = null;
+let _btcChartAnchored = false;
+let _btcWindowLine = null; // the single "Target" price-line handle (current 5min-window lock)
+let _btcTargets = [];      // current target prices — folded into the price-scale autoscale
+                           // so a target line can never scroll out of the visible range
+let _btcCandles = new Map(); // 5min-bucket-open-ts (s) -> {time,open,high,low,close}
+let _btcKlineTimer = null;   // self-rescheduling kline-refresh timer
+let _btcChartContainer = null; // #btcChart element, for coordinate conversion + label positioning
+let _tradeHistory = [];        // last render()'s closed-trade history, re-laid-out on pan/zoom
+
+// Candle times are plain Unix epoch seconds (UTC) — shift by +8h and read back
+// with the UTC getters so the label is fixed at UTC+8 regardless of the
+// viewer's own system timezone (avoids relying on the browser's local tz,
+// and sidesteps DST since we're manually offsetting rather than using a
+// named timezone).
+function _fmtUtc8Time(time) {
+  const d = new Date((time + 8 * 3600) * 1000);
+  const hh = String(d.getUTCHours()).padStart(2, '0');
+  const mm = String(d.getUTCMinutes()).padStart(2, '0');
+  return `${hh}:${mm}`;
+}
+
+// Countdown to the close of the current 5-min window (same boundary the
+// candles bucket on and Polymarket's market resolves on). Appended inline
+// after the "Reference Target $xxx" text; ticks every second on its own.
+function _updateBtcCountdownText() {
+  const el = $('btcCountdown');
+  if (!el) return;
+  const now = Date.now() / 1000;
+  const remaining = Math.max(0, 300 - (now % 300));
+  const m = Math.floor(remaining / 60);
+  const s = Math.floor(remaining % 60);
+  el.textContent = `· ${m}:${String(s).padStart(2, '0')}`;
+}
+
+function initBtcChart() {
+  const container = $('btcChart');
+  _btcChartContainer = container;
+  _btcChart = LightweightCharts.createChart(container, {
+    autoSize: true,
+    layout: {
+      background: { type: 'solid', color: '#181e1e' },
+      textColor: '#5f9c88',
+      fontFamily: "'JetBrains Mono', 'Fira Code', 'Consolas', monospace",
+      fontSize: 10,
+    },
+    localization: {
+      timeFormatter: _fmtUtc8Time,   // crosshair time label
+    },
+    grid: {
+      vertLines: { color: 'rgba(49,65,63,0.9)' },
+      horzLines: { color: 'rgba(49,65,63,0.9)' },
+    },
+    timeScale: {
+      timeVisible: true,
+      secondsVisible: false,
+      borderColor: '#31413f',
+      rightOffset: 3,
+      barSpacing: 10,   // a bit wider than the default (~6px) — slightly zoomed in
+      tickMarkFormatter: _fmtUtc8Time,   // axis tick labels, fixed at UTC+8
+    },
+    rightPriceScale: {
+      borderColor: '#31413f',
+      scaleMargins: { top: 0.15, bottom: 0.15 },
+    },
+    crosshair: {
+      mode: LightweightCharts.CrosshairMode.Magnet,
+      vertLine: { color: '#8ce7c8', width: 1, style: 3 },
+      horzLine: { color: '#8ce7c8', width: 1, style: 3 },
+    },
+    handleScroll: true,
+    handleScale: true,
+  });
+
+  _btcSeries = _btcChart.addCandlestickSeries({
+    upColor:       '#8ce7c8',
+    downColor:     '#ef5350',
+    borderVisible: false,
+    wickUpColor:   '#8ce7c8',
+    wickDownColor: '#ef5350',
+    priceFormat:   { type: 'price', precision: 2, minMove: 0.01 },
+    // Price lines (targets) don't influence autoscale on their own, so a target
+    // far from the current BTC range would sit off-screen. Extend the computed
+    // range to always enclose every active target, guaranteeing each target
+    // line — and its axis label — stays inside the chart's price boundaries.
+    autoscaleInfoProvider: (original) => {
+      const res = original();
+      if (res === null || !_btcTargets.length) return res;
+      let { minValue, maxValue } = res.priceRange;
+      for (const t of _btcTargets) {
+        minValue = Math.min(minValue, t);
+        maxValue = Math.max(maxValue, t);
+      }
+      return { ...res, priceRange: { minValue, maxValue } };
+    },
+  });
+
+  loadBtcKlines();   // self-reschedules: fast until history backfills, then every 60s
+
+  // Tick the inline countdown text every second, independent of price activity.
+  _updateBtcCountdownText();
+  setInterval(_updateBtcCountdownText, 1000);
+
+  // Trade detail boxes are plain HTML overlays (Lightweight Charts markers can
+  // only show a short text label, not a multi-line box), positioned via pixel
+  // coordinates — so they need re-laying-out whenever the visible range pans
+  // or zooms, not just when new data arrives.
+  _btcChart.timeScale().subscribeVisibleLogicalRangeChange(() => renderTradeLabels(_tradeHistory));
+}
+
+// On first load only, position the most recent candle a bit right of dead
+// center (instead of flush against the right edge, which is scrollToRealTime()'s
+// default) — position is how many whitespace bars sit to the right of the last
+// candle, so a fraction below 0.5 nudges it right of the exact middle while
+// still leaving noticeably more history visible than the flush-right default.
+// getVisibleLogicalRange() already reflects the just-applied setData()/update()
+// synchronously, so no extra frame is needed.
+function _anchorBtcChartOnce() {
+  if (_btcChartAnchored) return;
+  _btcChartAnchored = true;
+  const range = _btcChart.timeScale().getVisibleLogicalRange();
+  if (range) {
+    const barsVisible = range.to - range.from;
+    _btcChart.timeScale().scrollToPosition(barsVisible * 0.4, false);
+  } else {
+    _btcChart.timeScale().scrollToRealTime();
+  }
+}
+
+// Pull recent 5m klines from the backend (which proxies the exchange REST API)
+// and seed the candle map. Finalized candles are authoritative; the in-progress
+// current 5-min bucket keeps whatever live values we've accumulated from the
+// WS price.
+//
+// On first entry the backend cache may still be empty (its own fetch hasn't
+// landed yet), so we retry quickly until the historical candles show up, then
+// drop to a slow steady refresh that just corrects the newest closed candle.
+async function loadBtcKlines() {
+  let got = false;
+  try {
+    const res = await fetch('/api/klines');
+    if (res.ok) {
+      const klines = await res.json();
+      if (Array.isArray(klines) && klines.length) {
+        const curBucket = Math.floor(Date.now() / 1000 / 300) * 300;
+        for (const k of klines) {
+          const t = k.time;
+          if (t >= curBucket) continue;   // don't let a stale kline stomp the live candle
+          _btcCandles.set(t, { time: t, open: k.open, high: k.high, low: k.low, close: k.close });
+        }
+        got = _btcCandles.size > 0;
+        _btcSeries.setData(sortedBtcCandles());
+        _anchorBtcChartOnce();
+      }
+    }
+  } catch (e) { // non-fatal — live candle still renders from the WS price
+  }
+  // Keep polling fast (3s) until the historical backfill arrives, then relax to 60s.
+  clearTimeout(_btcKlineTimer);
+  _btcKlineTimer = setTimeout(loadBtcKlines, got ? 60000 : 3000);
+}
+
+// Occasional network hiccups (WS reconnect, a failed REST kline refresh) can
+// leave a 5-min bucket with no data at all — neither a live tick nor a
+// backfilled kline landed in that window before it closed. Lightweight
+// Charts renders a missing time as a visual gap/break in the candlestick
+// series. Rather than chase every possible timing edge case that could cause
+// one, paper over small gaps at render time: synthesize a flat candle (at
+// the previous close) for any missing bucket, so a brief blip never shows up
+// as a broken chart. Gaps beyond MAX_GAP_FILL_BUCKETS are left alone — that's
+// long enough to be a real outage worth seeing, not a blip worth hiding.
+const MAX_GAP_FILL_BUCKETS = 20; // 20 x 5min = 100 minutes
+
+function _fillCandleGaps(sorted) {
+  if (sorted.length < 2) return sorted;
+  const filled = [sorted[0]];
+  for (let i = 1; i < sorted.length; i++) {
+    const cur = sorted[i];
+    let prev = filled[filled.length - 1];
+    const missing = Math.round((cur.time - prev.time) / 300) - 1;
+    if (missing > 0 && missing <= MAX_GAP_FILL_BUCKETS) {
+      for (let t = prev.time + 300; t < cur.time; t += 300) {
+        filled.push({ time: t, open: prev.close, high: prev.close, low: prev.close, close: prev.close });
+        prev = filled[filled.length - 1];
+      }
+    }
+    filled.push(cur);
+  }
+  return filled;
+}
+
+function sortedBtcCandles() {
+  const sorted = Array.from(_btcCandles.values()).sort((a, b) => a.time - b.time);
+  return _fillCandleGaps(sorted);
+}
+
+// Feed a spot price tick into the current 5-min bucket's candle (called by
+// both the 2s WS render and the 700ms fast ticker).
+function _tickCandle(price) {
+  if (!_btcChart) initBtcChart();
+  if (price == null || !isFinite(price)) return;
+
+  const m = Math.floor(Date.now() / 1000 / 300) * 300;
+  let c = _btcCandles.get(m);
+  if (!c) {
+    const prev = _btcCandles.get(m - 300);
+    const open = prev ? prev.close : price;
+    c = { time: m, open, high: Math.max(open, price), low: Math.min(open, price), close: price };
+  } else {
+    c.high = Math.max(c.high, price);
+    c.low = Math.min(c.low, price);
+    c.close = price;
+  }
+  _btcCandles.set(m, c);
+  _btcSeries.update(c);
+  _anchorBtcChartOnce();
+}
+
+function updateBtcChart(price, target, positions) {
+  if (!_btcChart) initBtcChart();
+
+  // Fold the latest spot tick into the CURRENT 5-min bucket's candle so it
+  // fluctuates in real time like an exchange chart.
+  let last = null;
+  if (price != null && isFinite(price)) {
+    last = price;
+    _tickCandle(price);
+  }
+
+  // A single yellow "Target" line — the price the current 5-min window locks
+  // against. Since candles are now 5-min buckets, the window start IS the
+  // candle boundary, so the target is simply the OPEN of the candle at
+  // window_start — which we always have from the loaded klines (no dependency
+  // on the backend spot buffer, which is empty right after a restart). Fall
+  // back to the backend value if needed.
+  const winStart = Math.floor(Date.now() / 1000 / 300) * 300;
+  const winCandle = _btcCandles.get(winStart);
+  const effTarget = winCandle ? winCandle.open : target;
+
+  _btcTargets = [];
+  if (effTarget != null && isFinite(effTarget)) {
+    _btcTargets.push(effTarget);
+    if (_btcWindowLine) _btcSeries.removePriceLine(_btcWindowLine);
+    _btcWindowLine = _btcSeries.createPriceLine({
+      price: effTarget,
+      color: '#e8b339',
+      lineWidth: 2,
+      lineStyle: LightweightCharts.LineStyle.Dashed,
+      axisLabelVisible: true,    // keep the yellow price badge on the axis; only the
+                                 // on-line "Target" text moved to the label above
+    });
+    $('btcTargetLabel').textContent = 'Reference Target $' + effTarget.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  } else {
+    if (_btcWindowLine) {
+      _btcSeries.removePriceLine(_btcWindowLine);
+      _btcWindowLine = null;
+    }
+    $('btcTargetLabel').textContent = 'Reference Target —';
+  }
+
+  $('btcChartSub').textContent = last != null
+    ? '$' + last.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+    : '—';
+}
+
+// Historical closed-trade markers on the BTC chart: shape encodes direction
+// (▲ belowBar = bought YES, ▼ aboveBar = bought NO — so the arrow points away
+// from the bar toward the side taken), color encodes outcome (green=WIN,
+// red=LOSS). Kept as two separate channels rather than one color doing both
+// jobs, since this dashboard already uses green/red for direction elsewhere
+// (.side-yes/.side-no) — a YES trade that loses would otherwise need to be
+// both colors at once. The detail box (entry/exit/pnl) is a separate HTML
+// overlay — see renderTradeLabels() — since Lightweight Charts markers only
+// support a short text label, not a multi-line box.
+function updateTradeMarkers(history) {
+  if (!_btcSeries) return;
+  const markers = [];
+  for (const h of history) {
+    if (!h.opened_at || !h.result) continue;
+    const isWin = h.result === 'WIN';
+    markers.push({
+      time: Math.floor(h.opened_at / 300) * 300,
+      position: h.side === 'YES' ? 'belowBar' : 'aboveBar',
+      color: isWin ? '#8ce7c8' : '#ef5350',
+      shape: h.side === 'YES' ? 'arrowUp' : 'arrowDown',
+    });
+  }
+  markers.sort((a, b) => a.time - b.time);
+  _btcSeries.setMarkers(markers);
+
+  _tradeHistory = history;
+  renderTradeLabels(history);
+}
+
+// Always-visible detail boxes for closed trades — plain HTML divs positioned
+// over the chart via pixel coordinates (not native chart primitives), each
+// connected back to its entry candle by a curved SVG line. Re-laid-out on
+// every render() tick AND whenever the visible range pans/zooms (see the
+// subscribeVisibleLogicalRangeChange call in initBtcChart()). Boxes whose
+// anchor x-position would land within MIN_LABEL_SPACING_PX of the previous
+// (still-visible) one are skipped entirely — dense historical clusters don't
+// need every single box shown, just don't overlap the ones that are.
+//
+// Dragging: each box can be dragged to declutter it from whatever it's
+// covering. The offset is stored per order_id (_labelOffsets) as a delta from
+// the *default* anchored position, so it survives re-renders/pan/zoom — the
+// box stays the same distance from its (possibly moving) anchor rather than
+// snapping back. While a drag is in progress, renders are skipped entirely
+// (_draggingOrderId guard) so a live WS push can't rebuild the DOM out from
+// under the user's mouse.
+const MIN_LABEL_SPACING_PX = 70;
+const LABEL_BOX_W = 110;
+const LABEL_BOX_H = 62;
+const LABEL_GAP = 14; // default distance between anchor point and box edge
+
+let _labelOffsets = new Map();  // order_id -> {dx, dy}
+let _draggingOrderId = null;
+
+function renderTradeLabels(history) {
+  if (_draggingOrderId) return; // don't rebuild out from under an active drag
+  if (!_btcChart || !_btcSeries || !_btcChartContainer) return;
+  const layer = $('btcLabelLayer');
+  const svg = $('btcConnectorLayer');
+  if (!layer || !svg) return;
+  layer.innerHTML = '';
+  svg.innerHTML = '';
+
+  const timeScale = _btcChart.timeScale();
+  const containerWidth = _btcChartContainer.clientWidth;
+  const containerHeight = _btcChartContainer.clientHeight;
+  svg.setAttribute('viewBox', `0 0 ${containerWidth} ${containerHeight}`);
+
+  // Drop offsets for trades that have scrolled out of the retained history.
+  const liveIds = new Set((history || []).map(h => h.order_id));
+  for (const id of _labelOffsets.keys()) if (!liveIds.has(id)) _labelOffsets.delete(id);
+
+  let lastX = -Infinity;
+  for (const h of (history || [])) {
+    if (!h.opened_at || !h.result) continue;
+    const t = Math.floor(h.opened_at / 300) * 300;
+    const ax = timeScale.timeToCoordinate(t);
+    if (ax == null || ax < 0 || ax > containerWidth) continue;      // off-screen
+    if (ax - lastX < MIN_LABEL_SPACING_PX) continue;                 // too close to the last shown box
+    lastX = ax;
+
+    const isYes = h.side === 'YES';
+    const candle = _btcCandles.get(t);
+    const anchorPrice = candle ? (isYes ? candle.low : candle.high) : null;
+    const priceY = anchorPrice != null ? _btcSeries.priceToCoordinate(anchorPrice) : null;
+    const ay = priceY != null ? priceY : (isYes ? containerHeight - 20 : 20);
+
+    // Default position: just past the anchor, on the same side as the arrow
+    // (below for YES, above for NO) — a short, mostly-vertical connector.
+    const off = _labelOffsets.get(h.order_id) || { dx: 0, dy: 0 };
+    const defaultLeft = Math.max(0, Math.min(ax - LABEL_BOX_W / 2, containerWidth - LABEL_BOX_W));
+    const defaultTop = isYes
+      ? Math.min(containerHeight - LABEL_BOX_H - 2, ay + LABEL_GAP)
+      : Math.max(2, ay - LABEL_GAP - LABEL_BOX_H);
+    const left = defaultLeft + off.dx;
+    const top = defaultTop + off.dy;
+
+    const isWin = h.result === 'WIN';
+    const resCls = isWin ? 'positive' : 'negative';
+    const dotColor = isWin ? '#8ce7c8' : '#ef5350';
+    const exitStr = h.exit != null ? h.exit.toFixed(3) : '—';
+    const box = document.createElement('div');
+    box.className = 'trade-label';
+    box.style.left = left + 'px';
+    box.style.top = top + 'px';
+    box.innerHTML = `
+      <div>${isYes ? '▲ 买YES' : '▼ 买NO'} · <span class="${resCls}">${h.result}</span></div>
+      <div>入场 ${h.entry.toFixed(3)} → 出场 ${exitStr}</div>
+      <div class="${resCls}">${h.pnl >= 0 ? '+' : ''}${h.pnl.toFixed(2)} USD</div>
+    `;
+    layer.appendChild(box);
+
+    const path = _drawConnector(svg, ax, ay, left, top, dotColor);
+    _makeLabelDraggable(box, h.order_id, ax, ay, dotColor, path);
+  }
+}
+
+// Curved connector from the chart anchor (ax,ay) to whichever of the box's
+// top/bottom center edges is closer — cubic bezier with horizontal control
+// points for a smooth S-curve rather than a straight line.
+function _drawConnector(svg, ax, ay, boxLeft, boxTop, color) {
+  const cx = boxLeft + LABEL_BOX_W / 2;
+  const topY = boxTop, bottomY = boxTop + LABEL_BOX_H;
+  const endY = Math.abs(topY - ay) <= Math.abs(bottomY - ay) ? topY : bottomY;
+  const midX = ax + (cx - ax) * 0.5;
+
+  const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+  path.setAttribute('d', `M ${ax} ${ay} C ${midX} ${ay}, ${midX} ${endY}, ${cx} ${endY}`);
+  path.setAttribute('stroke', color);
+  path.setAttribute('stroke-width', '1.2');
+  path.setAttribute('fill', 'none');
+  path.setAttribute('opacity', '0.55');
+  svg.appendChild(path);
+
+  const dot = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
+  dot.setAttribute('cx', ax); dot.setAttribute('cy', ay); dot.setAttribute('r', 2.5);
+  dot.setAttribute('fill', color);
+  svg.appendChild(dot);
+  return path;
+}
+
+function _makeLabelDraggable(box, orderId, ax, ay, color, path) {
+  // Pointer Events unify mouse/touch/pen in one code path — this is what
+  // makes dragging work with a finger on mobile, not just a mouse. Paired
+  // with `touch-action: none` on .trade-label (CSS) so the browser doesn't
+  // try to scroll/zoom the page out from under the drag gesture.
+  box.addEventListener('pointerdown', e => {
+    e.preventDefault();
+    box.setPointerCapture(e.pointerId);
+    _draggingOrderId = orderId;
+    box.classList.add('dragging');
+    const startX = e.clientX, startY = e.clientY;
+    const startLeft = box.offsetLeft, startTop = box.offsetTop;
+    const containerWidth = _btcChartContainer.clientWidth;
+    const containerHeight = _btcChartContainer.clientHeight;
+    // The box's position when the drag starts already includes any prior
+    // offset — subtract it out to recover the *default* (un-offset) anchor
+    // position, so the new offset computed on drop is relative to that, not
+    // to wherever the box happened to be sitting.
+    const prevOffset = _labelOffsets.get(orderId) || { dx: 0, dy: 0 };
+    const defaultLeft = startLeft - prevOffset.dx;
+    const defaultTop = startTop - prevOffset.dy;
+
+    function onMove(ev) {
+      const left = Math.max(0, Math.min(startLeft + (ev.clientX - startX), containerWidth - LABEL_BOX_W));
+      const top = Math.max(0, Math.min(startTop + (ev.clientY - startY), containerHeight - LABEL_BOX_H));
+      box.style.left = left + 'px';
+      box.style.top = top + 'px';
+      const cx = left + LABEL_BOX_W / 2;
+      const topY = top, bottomY = top + LABEL_BOX_H;
+      const endY = Math.abs(topY - ay) <= Math.abs(bottomY - ay) ? topY : bottomY;
+      const midX = ax + (cx - ax) * 0.5;
+      path.setAttribute('d', `M ${ax} ${ay} C ${midX} ${ay}, ${midX} ${endY}, ${cx} ${endY}`);
+    }
+    function onUp() {
+      box.removeEventListener('pointermove', onMove);
+      box.removeEventListener('pointerup', onUp);
+      box.removeEventListener('pointercancel', onUp);
+      box.classList.remove('dragging');
+      _labelOffsets.set(orderId, { dx: box.offsetLeft - defaultLeft, dy: box.offsetTop - defaultTop });
+      _draggingOrderId = null;
+    }
+    box.addEventListener('pointermove', onMove);
+    box.addEventListener('pointerup', onUp);
+    box.addEventListener('pointercancel', onUp);
+  });
+}
+
+═══ end of disabled BTC chart module ═══════════════════════════════════ */
+
+// ── Portfolio + cumulative Profit/Loss widget, Polymarket style (two blocks) ──
+// The balance and the P&L curve are deliberately decoupled across the two blocks:
+//   - Left "Portfolio" block = the real-time wallet balance (live mode: on-chain
+//     pUSD balance; paper mode: the simulated ledger) — never derived from
+//     position P&L math, so it can't drift from what's actually in the wallet.
+//     Its "past day" sub-line comes from the last 24h of the P&L curve.
+//   - Right "Profit/Loss" block = pure cumulative per-position P&L from zero,
+//     independent of the account balance — a "trading performance" line,
+//     unaffected by deposits/withdrawals. Its big number is the P&L accumulated
+//     within the selected range (or the hovered curve point).
+let _pnlChart = null;
+let _pnlSeries = null;
+let _pnlFullSeries = [];   // full {t,v} chronological P&L series from the backend
+let _pnlLoaded = true;    // false while live mode waits for its first Polymarket P&L fetch
+let _pnlStale = false;    // true when the latest live-mode P&L fetch failed (last good series kept)
+let _pnlRange = 'ALL';   // keep in sync with the .active range button in the markup
+let _accountBalance = 0;     // overwritten by the first successful d.account_balance
+let _balanceLoaded = false;   // true once a real (non-null) balance has ever arrived
+let _balanceStale = false;    // true when the latest payload's account_balance was null
+                               // (live-mode wallet query failed) — last known value is kept
+
+const PNL_RANGE_SECONDS = { '1D': 86400, '1W': 7 * 86400, '1M': 30 * 86400, '1Y': 365 * 86400 };
+const PNL_RANGE_LABEL = { '1D': 'Past Day', '1W': 'Past Week', '1M': 'Past Month', '1Y': 'Past Year', 'YTD': 'Year to Date', 'ALL': 'All Time' };
+
+// ── "Flip counter" digit reel (Polymarket-style) ──────────────────
+// Builds/updates a string as a row of DOM slots: digits get their own
+// 0-9 reel that rolls via CSS transform, everything else (currency sign,
+// comma, decimal point, +/-) just swaps in place. Falls back to a full
+// rebuild (no roll) whenever the string's length changes, since reel
+// position is matched by character index.
+function _makeOdoChar(ch) {
+  if (ch >= '0' && ch <= '9') {
+    const box = document.createElement('span');
+    box.className = 'odo-digit';
+    const strip = document.createElement('span');
+    strip.className = 'odo-strip';
+    for (let d = 0; d <= 9; d++) {
+      const row = document.createElement('span');
+      row.textContent = String(d);
+      strip.appendChild(row);
+    }
+    strip.style.transform = `translateY(-${ch}em)`;
+    box.appendChild(strip);
+    box.dataset.digit = ch;
+    return box;
+  }
+  const span = document.createElement('span');
+  span.className = 'odo-char';
+  span.textContent = ch;
+  return span;
+}
+
+function _setOdoChar(slot, ch) {
+  if (slot.classList.contains('odo-digit')) {
+    if (slot.dataset.digit === ch) return;
+    slot.dataset.digit = ch;
+    slot.querySelector('.odo-strip').style.transform = `translateY(-${ch}em)`;
+  } else if (slot.textContent !== ch) {
+    slot.textContent = ch;
+  }
+}
+
+function _setOdometerText(el, text) {
+  if (el.dataset.odoText === text) return;
+  if (!el.dataset.odoInit || el.dataset.odoText.length !== text.length) {
+    el.innerHTML = '';
+    for (const ch of text) el.appendChild(_makeOdoChar(ch));
+    el.dataset.odoInit = '1';
+  } else {
+    const slots = el.children;
+    for (let i = 0; i < text.length; i++) _setOdoChar(slots[i], text[i]);
+  }
+  el.dataset.odoText = text;
+}
+
+function _fmtUsd(v) {
+  return '$' + Math.abs(v).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+}
+
+function _pnlRangeCutoff(range) {
+  if (range === 'ALL') return 0;
+  const now = Math.floor(Date.now() / 1000);
+  if (range === 'YTD') {
+    const d = new Date();
+    return Date.UTC(d.getUTCFullYear(), 0, 1) / 1000;
+  }
+  return now - PNL_RANGE_SECONDS[range];
+}
+
+function initPnlChart() {
+  const container = $('pnlChart');
+  _pnlChart = LightweightCharts.createChart(container, {
+    autoSize: true,
+    layout: {
+      background: { type: 'solid', color: 'transparent' },
+      // Matches --text-dim / --font in the :root palette.
+      textColor: '#5f9c88',
+      fontFamily: "-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif",
+      fontSize: 10,
+    },
+    grid: { vertLines: { visible: false }, horzLines: { visible: false } },
+    rightPriceScale: { visible: false },
+    // minBarSpacing defaults to ~0.5px — with the spline stage below inflating
+    // a sparse range's point count up to 12x, a narrow mobile width can hit
+    // that floor before fitContent() finishes compressing, clipping the earliest
+    // part of the curve out of view (scrolling is off, so it's unrecoverable).
+    // Allow arbitrarily tight spacing so the full start-to-end trend always fits.
+    timeScale: { visible: false, borderVisible: false, minBarSpacing: 0.001 },
+    crosshair: {
+      horzLine: { visible: false, labelVisible: false },
+      vertLine: { color: '#8ce7c8', width: 1, style: 3, labelVisible: false },
+    },
+    handleScroll: false,
+    handleScale: false,
+    // The crosshair only follows the mouse by default — on touch devices
+    // there's no "hover", so without this a finger drag does nothing.
+    // trackingMode makes a touch-drag scrub the crosshair along the curve,
+    // released when the finger lifts.
+    trackingMode: { exitMode: LightweightCharts.TrackingModeExitMode.OnTouchEnd },
+  });
+
+  // Baseline series: colors above/below the zero line differently (green in
+  // profit, red in loss) — the built-in fit for a P&L line, no manual dual-
+  // series hack needed. Same green/red as the rest of the dashboard, not a
+  // new brand hue.
+  _pnlSeries = _pnlChart.addBaselineSeries({
+    // Baseline sits at literal zero P&L — the curve reads green above it
+    // (net profitable) and red below (net loss), independent of the wallet
+    // balance shown in the headline above.
+    baseValue: { type: 'price', price: 0 },
+    // Kept in step with --green / --red in the :root palette. Lightweight
+    // Charts takes colour strings, not CSS vars, so these are the literal
+    // values — update both together.
+    topLineColor: '#8ce7c8',
+    topFillColor1: 'rgba(140,231,200,0.30)',
+    topFillColor2: 'rgba(140,231,200,0.01)',
+    bottomLineColor: '#ef4444',
+    bottomFillColor1: 'rgba(239,68,68,0.01)',
+    bottomFillColor2: 'rgba(239,68,68,0.30)',
+    lineWidth: 2,
+    priceFormat: { type: 'price', precision: 2, minMove: 0.01 },
+    priceLineVisible: false, // no dashed "last value" line across the chart — the price scale is hidden anyway
+  });
+
+  // Hover: show the value/date at the crosshair instead of the range's net
+  // change — released back to the range summary when the cursor leaves.
+  _pnlChart.subscribeCrosshairMove(param => {
+    if (!param.time || !param.seriesData) {
+      _renderPnlHeadline();
+      return;
+    }
+    // Read the value off the raw series, not the crosshair's point: the curve
+    // under the cursor is smoothed, and a headline dollar figure has to be a
+    // real one. The dot may therefore sit a hair off the number it reports.
+    if (!param.seriesData.get(_pnlSeries)) { _renderPnlHeadline(); return; }
+    const raw = _nearestRawPnl(param.time);
+    if (raw) _renderPnlHeadline(raw.v, raw.t);
+    else _renderPnlHeadline();
+  });
+}
+
+// The big number is always the CURRENT real-time wallet balance — same value
+// regardless of which range tab is active, and never adjusted by position
+// P&L math (see module comment above). The range tabs only affect the
+// sub-line's "change over range" figure, which reads from the P&L curve.
+// With (value, time): hovering shows that curve point's raw P&L instead —
+// a signed change, not a balance.
+function _renderPnlHeadline(hoverValue, hoverTime) {
+  // ── Right block: Profit/Loss (the P&L amount + curve) ──
+  const pnlEl = $('pnlBalance'), pnlSubEl = $('pnlSub');
+  if (pnlEl && pnlSubEl && !_pnlLoaded) {
+    // Live mode, Polymarket's P&L series hasn't arrived yet — no local fallback.
+    pnlEl.textContent = '--';
+    pnlEl.className = 'pnl-balance neutral';
+    pnlSubEl.textContent = '等待 Polymarket 盈亏数据加载...';
+  } else if (pnlEl && pnlSubEl) {
+    if (hoverValue != null) {
+      // Hovering a chart point → show that point's raw cumulative P&L.
+      _setOdometerText(pnlEl, (hoverValue >= 0 ? '+' : '-') + _fmtUsd(hoverValue));
+      pnlEl.className = 'pnl-balance ' + (hoverValue >= 0 ? 'positive' : 'negative');
+      const d = new Date(hoverTime * 1000);
+      pnlSubEl.textContent = d.toLocaleString('en-US', { month: 'short', day: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit' });
+    } else {
+      // Net cumulative P&L accumulated within the selected range.
+      const cutoff = _pnlRangeCutoff(_pnlRange);
+      const before = _pnlFullSeries.filter(p => p.t < cutoff);
+      const inRange = _pnlFullSeries.filter(p => p.t >= cutoff);
+      const startVal = before.length ? before[before.length - 1].v : 0;
+      const endVal = inRange.length ? inRange[inRange.length - 1].v : startVal;
+      const change = endVal - startVal;
+      _setOdometerText(pnlEl, (change >= 0 ? '+' : '-') + _fmtUsd(change));
+      pnlEl.className = 'pnl-balance ' + (change >= 0 ? 'positive' : 'negative');
+      if (_pnlStale) {
+        pnlSubEl.innerHTML = '<span class="negative">⚠ Polymarket 盈亏获取失败，当前为上次已知值</span>';
+      } else {
+        pnlSubEl.textContent = _pnlFullSeries.length
+          ? (PNL_RANGE_LABEL[_pnlRange] || _pnlRange)
+          : 'No closed trades yet';
+      }
+    }
+  }
+
+  // ── Left block: Portfolio balance (static — unaffected by chart hover) ──
+  const balEl = $('portfolioBalance'), balSubEl = $('portfolioSub'), availEl = $('portfolioAvail');
+  if (balEl) {
+    // No real wallet balance has arrived yet (e.g. live-mode on-chain query
+    // hasn't completed its first poll) — neutral placeholder over a stale $0.00.
+    if (!_balanceLoaded) {
+      balEl.textContent = '--';
+      balEl.className = 'portfolio-balance neutral';
+      if (availEl) availEl.textContent = '--';
+      if (balSubEl) balSubEl.textContent = '等待钱包余额加载...';
+    } else {
+      const balStr = '$' + _accountBalance.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+      balEl.textContent = balStr;
+      balEl.className = 'portfolio-balance neutral';
+      if (availEl) availEl.textContent = balStr;
+      if (balSubEl) {
+        if (_balanceStale) {
+          // Latest poll failed (live mode) — the figure above is last known-good.
+          balSubEl.innerHTML = '<span class="negative">⚠ 钱包余额获取失败，当前为上次已知值</span>';
+        } else {
+          // "Past day" change, derived from the last 24h of the P&L curve.
+          const dayCut = Math.floor(Date.now() / 1000) - 86400;
+          const before = _pnlFullSeries.filter(p => p.t < dayCut);
+          const startVal = before.length ? before[before.length - 1].v : 0;
+          const endVal = _pnlFullSeries.length ? _pnlFullSeries[_pnlFullSeries.length - 1].v : 0;
+          const dayChange = endVal - startVal;
+          const base = _accountBalance - dayChange;
+          const pct = base > 0 ? (dayChange / base * 100) : 0;
+          const cls = dayChange >= 0 ? 'positive' : 'negative';
+          balSubEl.innerHTML = `<span class="${cls}">${dayChange >= 0 ? '+' : '-'}$${Math.abs(dayChange).toFixed(2)} (${pct >= 0 ? '+' : ''}${pct.toFixed(2)}%)</span> past day`;
+        }
+      }
+    }
+  }
+}
+
+// Lightweight Charts only ever draws straight segments between the points you
+// give it — there's no built-in spline/curve option — and the raw P&L series is
+// a step function (each closed trade jumps the total instantly), so plotted as
+// given it reads as a hard, jagged polyline. Two independent things cause that
+// look, so smoothing is two-stage:
+//   1. Low-pass the VALUES with a centred moving average. On a busy range
+//      (hundreds of trades, several points per pixel) the folds come from
+//      trade-to-trade jitter, not from segment count — densifying cannot help
+//      there, only filtering can. The window scales with the point count, so a
+//      quiet 1D range stays close to the true line while ALL gets fully rounded.
+//   2. Densify sparse ranges with a cardinal spline. With only a handful of
+//      points the long straight legs show a visible corner at every knot;
+//      interpolating between them turns those corners into curves.
+// Both stages are cosmetic. Every number on screen — the range's net change and
+// the hover readout — is resolved against the raw series instead (see
+// _renderPnlHeadline and _nearestRawPnl), so no displayed figure is ever a
+// smoothed one.
+const PNL_SPLINE_MAX_POINTS = 150;   // beyond this the data is dense enough that stage 1 alone reads smooth
+
+function _movingAverage(points) {
+  if (points.length < 5) return points;
+  const half = Math.min(40, Math.max(1, Math.round(points.length / 80)));
+  const out = [];
+  for (let i = 0; i < points.length; i++) {
+    // Shrink the window towards the edges rather than padding, so the first and
+    // last plotted points keep their true values — the ends of the curve are
+    // what the eye lines up against the headline figure.
+    const w = Math.min(half, i, points.length - 1 - i);
+    let sum = 0;
+    for (let k = i - w; k <= i + w; k++) sum += points[k].value;
+    out.push({ time: points[i].time, value: sum / (2 * w + 1) });
+  }
+  return out;
+}
+
+// Cardinal spline. tension 0.5 is plain Catmull-Rom; a little under that keeps
+// sharp steps bowing gently instead of overshooting into visible hooks.
+function _splineInterpolate(points, segmentsPerGap = 10, tension = 0.4) {
+  if (points.length < 3) return points;
+  const out = [points[0]];
+  for (let i = 0; i < points.length - 1; i++) {
+    const p0 = points[i - 1] || points[i];
+    const p1 = points[i];
+    const p2 = points[i + 1];
+    const p3 = points[i + 2] || p2;
+    const m1 = tension * (p2.value - p0.value);   // Hermite tangents at each end of the segment
+    const m2 = tension * (p3.value - p1.value);
+    for (let s = 1; s <= segmentsPerGap; s++) {
+      const t = s / segmentsPerGap, t2 = t * t, t3 = t2 * t;
+      const value =
+        (2 * t3 - 3 * t2 + 1) * p1.value +
+        (t3 - 2 * t2 + t) * m1 +
+        (-2 * t3 + 3 * t2) * p2.value +
+        (t3 - t2) * m2;
+      const time = Math.round(p1.time + (p2.time - p1.time) * t);
+      const last = out[out.length - 1];
+      if (time > last.time) out.push({ time, value });   // keep times strictly increasing
+    }
+  }
+  return out;
+}
+
+function _smoothPnlCurve(points) {
+  const filtered = _movingAverage(points);
+  return filtered.length <= PNL_SPLINE_MAX_POINTS
+    ? _splineInterpolate(filtered, 12)
+    : filtered;
+}
+
+// Nearest real (unsmoothed) point to a chart x-position. The plotted curve is
+// cosmetically smoothed, so the hover readout resolves back to the raw series —
+// the dollar figure shown is always one the account actually reached.
+function _nearestRawPnl(time) {
+  if (!_pnlFullSeries.length) return null;
+  let best = _pnlFullSeries[0], bestGap = Math.abs(best.t - time);
+  for (const p of _pnlFullSeries) {
+    const gap = Math.abs(p.t - time);
+    if (gap < bestGap) { best = p; bestGap = gap; }
+  }
+  return best;
+}
+
+function applyPnlRange(range) {
+  _pnlRange = range;
+  $('pnlRanges').querySelectorAll('button').forEach(b => b.classList.toggle('active', b.dataset.range === range));
+
+  const cutoff = _pnlRangeCutoff(range);
+  const inRange = _pnlFullSeries.filter(p => p.t >= cutoff);
+  // Plot raw cumulative P&L from zero — the chart needs at least one point to
+  // render, so seed a flat "no P&L yet" line at 0 if this range has no
+  // closed trades rather than leaving it blank.
+  const data = inRange.length
+    ? _smoothPnlCurve(inRange.map(p => ({ time: p.t, value: p.v })))
+    : [{ time: cutoff || Math.floor(Date.now() / 1000), value: 0 }];
+  _pnlSeries.setData(data);
+  _pnlChart.timeScale().fitContent();
+  _renderPnlHeadline();
+}
+
+// series === null means live mode is still waiting for Polymarket's P&L
+// series (no local fallback); undefined (e.g. web_only.py) is just "empty".
+function updatePnlChart(series, accountBalance, seriesStale) {
+  if (accountBalance != null) {
+    _balanceLoaded = true;
+    _balanceStale = false;
+    _accountBalance = accountBalance;   // feeds only the headline number now — the
+                                         // curve's baseline stays fixed at 0 (see initPnlChart)
+  } else {
+    // Backend sent no balance this poll — live-mode wallet query failed (or
+    // hasn't run yet). Keep the last known _accountBalance rather than
+    // resetting it, but flag it so the headline can say so.
+    _balanceStale = _balanceLoaded;
+  }
+  if (!_pnlChart) initPnlChart();
+  _pnlLoaded = series !== null;
+  _pnlStale = !!seriesStale;
+  _pnlFullSeries = series || [];
+  applyPnlRange(_pnlRange);
+}
+
+// User-initiated range switch (1D/1W/1M/...): cover the chart with a curtain,
+// swap in the new range's data underneath it (invisible, no jump-cut), then
+// slide the curtain away left-to-right so the new trend appears to draw in
+// along its path — same feel as Polymarket's own range switch. applyPnlRange()
+// itself stays instant/flicker-free, since it also runs on every routine WS
+// tick to refresh the currently-selected range's data (no curtain there).
+function switchPnlRange(range) {
+  if (range === _pnlRange) return;
+  $('pnlRanges').querySelectorAll('button').forEach(b => b.classList.toggle('active', b.dataset.range === range));
+
+  const mask = $('pnlRevealMask');
+  if (!mask) { applyPnlRange(range); return; }
+
+  // Snap the curtain fully closed with transitions off, then swap the data
+  // underneath while it's hidden.
+  mask.classList.remove('pnl-reveal-animate', 'pnl-reveal-open');
+  void mask.offsetWidth; // force layout so the "closed" state is committed before data swaps
+  applyPnlRange(range);
+
+  // Two rAFs: the first lets the browser paint the closed state (with the
+  // transition now enabled but no transform change yet), the second then
+  // triggers the transform change — guarantees the browser actually animates
+  // the slide instead of jumping straight to the end state.
+  requestAnimationFrame(() => {
+    mask.classList.add('pnl-reveal-animate');
+    requestAnimationFrame(() => mask.classList.add('pnl-reveal-open'));
+  });
+}
+
+$('pnlRanges').addEventListener('click', e => {
+  const btn = e.target.closest('button');
+  if (!btn) return;
+  switchPnlRange(btn.dataset.range);
+});
+
+// ── WebSocket ──────────────────────────────────
+let ws = null;
+let lastHealth = [];
+let lastHealthReceived = 0;
+
+function renderApiHealth(results) {
+  const container = $('apiHealth');
+  container.replaceChildren();
+  for (const result of results) {
+    const stale = Date.now() - lastHealthReceived > 30000;
+    const expired = result.checked_at && Date.now() / 1000 - result.checked_at > 35;
+    const status = stale || expired ? 'error' : result.status;
+    const detail = stale || expired ? '状态已过期' : result.detail;
+    const item = document.createElement('span');
+    item.className = 'api-health-item ' + (['ok', 'slow', 'error'].includes(status) ? status : 'pending');
+    const name = result.name.replace(/ REST$/, '');
+    const summary = ['ok', 'slow'].includes(status) && result.latency_ms != null
+      ? `${result.latency_ms}ms`
+      : stale || expired ? '已过期' : detail.replace('（5 秒）', '').replace('连接失败', '失败');
+    const text = document.createElement('span');
+    text.className = 'api-health-text';
+    text.textContent = `${name} ${summary}`;
+    item.append(text);
+    item.title = `${result.name} · ${detail}${result.latency_ms != null ? ` ${result.latency_ms}ms` : ''} · `
+      + (result.checked_at ? `最近检测：${new Date(result.checked_at * 1000).toLocaleTimeString()}` : '等待首次检测');
+    item.setAttribute('aria-label', item.title);
+    container.append(item);
+  }
+}
+
+setInterval(() => {
+  if (lastHealth.length) renderApiHealth(lastHealth);
+}, 1000);
+
+function connect() {
+  const proto = location.protocol === 'https:' ? 'wss:' : 'ws:';
+  ws = new WebSocket(`${proto}//${location.host}/ws`);
+
+  ws.onopen = () => {
+    $('wsDot').className = 'conn-dot on';
+    $('wsLabel').textContent = 'connected';
+  };
+  ws.onclose = () => {
+    $('wsDot').className = 'conn-dot off';
+    $('wsLabel').textContent = 'reconnecting...';
+    setTimeout(connect, 2000);
+  };
+  ws.onerror = () => ws.close();
+  ws.onmessage = e => { try { render(JSON.parse(e.data)); } catch(err) { console.error(err); } };
+}
+
+// ── Render ─────────────────────────────────────
+const demoHistory = new URLSearchParams(window.location.search).get('demo') === '1'
+  ? Array.from({ length: 12 }, (_, index) => {
+      const marketEndTs = Math.floor(Date.now() / 300000) * 300
+        - (index < 6 ? index * 300 : (index - 5) * 86400);
+      const profits = [2.45, -1.2, 0.875, 3.1, -2.35, 0, -0.65, 1.78, 4.2, -1.05, 0.42, 2.16];
+      return {
+        side: index % 2 === 0 ? 'YES' : 'NO',
+        entry: 0.52,
+        exit: 0.52 + profits[index] / 10,
+        qty: 10,
+        pnl: profits[index],
+        reason: ['VALUE_EXIT', 'RISK_EXIT', 'SETTLE'][index % 3],
+        opened_at: marketEndTs - 240,
+        market_end_ts: marketEndTs,
+      };
+    })
+  : null;
+
+function createDemoState() {
+  const now = Math.floor(Date.now() / 1000);
+  const dayStart = Math.floor(now / 86400) * 86400;
+  const summarize = rows => ({
+    trades: rows.length,
+    wins: rows.filter(row => row.pnl > 0).length,
+    losses: rows.filter(row => row.pnl <= 0).length,
+    pnl: Number(rows.reduce((total, row) => total + row.pnl, 0).toFixed(4)),
+  });
+  const allTime = summarize(demoHistory);
+  const chronological = [...demoHistory].reverse();
+  let cumulativePnl = 0;
+  const series = [{ t: chronological[0].opened_at, v: 0 }];
+  for (const row of chronological) {
+    cumulativePnl = Number((cumulativePnl + row.pnl).toFixed(4));
+    series.push({ t: row.market_end_ts, v: cumulativePnl });
+  }
+  series.push({ t: now + 1, v: cumulativePnl });
+  return {
+    btc_price: 97342.68,
+    btc_connected: true,
+    paper_trading: true,
+    account_balance: 1000 + allTime.pnl,
+    today: summarize(demoHistory.filter(row => row.market_end_ts >= dayStart)),
+    all_time: allTime,
+    history: demoHistory,
+    pnl_series: series,
+    pnl_series_stale: false,
+  };
+}
+
+function render(d) {
+  if (Array.isArray(d.api_health)) {
+    lastHealth = d.api_health;
+    lastHealthReceived = Date.now();
+    renderApiHealth(lastHealth);
+  }
+  // Total Deposits readout disabled 2026-08-01 with the whole info-row.
+  // The backend still sends d.total_deposits; it's just not rendered.
+  // if (d.total_deposits != null) {
+  //   $('totalDeposits').textContent = '$' + d.total_deposits.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  // }
+
+  // The header avatar is a plain static <img src="/avatar.png"> now — no JS
+  // needed here, and nothing to re-set on each render.
+
+  // BTC price — driven through the flip-counter reel (same mechanism as the
+  // P&L headline) so each tick rolls its changed digits instead of snapping.
+  // _setOdometerText is a no-op when the string is unchanged, so idle ticks
+  // cost nothing; it only rebuilds from scratch when the LENGTH changes
+  // (e.g. crossing $99,999.99 -> $100,000.00), where per-index digit matching
+  // wouldn't line up anyway.
+  const btcEl = $('btcPrice');
+  const btcText = d.btc_price
+    ? '$' + d.btc_price.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+    : '--';
+  _setOdometerText(btcEl, btcText);
+  $('btcDot').className = 'conn-dot ' + (d.btc_connected ? 'on' : 'off');
+
+  // Trading mode
+  const modeEl = $('mode');
+  if (modeEl && d.paper_trading != null) {
+    modeEl.textContent = demoHistory ? 'DEMO' : (d.paper_trading ? 'PAPER' : 'LIVE');
+    modeEl.className = 'mode-badge' + (d.paper_trading ? '' : ' live');
+  }
+
+  // Pause/resume toggle — reflect the server's actual state (in case another
+  // client toggled it, or on first load/reconnect) rather than assuming.
+  if (d.trading_paused != null && d.trading_paused !== _tradingPaused) {
+    _tradingPaused = d.trading_paused;
+    _updateTradingToggleBtn();
+  }
+
+  // Today stats
+  const today = d.today || {};
+  $('todayTrades').textContent = today.trades || 0;
+  const pnl = today.pnl || 0;
+  $('todayPnl').textContent = (pnl >= 0 ? '+' : '') + '$' + pnl.toFixed(2);
+  $('todayPnl').className = 'stat-value ' + (pnl >= 0 ? 'positive' : 'negative');
+
+  // All-time stats
+  const all = d.all_time || {};
+  $('allTrades').textContent = all.trades || 0;
+  const allPnl = all.pnl || 0;
+  $('allPnl').textContent = (allPnl >= 0 ? '+' : '') + '$' + allPnl.toFixed(2);
+  $('allPnl').className = allPnl >= 0 ? 'positive' : 'negative';
+
+  // Position history (used by the history table below)
+  const history = d.history || [];
+
+  // Open Positions module disabled 2026-08-01 — d.positions is still sent by the
+  // backend, just not rendered. Uncomment with the block below to restore.
+  // const positions = d.positions || [];
+
+  // BTC chart disabled 2026-08-01 — see the commented JS block above.
+  // updateBtcChart(d.btc_price, d.btc_target, positions);
+  // updateTradeMarkers(history);
+  updatePnlChart(d.pnl_series, d.account_balance, d.pnl_series_stale);
+  // syncHistoryHeightToChart() matched the Live Log's height to the chart card;
+  // with the chart gone the log keeps its own CSS height. (The function itself
+  // already no-ops when .btc-chart-card is absent.)
+  // syncHistoryHeightToChart();
+
+  /* ═══ DISABLED 2026-08-01: Open Positions table rendering ═══════════════
+     Restore together with the #posBody markup and the "positions" grid area.
+  $('posCount').textContent = positions.length;
+  $('posBody').innerHTML = positions.length === 0
+    ? '<tr><td colspan="4" class="empty-row">No open positions</td></tr>'
+    : positions.map(p => {
+        const cls = p.side === 'YES' ? 'side-yes' : 'side-no';
+        const arrow = p.side === 'YES' ? '&#9650;' : '&#9660;';
+        return `<tr>
+          <td class="${cls}">${arrow} ${sideLabel(p.side)}</td>
+          <td>${p.hold}s</td>
+          <td>${p.qty.toFixed(2)}</td>
+          <td>${p.expiry}s</td>
+        </tr>`;
+      }).join('');
+     ═══ end ═════════════════════════════════════════════════════════════ */
+
+  // Position history
+  $('histCount').textContent = demoHistory ? `${history.length} · DEMO` : history.length;
+  const histBody = $('histBody');
+  if (history.length === 0) {
+    histBody.innerHTML = '<tr><td colspan="3" class="empty-row">No closed positions yet</td></tr>';
+  } else {
+    const hc = $('historyContainer');
+    const prev = hc.scrollTop;
+    histBody.innerHTML = history.map(h => {
+      const cls = h.side === 'YES' ? 'side-yes' : 'side-no';
+      const arrow = h.side === 'YES' ? '&#9650;' : '&#9660;';
+      const pnlCls = h.pnl >= 0 ? 'positive' : 'negative';
+      const endTs = h.market_end_ts > 0 ? h.market_end_ts : (Math.floor(h.opened_at / 300) + 1) * 300;
+      const marketTs = Math.floor(endTs - 300);
+      return `<tr>
+        <td>
+          <div class="${cls}">${arrow} ${sideLabel(h.side)}</div>
+          <div class="market-cell"><a class="market-link" href="https://polymarket.com/event/btc-updown-5m-${marketTs}" target="_blank" rel="noopener noreferrer" title="在 Polymarket 查看市场">${marketTs}</a></div>
+        </td>
+        <td class="execution-cell">
+          <div>${Number.isFinite(h.entry) ? h.entry.toFixed(3) : '--'} → ${Number.isFinite(h.exit) ? h.exit.toFixed(3) : '--'}</div>
+          <div class="shares-detail">${Number.isFinite(h.qty) ? h.qty.toLocaleString('en-US', { maximumFractionDigits: 4 }) : '--'} shares</div>
+        </td>
+        <td class="pnl-cell">
+          <div class="pnl-main ${pnlCls}">${h.pnl >= 0 ? '+' : ''}${h.pnl.toFixed(4)}</div>
+          <div class="pnl-reason">${escHtml(exitReasonLabel(h.reason))}</div>
+        </td>
+      </tr>`;
+    }).join('');
+    hc.scrollTop = prev;
+  }
+
+  renderTradingLogs(d.logs || []);
+}
+
+let lastTradingLogs = '';
+
+function renderTradingLogs(lines) {
+  const allowed = /^\d{2}:\d{2}:\d{2}  \[[IWEC]\] \[(CHECK|EDGE|SIGNAL|ORDER|OPEN|CLOSE|SETTLE)\] /;
+  const visible = lines.filter(line => typeof line === 'string' && allowed.test(line)).slice(-300);
+  const serialized = JSON.stringify(visible);
+  if (serialized === lastTradingLogs) return;
+  lastTradingLogs = serialized;
+  const container = $('logContainer');
+  const follow = container.scrollHeight - container.scrollTop - container.clientHeight < 32;
+  const previousScroll = container.scrollTop;
+  const fragment = document.createDocumentFragment();
+  for (const line of visible) {
+    const row = document.createElement('div');
+    row.className = 'log-line';
+    row.dataset.event = line.match(allowed)[1];
+    row.textContent = line;
+    fragment.appendChild(row);
+  }
+  if (!visible.length) {
+    const empty = document.createElement('div');
+    empty.className = 'log-line';
+    empty.textContent = '等待开仓检查或交易事件…';
+    fragment.appendChild(empty);
+  }
+  container.replaceChildren(fragment);
+  $('logCount').textContent = String(visible.length);
+  container.scrollTop = follow ? container.scrollHeight : previousScroll;
+}
+
+function escHtml(s) {
+  return s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+}
+
+function exitReasonLabel(reason) {
+  switch (reason) {
+    case 'TAKE_PROFIT': return '止盈';
+    case 'VALUE_EXIT': return '价值退出';
+    case 'RISK_EXIT': return '风控退出';
+    case 'STOP_LOSS': return '止损';
+    case 'FORCE_EXIT': return '到期前平仓';
+    case 'SETTLE': return '到期结算';
+    default: return reason || '';
+  }
+}
+
+// Display label only — internal side values stay YES/NO (drive color classes,
+// arrow direction, and match the DB/API contract); just the shown text changes.
+function sideLabel(side) {
+  return side === 'YES' ? 'UP' : side === 'NO' ? 'DOWN' : side;
+}
+
+// Format "seconds ago" into a compact relative label: 刚刚 / xxm前 / xxh前 / xx天前
+function fmtAgo(sec) {
+  sec = Math.max(0, Math.floor(sec || 0));
+  if (sec < 60)    return '刚刚';
+  if (sec < 3600)  return Math.floor(sec / 60) + 'm前';
+  if (sec < 86400) return Math.floor(sec / 3600) + 'h前';
+  return Math.floor(sec / 86400) + '天前';
+}
+
+/* ═══ DISABLED 2026-08-01: optimization-record doc modal ════════════════════
+   loadOptimizations() below was its only caller, so with that gone nothing can
+   open this. Its event bindings referenced #docModal / #docClose, which are now
+   commented out of the markup — leaving them live would throw on page load.
+
+const docModal = $('docModal');
+function openDoc(title, markdown) {
+  $('docTitle').textContent = title;
+  $('docBody').innerHTML = (window.marked ? marked.parse(markdown || '') : escHtml(markdown || ''));
+  $('docBody').scrollTop = 0;
+  docModal.classList.add('open');
+}
+let _autoOpenNum = null;
+function closeDoc() {
+  if (_autoOpenNum !== null) {
+    try { localStorage.setItem('dismissed_opt_' + _autoOpenNum, '1'); } catch (e) {}
+    _autoOpenNum = null;
+  }
+  docModal.classList.remove('open');
+}
+$('docClose').addEventListener('click', closeDoc);
+docModal.addEventListener('click', e => { if (e.target === docModal) closeDoc(); });
+   ═══ end ═════════════════════════════════════════════════════════════════ */
+
+/* ═══ DISABLED 2026-08-01: /api/optimizations fetch + auto-popup ════════════
+   Pulled docs/optimizations/*.md on every page load and auto-opened the newest
+   record once per record. Restore together with the route in web/server.py, the
+   #docModal markup, and the marked.js CDN tag in <head>.
+
+async function loadOptimizations() {
+  let recs = [];
+  try {
+    const res = await fetch('/api/optimizations');
+    if (res.ok) recs = await res.json();
+  } catch (e) { }
+
+  if (recs.length > 0) {
+    const latest = recs[recs.length - 1];
+    const dismissed = localStorage.getItem('dismissed_opt_' + latest.num);
+    if (!dismissed) {
+      _autoOpenNum = latest.num;
+      openDoc(`优化记录${latest.num}`, latest.markdown);
+    }
+  }
+}
+loadOptimizations();
+   ═══ end ═════════════════════════════════════════════════════════════════ */
+
+// ── Trading pause/resume (password-gated) ─────────────────
+let _tradingPaused = false;
+const pauseModal = $('pauseModal');
+const tradingToggleBtn = $('tradingToggleBtn');
+
+function _updateTradingToggleBtn() {
+  if (!tradingToggleBtn) return;
+  tradingToggleBtn.textContent = _tradingPaused ? 'Start' : 'Stop';
+  tradingToggleBtn.classList.toggle('paused', _tradingPaused);
+}
+
+function openPauseModal() {
+  if (demoHistory) {
+    _tradingPaused = !_tradingPaused;
+    _updateTradingToggleBtn();
+    return;
+  }
+  $('pauseModalTitle').textContent = _tradingPaused ? 'Start' : 'Stop';
+  $('pauseModalInput').value = '';
+  $('pauseModalError').textContent = '';
+  pauseModal.classList.add('open');
+  $('pauseModalInput').focus();
+}
+function closePauseModal() { pauseModal.classList.remove('open'); }
+
+tradingToggleBtn.addEventListener('click', openPauseModal);
+$('pauseModalClose').addEventListener('click', closePauseModal);
+pauseModal.addEventListener('click', e => { if (e.target === pauseModal) closePauseModal(); });
+
+async function submitPauseToggle() {
+  if (demoHistory) return;
+  const password = $('pauseModalInput').value;
+  const errEl = $('pauseModalError');
+  errEl.textContent = '';
+  try {
+    const res = await fetch('/api/trading/toggle', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ password }),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      errEl.textContent = data.error || '操作失败';
+      return;
+    }
+    _tradingPaused = !!data.paused;
+    _updateTradingToggleBtn();
+    closePauseModal();
+  } catch (e) {
+    errEl.textContent = '网络错误，请重试';
+  }
+}
+$('pauseModalConfirm').addEventListener('click', submitPauseToggle);
+$('pauseModalInput').addEventListener('keydown', e => { if (e.key === 'Enter') submitPauseToggle(); });
+
+// Escape closes the pause modal. The doc-modal branch was dropped 2026-08-01
+// with that modal — `docModal` no longer exists, so testing it here would throw
+// on every Escape keypress.
+document.addEventListener('keydown', e => {
+  if (e.key !== 'Escape') return;
+  if (pauseModal.classList.contains('open')) closePauseModal();
+});
+
+if (demoHistory) {
+  const demoState = createDemoState();
+  $('wsDot').className = 'conn-dot on';
+  $('wsLabel').textContent = '模拟数据';
+  render(demoState);
+  setInterval(() => {
+    demoState.btc_price = Number((97342.68 + Math.sin(Date.now() / 8000) * 24).toFixed(2));
+    const btcText = '$' + demoState.btc_price.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    _setOdometerText($('btcPrice'), btcText);
+  }, 2000);
+} else {
+  connect();
+}
+
+/* ═══ DISABLED 2026-08-01: UTC clock (1s setInterval) ══════════════════════
+   Restore together with the whole commented-out .info-row block (markup + CSS).
+   Note: this only removes the header READOUT. Everything else in the dashboard
+   still works in UTC — the 5m markets settle on UTC boundaries; none of that
+   goes through this function.
+
+// Polymarket's own UTC clock — plain UTC, no local-timezone offset.
+function _tickUtcClock() {
+  const d = new Date();
+  const hh = String(d.getUTCHours()).padStart(2, '0');
+  const mm = String(d.getUTCMinutes()).padStart(2, '0');
+  const ss = String(d.getUTCSeconds()).padStart(2, '0');
+  $('utcClock').textContent = `${hh}:${mm}:${ss}`;
+}
+_tickUtcClock();
+setInterval(_tickUtcClock, 1000);
+   ═══ end ═══════════════════════════════════════════════════════════════ */
+
+/* ═══ DISABLED 2026-08-01: fast price ticker (700ms /api/price polling) ═════
+   This drove the live candle AND smoothed the header BTC price. With the chart
+   gone, the header price now updates from the 2s WebSocket broadcast (see
+   render(): $('btcPrice').textContent = d.btc_price ...) — less smooth, but
+   ~85 fewer HTTP requests per minute per open browser tab.
+   Restoring it requires re-enabling /api/price in web/server.py.
+
+// ── Fast price ticker (700ms) + smooth interpolation ────────────────
+(function startFastTicker() {
+  let _animFrom = null;     // price at animation start
+  let _animTo = null;       // target price
+  let _animStart = 0;       // performance.now() when animation began
+  const ANIM_DUR = 600;     // ms — leave 100ms headroom before next tick
+
+  function _fmtPrice(p) {
+    return '$' + p.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  }
+
+  // Ease-out cubic: fast start, gentle arrival
+  function easeOut(t) { return 1 - Math.pow(1 - t, 3); }
+
+  let _rafId = 0;
+  function _animFrame(now) {
+    const elapsed = now - _animStart;
+    const t = Math.min(elapsed / ANIM_DUR, 1);
+    const p = _animFrom + (_animTo - _animFrom) * easeOut(t);
+
+    _tickCandle(p);
+    $('btcPrice').textContent = _fmtPrice(p);
+    $('btcChartSub').textContent = _fmtPrice(p);
+
+    if (t < 1) {
+      _rafId = requestAnimationFrame(_animFrame);
+    } else {
+      _rafId = 0;
+    }
+  }
+
+  function _startAnim(targetPrice) {
+    // Use current display price as the start; if no prior price, snap directly
+    _animFrom = (_animTo != null) ? _animTo : targetPrice;
+    _animTo = targetPrice;
+    _animStart = performance.now();
+    if (!_rafId) _rafId = requestAnimationFrame(_animFrame);
+  }
+
+  async function tick() {
+    try {
+      const res = await fetch('/api/price');
+      if (res.ok) {
+        const { p } = await res.json();
+        if (p != null && isFinite(p)) _startAnim(p);
+      }
+    } catch (e) { // silent — WS broadcast is the primary source
+    }
+  }
+  setInterval(tick, 700);
+})();
+═══ end of disabled fast price ticker ══════════════════════════════════ */
+</script>
+</body>
+</html>

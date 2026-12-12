@@ -1,0 +1,307 @@
+{
+  "period": "test",
+  "coverage": {
+    "markets": 1750,
+    "withWallet": 1226,
+    "withWallet50": 838,
+    "firstBy12": 62,
+    "after150": 0,
+    "validChecks": 0,
+    "candidateLate": 0
+  },
+  "source": "MogBot & Binance",
+  "researchLagMs": 3000,
+  "stats": {
+    "taker50": {
+      "BTC above opening TWAP": {
+        "n": 838,
+        "correct": 35,
+        "percent": 4.2
+      },
+      "BTC move over prior 15s": {
+        "n": 838,
+        "correct": 510,
+        "percent": 60.9
+      },
+      "BTC move over prior 30s": {
+        "n": 838,
+        "correct": 404,
+        "percent": 48.2
+      },
+      "TWAP fair favourite": {
+        "n": 838,
+        "correct": 34,
+        "percent": 4.1
+      },
+      "cheaper ask": {
+        "n": 204,
+        "correct": 203,
+        "percent": 99.5
+      },
+      "more expensive ask": {
+        "n": 204,
+        "correct": 1,
+        "percent": 0.5
+      },
+      "largest TWAP model edge after fee": {
+        "n": 204,
+        "correct": 138,
+        "percent": 67.6
+      },
+      "smaller existing position (hedge)": {
+        "n": 16,
+        "correct": 7,
+        "percent": 43.8
+      }
+    },
+    "taker5": {
+      "BTC above opening TWAP": {
+        "n": 672,
+        "correct": 186,
+        "percent": 27.7
+      },
+      "BTC move over prior 15s": {
+        "n": 672,
+        "correct": 384,
+        "percent": 57.1
+      },
+      "BTC move over prior 30s": {
+        "n": 672,
+        "correct": 355,
+        "percent": 52.8
+      },
+      "TWAP fair favourite": {
+        "n": 672,
+        "correct": 182,
+        "percent": 27.1
+      },
+      "smaller existing position (hedge)": {
+        "n": 635,
+        "correct": 283,
+        "percent": 44.6
+      },
+      "cheaper ask": {
+        "n": 457,
+        "correct": 372,
+        "percent": 81.4
+      },
+      "more expensive ask": {
+        "n": 457,
+        "correct": 85,
+        "percent": 18.6
+      },
+      "largest TWAP model edge after fee": {
+        "n": 457,
+        "correct": 288,
+        "percent": 63
+      }
+    },
+    "late timing: next 1–6 seconds": {
+      "edge 0..5c": {
+        "n": 11066,
+        "correct": 204,
+        "percent": 1.8
+      },
+      "edge>=5c": {
+        "n": 3977,
+        "correct": 205,
+        "percent": 5.2
+      },
+      "edge negative": {
+        "n": 4493,
+        "correct": 101,
+        "percent": 2.2
+      }
+    },
+    "maker46": {
+      "BTC above opening TWAP": {
+        "n": 968,
+        "correct": 187,
+        "percent": 19.3
+      },
+      "BTC move over prior 15s": {
+        "n": 968,
+        "correct": 620,
+        "percent": 64
+      },
+      "BTC move over prior 30s": {
+        "n": 968,
+        "correct": 519,
+        "percent": 53.6
+      },
+      "TWAP fair favourite": {
+        "n": 968,
+        "correct": 187,
+        "percent": 19.3
+      },
+      "smaller existing position (hedge)": {
+        "n": 282,
+        "correct": 4,
+        "percent": 1.4
+      },
+      "cheaper ask": {
+        "n": 198,
+        "correct": 198,
+        "percent": 100
+      },
+      "more expensive ask": {
+        "n": 198,
+        "correct": 0,
+        "percent": 0
+      },
+      "largest TWAP model edge after fee": {
+        "n": 198,
+        "correct": 174,
+        "percent": 87.9
+      }
+    }
+  },
+  "opening": {
+    "5": {
+      "marketTriggered": 834,
+      "marketMatched": 384,
+      "matchedSide": 285,
+      "within10Seconds": 51,
+      "medianObservedMinusSignalSec": -2,
+      "medianAbsoluteGapSec": 46
+    },
+    "10": {
+      "marketTriggered": 834,
+      "marketMatched": 384,
+      "matchedSide": 287,
+      "within10Seconds": 51,
+      "medianObservedMinusSignalSec": -2,
+      "medianAbsoluteGapSec": 46
+    },
+    "15": {
+      "marketTriggered": 834,
+      "marketMatched": 384,
+      "matchedSide": 287,
+      "within10Seconds": 51,
+      "medianObservedMinusSignalSec": -3,
+      "medianAbsoluteGapSec": 46
+    },
+    "20": {
+      "marketTriggered": 834,
+      "marketMatched": 384,
+      "matchedSide": 287,
+      "within10Seconds": 51,
+      "medianObservedMinusSignalSec": -3,
+      "medianAbsoluteGapSec": 46
+    },
+    "30": {
+      "marketTriggered": 834,
+      "marketMatched": 384,
+      "matchedSide": 287,
+      "within10Seconds": 53,
+      "medianObservedMinusSignalSec": -5,
+      "medianAbsoluteGapSec": 43
+    }
+  },
+  "walletSpot": {
+    "50 shares / 1s before block": {
+      "n": 959,
+      "spotLeadMatches": 86,
+      "momentum15Matches": 696,
+      "fairLeadMatches": 85
+    },
+    "50 shares / 3s before block": {
+      "n": 959,
+      "spotLeadMatches": 38,
+      "momentum15Matches": 578,
+      "fairLeadMatches": 37
+    },
+    "50 shares / 5s before block": {
+      "n": 959,
+      "spotLeadMatches": 9,
+      "momentum15Matches": 464,
+      "fairLeadMatches": 9
+    },
+    "50 shares / 10s before block": {
+      "n": 959,
+      "spotLeadMatches": 26,
+      "momentum15Matches": 413,
+      "fairLeadMatches": 25
+    },
+    "5 USD / 1s before block": {
+      "n": 783,
+      "spotLeadMatches": 395,
+      "momentum15Matches": 581,
+      "fairLeadMatches": 377
+    },
+    "5 USD / 3s before block": {
+      "n": 783,
+      "spotLeadMatches": 226,
+      "momentum15Matches": 450,
+      "fairLeadMatches": 220
+    },
+    "5 USD / 5s before block": {
+      "n": 783,
+      "spotLeadMatches": 192,
+      "momentum15Matches": 416,
+      "fairLeadMatches": 186
+    },
+    "5 USD / 10s before block": {
+      "n": 783,
+      "spotLeadMatches": 198,
+      "momentum15Matches": 382,
+      "fairLeadMatches": 196
+    }
+  },
+  "examples": [
+    [
+      1796256300,
+      181,
+      "Down",
+      [
+        16,
+        1
+      ]
+    ],
+    [
+      1796257500,
+      122,
+      "Down",
+      [
+        90,
+        1
+      ]
+    ],
+    [
+      1796257800,
+      31,
+      "Down",
+      [
+        100,
+        1
+      ]
+    ],
+    [
+      1796260800,
+      94,
+      "Down",
+      [
+        20,
+        1
+      ]
+    ],
+    [
+      1796261100,
+      204,
+      "Down",
+      [
+        50,
+        0
+      ]
+    ],
+    [
+      1796261700,
+      145,
+      "Up",
+      [
+        71,
+        0
+      ]
+    ]
+  ]
+}

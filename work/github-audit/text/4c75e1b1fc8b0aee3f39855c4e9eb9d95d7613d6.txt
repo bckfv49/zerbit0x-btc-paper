@@ -1,0 +1,175 @@
+"""
+Web dashboard — aiohttp HTTP + WebSocket, same architecture as the 5m bot.
+Serves a monitoring UI (web/static/index.html) and broadcasts full state
+snapshots every loop. Log lines are persisted to MySQL off the hot path.
+
+Port defaults to 8081 (config.WEB_PORT) so it can run alongside the 5m bot's 8080.
+"""
+import asyncio
+import logging
+import queue
+import threading
+import time
+from collections import deque
+from pathlib import Path
+
+from aiohttp import web
+
+from config import WEB_PORT
+
+log = logging.getLogger(__name__)
+
+_STATIC_DIR = Path(__file__).parent / "static"
+_MAX_LOG_LINES = 200
+
+_state: dict = {}
+_log_buffer: deque = deque(maxlen=_MAX_LOG_LINES)
+_ws_clients: set = set()
+_trading_paused: bool = False
+_log_db_queue: "queue.Queue[tuple[float, str]]" = queue.Queue()
+_log_writer_started = False
+
+
+def is_trading_paused() -> bool:
+    return _trading_paused
+
+
+def update_state(data: dict) -> None:
+    global _state
+    _state = data
+
+
+def add_log_line(line: str) -> None:
+    _log_buffer.append(line)
+
+
+def preload_logs(lines: list) -> None:
+    global _log_buffer
+    _log_buffer = deque(list(lines) + list(_log_buffer), maxlen=_MAX_LOG_LINES)
+
+
+def _log_writer_loop() -> None:
+    from storage import db
+    n = 0
+    while True:
+        ts, line = _log_db_queue.get()
+        try:
+            db.insert_log(ts, line)
+            n += 1
+            if n % 200 == 0:
+                db.prune_logs(5000)
+        except Exception:
+            pass
+        finally:
+            _log_db_queue.task_done()
+
+
+def _start_log_writer() -> None:
+    global _log_writer_started
+    if _log_writer_started:
+        return
+    _log_writer_started = True
+    threading.Thread(target=_log_writer_loop, name="log_db_writer", daemon=True).start()
+
+
+def _snapshot() -> dict:
+    s = dict(_state)
+    s["logs"] = list(_log_buffer)
+    return s
+
+
+async def _handle_index(request):
+    return web.FileResponse(_STATIC_DIR / "index.html")
+
+
+async def _handle_api_state(request):
+    return web.json_response(_snapshot())
+
+
+async def _handle_api_klines(request):
+    from feeds import btc_price
+    return web.json_response(btc_price.get_klines("15m"))
+
+
+async def _handle_api_price(request):
+    from feeds import btc_price
+    return web.json_response({"p": btc_price.get_latest()})
+
+
+async def _handle_api_trading_toggle(request):
+    import hmac
+    from config import TRADING_CONTROL_PASSWORD
+    global _trading_paused
+    try:
+        body = await request.json()
+    except Exception:
+        return web.json_response({"error": "请求格式错误"}, status=400)
+    password = str(body.get("password", ""))
+    if not TRADING_CONTROL_PASSWORD or not hmac.compare_digest(password, TRADING_CONTROL_PASSWORD):
+        return web.json_response({"error": "密码错误"}, status=401)
+    _trading_paused = not _trading_paused
+    log.info(f"[控制] 交易已{'暂停' if _trading_paused else '恢复'}")
+    return web.json_response({"paused": _trading_paused})
+
+
+async def _handle_ws(request):
+    ws = web.WebSocketResponse()
+    await ws.prepare(request)
+    _ws_clients.add(ws)
+    try:
+        await ws.send_json(_snapshot())
+    except Exception:
+        pass
+    try:
+        async for _ in ws:
+            pass
+    finally:
+        _ws_clients.discard(ws)
+    return ws
+
+
+async def broadcast() -> None:
+    if not _ws_clients:
+        return
+    data = _snapshot()
+    dead = set()
+    for ws in _ws_clients:
+        try:
+            await ws.send_json(data)
+        except Exception:
+            dead.add(ws)
+    _ws_clients.difference_update(dead)
+
+
+class WebLogHandler(logging.Handler):
+    def emit(self, record: logging.LogRecord) -> None:
+        try:
+            ts = time.strftime("%H:%M:%S", time.localtime(record.created))
+            msg = record.getMessage().strip()
+            if not msg:
+                return
+            line = f"{ts}  [{record.levelname[0]}] {msg}"
+            add_log_line(line)
+            try:
+                _log_db_queue.put_nowait((record.created, line))
+            except Exception:
+                pass
+        except Exception:
+            pass
+
+
+async def start_web_server() -> None:
+    _start_log_writer()
+    app = web.Application()
+    app.router.add_get("/", _handle_index)
+    app.router.add_get("/api/state", _handle_api_state)
+    app.router.add_get("/api/klines", _handle_api_klines)
+    app.router.add_get("/api/price", _handle_api_price)
+    app.router.add_post("/api/trading/toggle", _handle_api_trading_toggle)
+    app.router.add_get("/ws", _handle_ws)
+    app.router.add_static("/static/", _STATIC_DIR)
+    runner = web.AppRunner(app)
+    await runner.setup()
+    site = web.TCPSite(runner, "0.0.0.0", WEB_PORT)
+    await site.start()
+    log.info(f"Web 面板已启动: http://0.0.0.0:{WEB_PORT}")

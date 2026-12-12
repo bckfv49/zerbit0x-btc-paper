@@ -1,0 +1,73 @@
+"""
+Phase-2 dataset builder — turns the recorder's `ml_samples` rows into an X/y
+matrix for LightGBM.
+
+  X = FEATURE_COLUMNS projection of each snapshot's stored features
+  y = label_up (1 = BTC finished up over the 15m window, 0 = down)
+
+Everything is kept CHRONOLOGICAL (sorted by snapshot ts). Never shuffle a
+time series before splitting — leakage from future to past would make the
+validation score meaningless. `time_split()` carves a contiguous tail as the
+out-of-sample set.
+"""
+import logging
+from dataclasses import dataclass
+
+import numpy as np
+import pandas as pd
+
+from storage import db
+from model.feature_spec import FEATURE_COLUMNS, row_from_features
+
+log = logging.getLogger(__name__)
+
+
+@dataclass
+class Dataset:
+    X: pd.DataFrame          # feature matrix, columns = FEATURE_COLUMNS
+    y: pd.Series             # label_up
+    meta: pd.DataFrame       # ts, market_id, market_prob_up, model_prob_up, forward_return
+
+    def __len__(self) -> int:
+        return len(self.y)
+
+
+def load(limit: int | None = None) -> Dataset:
+    rows = db.fetch_labeled_samples(limit)
+    if not rows:
+        raise RuntimeError("ml_samples 中没有 LABELED 样本 — 先用 paper 模式跑一段时间积累数据")
+
+    feat_rows, labels, meta_rows = [], [], []
+    for r in rows:
+        if r["label_up"] is None:
+            continue
+        feat_rows.append(row_from_features(r["features"]))
+        labels.append(r["label_up"])
+        meta_rows.append({
+            "ts": r["ts"], "market_id": r["market_id"],
+            "market_prob_up": r["market_prob_up"], "model_prob_up": r["model_prob_up"],
+            "forward_return": r["forward_return"],
+        })
+
+    X = pd.DataFrame(feat_rows, columns=FEATURE_COLUMNS).astype(float)
+    y = pd.Series(labels, name="label_up").astype(int)
+    meta = pd.DataFrame(meta_rows)
+    log.info(f"数据集: {len(y)} 条样本, 上涨占比={y.mean():.1%}, 特征数={X.shape[1]}")
+    return Dataset(X=X, y=y, meta=meta)
+
+
+def time_split(ds: Dataset, valid_frac: float = 0.2) -> tuple[Dataset, Dataset]:
+    """Chronological split: first (1-valid_frac) → train, last valid_frac →
+    out-of-sample validation."""
+    n = len(ds)
+    cut = int(n * (1 - valid_frac))
+    if cut < 1 or cut >= n:
+        raise RuntimeError(f"样本量不足以切分 (n={n})")
+    train = Dataset(ds.X.iloc[:cut].reset_index(drop=True),
+                    ds.y.iloc[:cut].reset_index(drop=True),
+                    ds.meta.iloc[:cut].reset_index(drop=True))
+    valid = Dataset(ds.X.iloc[cut:].reset_index(drop=True),
+                    ds.y.iloc[cut:].reset_index(drop=True),
+                    ds.meta.iloc[cut:].reset_index(drop=True))
+    log.info(f"时序切分: train={len(train)} valid={len(valid)}")
+    return train, valid

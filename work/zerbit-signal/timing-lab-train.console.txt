@@ -1,0 +1,45 @@
+{
+  phase: 'train',
+  dataStats: {
+    archive: 2460,
+    earlyBook: 1198,
+    lateBook: 1917,
+    earlyCasesWithControl: 128,
+    lateCasesWithControl: 568,
+    preciseWalletTradesUsed: 0
+  },
+  tests: {
+    early: {
+      'crossed 46c in 5s': [Object],
+      'price went down >= 3c in 5s': [Object],
+      'fast BTC >= 1 bp toward side': [Object],
+      'reversal after contrary 12s': [Object],
+      'top bid depth >= 65%': [Object],
+      'model edge >= 4c': [Object]
+    },
+    late: {
+      'price went down >= 3c in 5s': [Object],
+      'fast BTC >= 1 bp toward side': [Object],
+      'reversal after contrary 12s': [Object],
+      'top bid depth >= 65%': [Object],
+      'model edge >= 4c': [Object]
+    }
+  }
+}
+┌─────────┬────────────────────────┬──────────┬─────────┬─────────┬───────┬─────────┬──────┬──────┬─────────┐
+│ (index) │ id                     │ pnl      │ dd      │ fees    │ fills │ windows │ add  │ near │ matched │
+├─────────┼────────────────────────┼──────────┼─────────┼─────────┼───────┼─────────┼──────┼──────┼─────────┤
+│ 0       │ 'control-none'         │ 0        │ 0       │ 0       │ 0     │ 0       │ 0    │ 0    │ 0       │
+│ 1       │ 'current'              │ -2194.11 │ 2737.14 │ 1417.26 │ 5731  │ 1780    │ 4692 │ 98   │ 354     │
+│ 2       │ 'timer-80'             │ -175.57  │ 699.55  │ 522.06  │ 1193  │ 1193    │ 0    │ 43   │ 390     │
+│ 3       │ 'fresh-cross'          │ -901.75  │ 977.81  │ 316.08  │ 522   │ 522     │ 0    │ 13   │ 239     │
+│ 4       │ 'fast-reversal'        │ 628.46   │ 454.06  │ 341.44  │ 1070  │ 694     │ 678  │ 43   │ 182     │
+│ 5       │ 'bid-pressure'         │ -1905.71 │ 2612.5  │ 1058.87 │ 3876  │ 1713    │ 2823 │ 37   │ 355     │
+│ 6       │ 'edge-filter'          │ 2444.61  │ 308.55  │ 561.75  │ 2856  │ 1413    │ 2298 │ 74   │ 239     │
+│ 7       │ 'edge-and-lock'        │ 1256.74  │ 154.16  │ 383.21  │ 1466  │ 558     │ 908  │ 74   │ 239     │
+│ 8       │ 'fast-reversal-2s'     │ -414.57  │ 682.81  │ 306.11  │ 904   │ 609     │ 536  │ 45   │ 170     │
+│ 9       │ 'edge-filter-2s'       │ 83.63    │ 787.92  │ 509.48  │ 2561  │ 1321    │ 2058 │ 71   │ 213     │
+│ 10      │ 'momentum-50-only'     │ 1419.16  │ 360.48  │ 434.53  │ 1009  │ 1009    │ 0    │ 95   │ 350     │
+│ 11      │ 'momentum-50-and-5'    │ 639.66   │ 956.7   │ 900.2   │ 3828  │ 1725    │ 2819 │ 95   │ 350     │
+│ 12      │ 'momentum-50-and-5-2s' │ -1953.63 │ 2387.37 │ 867.63  │ 3601  │ 1663    │ 2622 │ 100  │ 342     │
+└─────────┴────────────────────────┴──────────┴─────────┴─────────┴───────┴─────────┴──────┴──────┴─────────┘

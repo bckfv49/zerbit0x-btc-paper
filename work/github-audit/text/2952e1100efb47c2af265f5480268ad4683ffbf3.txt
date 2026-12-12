@@ -1,0 +1,57 @@
+"""Logging setup — coloured console + plain bot.log file + JSONL trade backup.
+Timestamps forced to UTC+8 regardless of host timezone. Ported from the 5m bot.
+"""
+import json
+import logging
+import time
+from datetime import timedelta, timezone
+from typing import Any
+
+import colorlog
+
+from config import LOG_LEVEL, TRADE_LOG_FILE
+
+CST = timezone(timedelta(hours=8))
+
+
+def _cst_converter(secs: float) -> time.struct_time:
+    return time.gmtime(secs + 8 * 3600)
+
+
+def setup_logging() -> None:
+    import sys, io
+    if sys.platform == "win32":
+        sys.stdout = io.TextIOWrapper(sys.stdout.buffer, encoding="utf-8", errors="replace")
+        sys.stderr = io.TextIOWrapper(sys.stderr.buffer, encoding="utf-8", errors="replace")
+
+    console_formatter = colorlog.ColoredFormatter(
+        "%(log_color)s%(asctime)s %(levelname)-8s%(reset)s %(name)s — %(message)s",
+        datefmt="%H:%M:%S",
+        log_colors={"DEBUG": "cyan", "INFO": "green", "WARNING": "yellow",
+                    "ERROR": "red", "CRITICAL": "bold_red"})
+    console_formatter.converter = _cst_converter
+    handler = colorlog.StreamHandler(stream=sys.stderr)
+    handler.setFormatter(console_formatter)
+
+    root = logging.getLogger()
+    root.setLevel(getattr(logging, LOG_LEVEL.upper(), logging.INFO))
+    root.addHandler(handler)
+
+    file_formatter = logging.Formatter("%(asctime)s %(levelname)-8s %(name)s — %(message)s")
+    file_formatter.converter = _cst_converter
+    fh = logging.FileHandler("bot.log", encoding="utf-8")
+    fh.setFormatter(file_formatter)
+    root.addHandler(fh)
+
+
+def attach_web_logger() -> None:
+    from web.server import WebLogHandler
+    handler = WebLogHandler()
+    handler.setLevel(getattr(logging, LOG_LEVEL.upper(), logging.INFO))
+    logging.getLogger().addHandler(handler)
+
+
+def log_trade(record: dict[str, Any]) -> None:
+    record.setdefault("logged_at", time.time())
+    with open(TRADE_LOG_FILE, "a", encoding="utf-8") as f:
+        f.write(json.dumps(record, default=str) + "\n")

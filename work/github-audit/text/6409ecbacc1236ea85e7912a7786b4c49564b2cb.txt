@@ -1,0 +1,114 @@
+import numpy as np
+from scipy.stats import norm
+
+from config import (
+    FEE_RATE,
+    MIN_EDGE_TAKER,
+    MIN_EDGE_MAKER,
+    MEAN_REVERSION_DAMPEN,
+    KELLY_FRACTION,
+    MAX_POSITION_FRACTION,
+    MIN_ORDER_SIZE,
+    MIN_ORDER_DOLLARS,
+    MIN_TAU_TRADE,
+)
+
+
+def calc_probability(s0: float, st: float, tau: float, sigma_s: float) -> float:
+    if tau <= 0:
+        return 1.0 if st >= s0 else 0.0
+    if sigma_s <= 0 or s0 <= 0 or st <= 0:
+        return 0.5
+    delta = np.log(st / s0)
+    d = delta / (sigma_s * np.sqrt(tau))
+    d *= MEAN_REVERSION_DAMPEN
+    return float(norm.cdf(d))
+
+
+def calc_fee(price: float) -> float:
+    return price * (1.0 - price) * FEE_RATE
+
+
+def calc_taker_cost(price: float) -> float:
+    return price + calc_fee(price)
+
+
+def calc_edge(p_model: float, p_market: float, is_maker: bool = False) -> float:
+    if is_maker:
+        return p_model - p_market
+    return p_model - calc_taker_cost(p_market)
+
+
+def has_edge(p_model: float, p_market: float, is_maker: bool = False) -> bool:
+    edge = calc_edge(p_model, p_market, is_maker)
+    threshold = MIN_EDGE_MAKER if is_maker else MIN_EDGE_TAKER
+    return edge >= threshold
+
+
+def kelly_size(p_model: float, p_market: float, bankroll: float, is_maker: bool = False) -> float:
+    cost = p_market if is_maker else calc_taker_cost(p_market)
+    if cost <= 0 or cost >= 1:
+        return 0.0
+    edge = p_model - cost
+    if edge <= 0:
+        return 0.0
+    f = edge / (1.0 - cost)
+    f *= KELLY_FRACTION
+    f = min(f, MAX_POSITION_FRACTION)
+    size = bankroll * f
+    price_for_shares = p_market
+    if price_for_shares > 0:
+        shares = size / price_for_shares
+        if shares < MIN_ORDER_SIZE:
+            shares = MIN_ORDER_SIZE
+            size = shares * price_for_shares
+        if size < MIN_ORDER_DOLLARS:
+            size = MIN_ORDER_DOLLARS
+            shares = size / price_for_shares
+    if size > bankroll * MAX_POSITION_FRACTION:
+        return 0.0
+    return round(shares, 1)
+
+
+def evaluate(
+    s0: float,
+    st: float,
+    tau: float,
+    sigma_s: float,
+    p_market_up: float,
+    p_market_down: float,
+    is_maker: bool = False,
+) -> dict | None:
+    if tau < MIN_TAU_TRADE:
+        return None
+
+    p_up = calc_probability(s0, st, tau, sigma_s)
+    p_down = 1.0 - p_up
+
+    edge_up = calc_edge(p_up, p_market_up, is_maker)
+    edge_down = calc_edge(p_down, p_market_down, is_maker)
+
+    threshold = MIN_EDGE_MAKER if is_maker else MIN_EDGE_TAKER
+
+    best = None
+    if edge_up >= threshold and edge_up >= edge_down:
+        best = {
+            "side": "UP",
+            "p_model": p_up,
+            "p_market": p_market_up,
+            "edge": edge_up,
+        }
+    elif edge_down >= threshold:
+        best = {
+            "side": "DOWN",
+            "p_model": p_down,
+            "p_market": p_market_down,
+            "edge": edge_down,
+        }
+
+    if best:
+        best["sigma_s"] = sigma_s
+        best["tau"] = tau
+        best["is_maker"] = is_maker
+
+    return best

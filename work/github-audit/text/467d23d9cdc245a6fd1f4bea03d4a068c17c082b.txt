@@ -1,0 +1,174 @@
+"""
+Feature engine (Module 2) — assembles a single FeatureVector from the live
+feeds each time the decision pipeline runs for a market.
+
+Design:
+  - Every feature is Optional under the hood; the vector substitutes a neutral
+    default (0.0) and records which features were actually available in
+    `.completeness`, so the recorder can store data quality and the fair-prob
+    model can down-weight thin evidence.
+  - `to_dict()` is the flat feature map the recorder persists and the Phase 2
+    LightGBM trainer reads. Keep keys stable — they are the model's contract.
+"""
+import time
+from dataclasses import dataclass, field, asdict
+from typing import Optional
+
+from feeds import btc_price, btc_derivatives
+from features import indicators as ind
+from config import (
+    MOMENTUM_HORIZONS,
+    EMA_FAST_PERIODS,
+    MACD_SIGNAL_PERIODS,
+    ADX_PERIODS,
+    RSI_PERIODS,
+    BOLLINGER_PERIODS,
+    BOLLINGER_STDDEV,
+    ZSCORE_PERIODS,
+    ATR_PERIODS,
+    REALIZED_VOL_WINDOW,
+    RELATIVE_VOLUME_WINDOW,
+    MARKET_DURATION_SECONDS,
+)
+
+
+@dataclass
+class FeatureVector:
+    ts: float
+
+    # Momentum (fractional returns over horizon seconds)
+    momentum_1m: float = 0.0
+    momentum_3m: float = 0.0
+    momentum_5m: float = 0.0
+    momentum_15m: float = 0.0
+
+    # Trend
+    ema_slope: float = 0.0
+    vwap_distance: float = 0.0
+    adx: float = 0.0
+    macd_hist: float = 0.0
+
+    # Mean reversion
+    rsi: float = 50.0
+    rsi_centered: float = 0.0     # (rsi-50)/50 ∈ [-1,1]
+    bollinger_position: float = 0.0
+    zscore: float = 0.0
+
+    # Microstructure
+    ob_imbalance_spot: float = 0.0
+    trade_imbalance: float = 0.0
+    trade_speed: float = 0.0
+
+    # Volume
+    relative_volume: float = 1.0
+    volume_spike: float = 0.0     # relative_volume - 1, clamped ≥0
+
+    # Volatility
+    atr_pct: float = 0.0
+    realized_vol: float = 0.0
+    parkinson_vol: float = 0.0
+
+    # Derivatives
+    funding_rate: float = 0.0
+    oi_change: float = 0.0
+    liq_imbalance: float = 0.0
+
+    # Time
+    seconds_to_resolution: float = 0.0
+    time_progress: float = 0.0    # elapsed / duration ∈ [0,1]
+
+    # Meta
+    completeness: float = 0.0     # fraction of features that had real data
+    missing: list = field(default_factory=list)
+
+    def to_dict(self) -> dict:
+        d = asdict(self)
+        d.pop("missing", None)
+        return d
+
+
+def _mom(now_price: Optional[float], horizon_s: int) -> Optional[float]:
+    if now_price is None:
+        return None
+    past = btc_price.get_price_n_seconds_ago(horizon_s)
+    if past is None or past == 0:
+        return None
+    return (now_price - past) / past
+
+
+def build(market_remaining_s: float) -> FeatureVector:
+    """Compute the current feature vector. `market_remaining_s` is seconds left
+    until the active market resolves (the single market-specific input)."""
+    now = time.time()
+    fv = FeatureVector(ts=now)
+    missing: list[str] = []
+    have = 0
+    total = 0
+
+    def put(name: str, value: Optional[float], default):
+        nonlocal have, total
+        total += 1
+        if value is None:
+            missing.append(name)
+            return default
+        have += 1
+        return value
+
+    klines_1m = btc_price.get_klines("1m")
+    price = btc_price.get_latest()
+
+    # Momentum
+    fv.momentum_1m = put("momentum_1m", _mom(price, 60), 0.0)
+    fv.momentum_3m = put("momentum_3m", _mom(price, 180), 0.0)
+    fv.momentum_5m = put("momentum_5m", _mom(price, 300), 0.0)
+    fv.momentum_15m = put("momentum_15m", _mom(price, 900), 0.0)
+
+    # Trend
+    fv.ema_slope = put("ema_slope", ind.ema_slope(klines_1m, EMA_FAST_PERIODS), 0.0)
+    fv.vwap_distance = put("vwap_distance", ind.vwap_distance(klines_1m, RELATIVE_VOLUME_WINDOW), 0.0)
+    fv.adx = put("adx", ind.adx(klines_1m, ADX_PERIODS), 0.0)
+    fv.macd_hist = put("macd_hist", ind.macd_histogram(klines_1m), 0.0)
+
+    # Mean reversion
+    rsi_val = ind.rsi(klines_1m, RSI_PERIODS)
+    fv.rsi = put("rsi", rsi_val, 50.0)
+    fv.rsi_centered = (fv.rsi - 50.0) / 50.0
+    fv.bollinger_position = put("bollinger_position", ind.bollinger_position(klines_1m, BOLLINGER_PERIODS, BOLLINGER_STDDEV), 0.0)
+    fv.zscore = put("zscore", ind.zscore(klines_1m, ZSCORE_PERIODS), 0.0)
+
+    # Microstructure
+    fv.ob_imbalance_spot = put("ob_imbalance_spot", btc_price.get_spot_ob_imbalance(), 0.0)
+    tf = btc_price.get_trade_flow()
+    fv.trade_imbalance = tf["imbalance"]
+    fv.trade_speed = tf["speed"]
+    total += 1
+    if tf["trade_count"] > 0:
+        have += 1
+    else:
+        missing.append("trade_flow")
+
+    # Volume
+    relv = ind.relative_volume(klines_1m, RELATIVE_VOLUME_WINDOW)
+    fv.relative_volume = put("relative_volume", relv, 1.0)
+    fv.volume_spike = max(0.0, fv.relative_volume - 1.0)
+
+    # Volatility
+    fv.atr_pct = put("atr_pct", ind.atr_pct(klines_1m, ATR_PERIODS), 0.0)
+    fv.realized_vol = put("realized_vol", ind.realized_vol(klines_1m, REALIZED_VOL_WINDOW), 0.0)
+    fv.parkinson_vol = put("parkinson_vol", ind.parkinson_vol(klines_1m, REALIZED_VOL_WINDOW), 0.0)
+
+    # Derivatives
+    deriv = btc_derivatives.snapshot()
+    fv.funding_rate = put("funding_rate", deriv["funding_rate"], 0.0)
+    fv.oi_change = put("oi_change", deriv["oi_change"], 0.0)
+    fv.liq_imbalance = deriv["liquidations"]["imbalance"]
+    total += 1
+    have += 1  # liquidation imbalance is always defined (0 when no liqs)
+
+    # Time
+    fv.seconds_to_resolution = max(0.0, market_remaining_s)
+    fv.time_progress = min(1.0, max(0.0, (MARKET_DURATION_SECONDS - market_remaining_s) / MARKET_DURATION_SECONDS))
+
+    fv.missing = missing
+    fv.completeness = have / total if total else 0.0
+    return fv

@@ -1,0 +1,110 @@
+"""Live console dashboard (plain ANSI, works in Windows Terminal / cmd)."""
+import os
+import sys
+import time
+from collections import deque
+
+BOLD = "\033[1m"
+DIM = "\033[2m"
+GREEN = "\033[32m"
+RED = "\033[31m"
+YELLOW = "\033[33m"
+CYAN = "\033[36m"
+RESET = "\033[0m"
+
+
+def enable_ansi():
+    if os.name == "nt":
+        os.system("")  # enables VT processing in modern Windows consoles
+    # Windows consoles often default to cp1252, which can't print box/arrow chars
+    try:
+        sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+    except Exception:
+        pass
+
+
+def _money(x, plus=False):
+    if x is None:
+        return "-"
+    color = GREEN if x >= 0 else RED
+    sign = "+" if plus and x >= 0 else ""
+    return f"{color}{sign}${abs(x):,.2f}{RESET}" if x >= 0 else f"{color}-${abs(x):,.2f}{RESET}"
+
+
+class Dashboard:
+    def __init__(self, feed, portfolio, engines, cfg):
+        self.feed = feed
+        self.portfolio = portfolio
+        self.engines = engines
+        self.cfg = cfg
+        self.events = deque(maxlen=50)
+        self.started = time.time()
+        self.web_url = None
+
+    def log(self, msg):
+        self.events.append((time.strftime("%H:%M:%S"), msg))
+
+    def render(self):
+        lines = []
+        p = self.feed.price
+        src = self.feed.source or "-"
+        eq = self.portfolio.equity
+        pnl_total = eq - self.portfolio.starting_bankroll
+        st = self.portfolio.stats()
+
+        lines.append(f"{BOLD}{CYAN}  POLYMARKET BTC PAPER-TRADING BOT{RESET}   "
+                     f"{DIM}(fake money / real live data){RESET}")
+        lines.append("  " + "─" * 78)
+        btc = f"${p:,.2f}" if p else "connecting..."
+        lines.append(f"  BTC {BOLD}{btc}{RESET} {DIM}({src}){RESET}"
+                     f"   |   Cash {_money(self.portfolio.cash)}"
+                     f"   Equity {_money(eq)}"
+                     f"   P&L {_money(pnl_total, plus=True)}")
+        wr = f"{st['win_rate'] * 100:.0f}%" if st["trades"] else "-"
+        lines.append(f"  Trades {st['trades']}  (W {st['wins']} / L {st['losses']}, "
+                     f"win rate {wr})   Realized {_money(st['realized_pnl'], plus=True)}"
+                     f"   Fees paid ${st.get('fees_paid', 0):.2f}"
+                     f"   Uptime {int(time.time() - self.started) // 60}m")
+        lines.append("")
+        lines.append(f"  {BOLD}{'TF':<5}{'MARKET':<34}{'LEFT':>6}{'BEAT $':>12}"
+                     f"{'UP¢':>7}{'DOWN¢':>7}{'MODEL':>7}{'POS':>16}{RESET}")
+        lines.append("  " + "─" * 78)
+
+        for eng in self.engines:
+            m = eng.status.get("market")
+            sig = eng.status.get("signals")
+            bu, bd = eng.status.get("book_up"), eng.status.get("book_down")
+            if m is None:
+                lines.append(f"  {eng.timeframe:<5}{DIM}{eng.status['phase']}...{RESET}")
+                continue
+            left = max(0, int(m.window_end - time.time()))
+            left_s = f"{left // 60}:{left % 60:02d}"
+            up_c = f"{bu['mid'] * 100:.0f}" if bu and bu.get("mid") is not None else "-"
+            dn_c = f"{bd['mid'] * 100:.0f}" if bd and bd.get("mid") is not None else "-"
+            model = f"{sig.fused_p_up * 100:.0f}%↑" if sig else "-"
+            pos_txt = f"{DIM}none{RESET}"
+            for pos in self.portfolio.open_positions(m.slug):
+                pnl = pos.pnl
+                pos_txt = (f"{pos.side} @{pos.entry_price:.2f} "
+                           f"{_money(pnl, plus=True) if pnl is not None else ''}")
+            title = m.title.replace("Bitcoin Up or Down - ", "")[:32]
+            beat = f"{m.price_to_beat:,.0f}" if m.price_to_beat else "-"
+            phase = "" if eng.status["phase"] == "trading" else f" {DIM}({eng.status['phase']}){RESET}"
+            lines.append(f"  {eng.timeframe:<5}{title:<34}{left_s:>6}{beat:>12}"
+                         f"{up_c:>7}{dn_c:>7}{model:>7}  {pos_txt}{phase}")
+
+        lines.append("")
+        lines.append(f"  {BOLD}ACTIVITY{RESET}")
+        lines.append("  " + "─" * 78)
+        if not self.events:
+            lines.append(f"  {DIM}waiting for signals — trades appear here...{RESET}")
+        for ts, msg in list(self.events)[-12:]:
+            color = GREEN if "BUY" in msg or "WIN" in msg else (
+                RED if "SELL" in msg or "LOSS" in msg else "")
+            lines.append(f"  {DIM}{ts}{RESET} {color}{msg}{RESET}")
+        lines.append("")
+        web = f"web dashboard: {CYAN}{self.web_url}{RESET}{DIM} — " if self.web_url else ""
+        lines.append(f"  {DIM}{web}Ctrl+C to stop — trade log: state/trades.csv{RESET}")
+
+        # repaint
+        print("\033[H\033[J" + "\n".join(lines), flush=True)

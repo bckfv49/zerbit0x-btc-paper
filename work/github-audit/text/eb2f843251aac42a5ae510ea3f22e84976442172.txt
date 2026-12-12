@@ -1,0 +1,101 @@
+# CrossVenueArb
+
+A TypeScript application for cross-venue arbitrage on Bitcoin 15-minute up/down prediction markets. Connects to Kalshi (REST) and Polymarket (CLOB/Gamma) to monitor prices, execute single-venue orders, and run automated cross-venue arbitrage when conditions are met.
+
+---
+
+## Overview
+
+This tool monitors parallel Bitcoin 15-minute markets on Kalshi and Polymarket. It fetches best-ask prices from both venues, logs them at 15-minute intervals, and triggers arbitrage logic when the combined price of opposite sides falls within a configurable range. You can use it as a monitor-only tool or enable automated order placement.
+
+---
+
+## Capabilities
+
+| Feature | Description |
+|---------|-------------|
+| Balance lookup | Retrieve Kalshi portfolio balance via REST |
+| Kalshi orders | Place a single limit order on the first open KXBTC15M market |
+| Dual-venue monitor | Poll Kalshi and Polymarket for best-ask prices; log to console and rolling 15m log files |
+| Cross-venue arbitrage | Place one leg per venue when sum of opposite sides is in configured range |
+| Polymarket orders | Place a single limit buy for the DOWN token on the current BTC 15m market |
+
+---
+
+## Installation
+
+```bash
+cp .env.sample .env
+# Configure KALSHI_API_KEY and KALSHI_PRIVATE_KEY_PATH (or KALSHI_PRIVATE_KEY_PEM)
+npm install
+```
+
+---
+
+## Usage
+
+| Command | Purpose |
+|---------|---------|
+| `npm start` | Start dual-venue monitor and arb (single-instance lock, 15m log rotation) |
+| `npm run balance` | Print Kalshi portfolio balance |
+| `npm run kalshi-single-order` | Place one Kalshi limit order on first open KXBTC15M market |
+| `npm run poly-single-order` | Place one Polymarket limit buy for DOWN token. Optional args: `[price] [size]` |
+| `npm run build` | Build TypeScript to `dist/` |
+
+---
+
+## Configuration
+
+**Kalshi:** `KALSHI_API_KEY`, `KALSHI_PRIVATE_KEY_PATH` or `KALSHI_PRIVATE_KEY_PEM`. Optional: `KALSHI_DEMO`, `KALSHI_BASE_PATH`.
+
+**Order bot:** `KALSHI_BOT_SIDE`, `KALSHI_BOT_PRICE_CENTS`, `KALSHI_BOT_CONTRACTS`, `KALSHI_BOT_MAX_MARKETS`, `KALSHI_BOT_DRY_RUN`.
+
+**Monitor:** `KALSHI_MONITOR_INTERVAL_MS` (default 200), `KALSHI_MONITOR_TICKER`, `KALSHI_MONITOR_NO_RESTART`.
+
+**Arbitrage:** `ARB_SUM_THRESHOLD` (default 0.92), `ARB_SUM_LOW` (default 0.75), `ARB_PRICE_BUFFER`, `ARB_SIZE`, `ARB_DRY_RUN`.
+
+**Polymarket:** `POLYMARKET_PRIVATE_KEY`, `POLYMARKET_PROXY`; optional: `POLYMARKET_CLOB_URL`, `POLYMARKET_CHAIN_ID`, `POLYMARKET_TICK_SIZE`, `POLYMARKET_NEG_RISK`, `POLYMARKET_CREDENTIAL_PATH`, `POLYMARKET_MIN_USD`.
+
+See `.env.sample` for the full variable list.
+
+---
+
+## Monitor and arbitrage flow
+
+Running `npm start` launches the dual-venue monitor. It polls at `KALSHI_MONITOR_INTERVAL_MS`, writes logs to console and `logs/monitor_YYYY-MM-DD_HH-{00|15|30|45}.log`, and runs arbitrage when the combined price (e.g. Kalshi UP + Polymarket DOWN) is in the configured interval. Only one monitor process is allowed (enforced via `logs/monitor.lock`). By default, the process can restart at quarter-hour boundaries; set `KALSHI_MONITOR_NO_RESTART=true` to disable.
+
+---
+
+## Example invocations
+
+```bash
+# Dry-run Kalshi order
+KALSHI_BOT_DRY_RUN=true npm run kalshi-single-order
+
+# Kalshi YES side, 50 cents, 2 contracts
+KALSHI_BOT_SIDE=yes KALSHI_BOT_PRICE_CENTS=50 KALSHI_BOT_CONTRACTS=2 npm run kalshi-single-order
+
+# Polymarket DOWN at 0.45, size 10
+npm run poly-single-order 0.45 10
+```
+
+---
+
+## Programmatic usage
+
+- **Kalshi:** `placeOrder(ticker, side, count, priceCents, options?)` from `./bot` or `./orders`.
+- **Polymarket:** `placePolymarketOrder(tokenId, price, size, options?)` from `./polymarket-order` or `./orders`. Use `getTokenIdsForSlugCached(slug)` in `./polymarket-monitor` for token IDs.
+
+---
+
+## External documentation
+
+- [Kalshi API](https://docs.kalshi.com/)
+- [Kalshi TypeScript SDK](https://docs.kalshi.com/sdks/typescript/quickstart)
+- [Kalshi WebSockets](https://docs.kalshi.com/websockets/websocket-connection)
+
+---
+
+## Disclaimer
+
+Do not run this project. This software is provided for reference and educational purposes only. Use at your own risk.

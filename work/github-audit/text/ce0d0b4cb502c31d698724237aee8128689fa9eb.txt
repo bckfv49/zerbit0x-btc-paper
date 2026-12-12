@@ -1,0 +1,235 @@
+"""
+Paper trader for mean-reversion strategy.
+Logs what it WOULD do without placing real orders.
+Uses real order book data for fill estimation.
+"""
+
+import asyncio
+import csv
+import json
+import logging
+import logging.handlers
+import math
+import os
+import signal
+import time
+from collections import deque
+
+from config import TICK_INTERVAL, WINDOW_SECONDS
+from model import calc_fee
+from price_feed import BinanceFeed
+from market import PolymarketClient, current_window_timestamp, next_window_timestamp
+
+DATA_DIR = os.path.join(os.path.dirname(__file__), "data")
+LOG_FILE = os.path.join(DATA_DIR, "paper_revert.csv")
+
+fmt = logging.Formatter("%(asctime)s [%(levelname)s] %(name)s: %(message)s", datefmt="%Y-%m-%d %H:%M:%S")
+root = logging.getLogger()
+root.setLevel(logging.INFO)
+root.addHandler(logging.StreamHandler())
+fh = logging.handlers.RotatingFileHandler(
+    os.path.join(DATA_DIR, "paper_revert.log"), maxBytes=5_000_000, backupCount=2
+)
+fh.setFormatter(fmt)
+root.addHandler(fh)
+logging.getLogger("httpx").setLevel(logging.WARNING)
+logging.getLogger("httpcore").setLevel(logging.WARNING)
+logging.getLogger("websockets").setLevel(logging.WARNING)
+logger = logging.getLogger("paper_revert")
+
+EMA_SPAN = 90
+EMA_ALPHA = 2.0 / (EMA_SPAN + 1)
+DEVIATION_ENTRY = 70
+DEVIATION_EXIT = 17
+TP_PCT = 0.12
+SL_PCT = 0.25
+MAX_HOLD = 120
+BET_FRAC = 0.20
+MIN_PRICE = 0.05
+MAX_PRICE = 0.45
+MIN_TAU = 90
+COOLDOWN = 30
+
+FIELDS = ["timestamp", "window", "action", "side", "btc", "ema", "deviation",
+          "bid_up", "bid_down", "tau", "buy_price", "current_bid", "profit_pct",
+          "reason", "paper_bankroll"]
+
+
+def append_log(row):
+    write_header = not os.path.exists(LOG_FILE) or os.path.getsize(LOG_FILE) == 0
+    with open(LOG_FILE, "a", newline="") as f:
+        w = csv.DictWriter(f, fieldnames=FIELDS)
+        if write_header:
+            w.writeheader()
+        w.writerow(row)
+
+
+async def run():
+    feed = BinanceFeed()
+    client = PolymarketClient()
+    feed_task = asyncio.create_task(feed.start())
+
+    logger.info("Waiting for price feed...")
+    for _ in range(30):
+        if feed.get_price():
+            break
+        await asyncio.sleep(1)
+
+    ema = feed.get_price() or 0
+    bankroll = 50.0  # Paper money
+    position = None
+    last_trade = 0
+    last_log = 0
+    window = None
+
+    logger.info(f"PAPER REVERT | bankroll=${bankroll:.2f} | dev=${DEVIATION_ENTRY} | tp={TP_PCT*100:.0f}%")
+
+    try:
+        while True:
+            await asyncio.sleep(TICK_INTERVAL)
+
+            btc = feed.get_price()
+            if not btc:
+                continue
+
+            ema = EMA_ALPHA * btc + (1 - EMA_ALPHA) * ema
+            dev = btc - ema
+            now = time.time()
+
+            # Window management
+            if window is None or window.is_expired:
+                if position and window and window.is_expired:
+                    # Resolve at expiry: did BTC go our way?
+                    bp = position["buy_price"]
+                    went_up = btc >= start_price if start_price else True
+                    won = (position["side"] == "UP" and went_up) or (position["side"] == "DOWN" and not went_up)
+                    if won:
+                        pnl = position["shares"] - bp * position["shares"]  # $1/share - cost
+                        bankroll += position["shares"]  # redemption pays $1/share
+                    else:
+                        pnl = -(bp * position["shares"])  # lost entire cost (already deducted)
+                    result = "WIN" if won else "LOSS"
+                    logger.info(f"  📋 PAPER EXPIRY_{result} | pnl=${pnl:+.2f} | bankroll=${bankroll:.2f}")
+                    position = None
+
+                ts = current_window_timestamp()
+                w = client.fetch_window(ts)
+                if w and w.is_active:
+                    window = w
+                else:
+                    continue
+
+            tau = window.tau
+            book = client.get_book(window)
+            if not book:
+                continue
+
+            # Manage position
+            if position:
+                side = position["side"]
+                our_bid = float(book["bid_up"]) if side == "UP" else float(book["bid_down"])
+                bp = position["buy_price"]
+                profit_pct = (our_bid - bp) / bp if bp > 0 else 0
+                hold = now - position["entry_time"]
+
+                should_sell = False
+                reason = ""
+                if profit_pct >= TP_PCT:
+                    should_sell, reason = True, "TP"
+                elif abs(dev) <= DEVIATION_EXIT and profit_pct > 0.07:
+                    should_sell, reason = True, "REVERT"
+                elif profit_pct <= -SL_PCT:
+                    should_sell, reason = True, "SL"
+                elif hold >= MAX_HOLD:
+                    should_sell, reason = True, "TIMEOUT"
+
+                if should_sell:
+                    sell_fee = calc_fee(our_bid) * position["shares"]
+                    sell_proceeds = our_bid * position["shares"] - sell_fee
+                    buy_cost = position["buy_price"] * position["shares"]  # already deducted on entry (approx)
+                    pnl = sell_proceeds - buy_cost
+                    bankroll += sell_proceeds
+                    result = "WIN" if pnl > 0 else "LOSS"
+                    logger.info(
+                        f"  📋 PAPER {reason}_{result} {side} | buy=${bp:.3f} sell=${our_bid:.3f} | "
+                        f"pnl=${pnl:+.2f} | held {hold:.0f}s | bankroll=${bankroll:.2f}"
+                    )
+                    append_log({
+                        "timestamp": time.strftime("%Y-%m-%d %H:%M:%S"),
+                        "window": window.slug, "action": f"SELL_{reason}",
+                        "side": side, "btc": f"{btc:.2f}", "ema": f"{ema:.2f}",
+                        "deviation": f"{dev:.0f}", "bid_up": book["bid_up"],
+                        "bid_down": book["bid_down"], "tau": f"{tau:.0f}",
+                        "buy_price": f"{bp:.3f}", "current_bid": f"{our_bid:.3f}",
+                        "profit_pct": f"{profit_pct:.3f}", "reason": f"{reason}_{result}",
+                        "paper_bankroll": f"{bankroll:.2f}",
+                    })
+                    position = None
+                    last_trade = now
+
+                elif now - last_log >= 15:
+                    logger.info(
+                        f"  📋 HOLD {side} | bid={our_bid:.3f} vs buy={bp:.3f} ({profit_pct:+.1%}) | "
+                        f"dev=${dev:+.0f} | held {hold:.0f}s"
+                    )
+                    last_log = now
+
+            # Look for entry
+            elif now - last_trade >= COOLDOWN and tau >= MIN_TAU and abs(dev) >= DEVIATION_ENTRY:
+                side = "UP" if dev < -DEVIATION_ENTRY else "DOWN"
+                our_bid = float(book.get("bid_up", 0)) if side == "UP" else float(book.get("bid_down", 0))
+                if not our_bid or our_bid < 0.01:
+                    continue
+
+                if MIN_PRICE <= our_bid <= MAX_PRICE:
+                    fee_per_share = calc_fee(our_bid)
+                    effective_cost = our_bid + fee_per_share
+                    bet = bankroll * BET_FRAC
+                    shares = bet / effective_cost
+                    position = {
+                        "side": side, "buy_price": our_bid, "shares": shares,
+                        "entry_time": now,
+                    }
+                    bankroll -= bet
+                    logger.info(
+                        f"  📋 PAPER BUY {side} | ${our_bid:.3f} x{shares:.1f} (${bet:.2f}) | "
+                        f"dev=${dev:+.0f} | tau={tau:.0f}s | bankroll=${bankroll:.2f}"
+                    )
+                    append_log({
+                        "timestamp": time.strftime("%Y-%m-%d %H:%M:%S"),
+                        "window": window.slug, "action": "BUY",
+                        "side": side, "btc": f"{btc:.2f}", "ema": f"{ema:.2f}",
+                        "deviation": f"{dev:.0f}", "bid_up": book["bid_up"],
+                        "bid_down": book["bid_down"], "tau": f"{tau:.0f}",
+                        "buy_price": f"{our_bid:.3f}", "current_bid": "",
+                        "profit_pct": "", "reason": "ENTRY",
+                        "paper_bankroll": f"{bankroll:.2f}",
+                    })
+
+            elif now - last_log >= 30:
+                logger.info(f"  📋 SCAN | BTC={btc:.2f} EMA={ema:.2f} dev=${dev:+.0f} tau={tau:.0f}s")
+                last_log = now
+
+    except asyncio.CancelledError:
+        pass
+    finally:
+        logger.info(f"=== PAPER FINAL | bankroll=${bankroll:.2f} ===")
+        feed.stop()
+        feed_task.cancel()
+
+
+def main():
+    loop = asyncio.new_event_loop()
+    def shutdown(sig, frame):
+        for task in asyncio.all_tasks(loop):
+            task.cancel()
+    signal.signal(signal.SIGINT, lambda s, f: shutdown(s, f))
+    signal.signal(signal.SIGTERM, lambda s, f: shutdown(s, f))
+    try:
+        loop.run_until_complete(run())
+    finally:
+        loop.close()
+
+
+if __name__ == "__main__":
+    main()

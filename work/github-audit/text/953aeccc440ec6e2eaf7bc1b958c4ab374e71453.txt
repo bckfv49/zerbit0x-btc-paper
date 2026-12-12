@@ -1,0 +1,420 @@
+import csv
+import os
+import math
+import numpy as np
+from datetime import datetime
+from collections import defaultdict
+from bisect import bisect_left
+
+from model import calc_probability, calc_fee
+
+DATA_DIR = os.path.join(os.path.dirname(__file__), "data")
+BOOK_FILE = os.path.join(DATA_DIR, "orderbooks.csv")
+WINDOWS_FILE = os.path.join(DATA_DIR, "windows.csv")
+PRICES_FILE = os.path.join(DATA_DIR, "btc_prices.csv")
+SIGMA_FILE = os.path.join(DATA_DIR, "sigma.csv")
+EDGE_FILE = os.path.join(DATA_DIR, "edge_decay.csv")
+
+VOL_KILL_HIGH_PCT = 0.30
+VOL_KILL_LOW_PCT = 0.05
+VOL_KILL_HIGH_SIGMA = VOL_KILL_HIGH_PCT / 100 / math.sqrt(300)
+VOL_KILL_LOW_SIGMA = VOL_KILL_LOW_PCT / 100 / math.sqrt(300)
+
+EDGE_FIELDS = [
+    "hour_bucket", "windows", "vol_kills",
+    "trades_82", "trades_88", "trades_90",
+    "wr_82", "wr_88", "wr_90",
+    "avg_spread", "avg_depth", "avg_eff_cost", "avg_sigma",
+    "fat_bid_count", "avg_fat_eff",
+    "pnl_hr_82", "pnl_hr_88", "pnl_hr_90",
+    "model_edge_82", "model_edge_88", "model_edge_90",
+]
+
+
+def ts_from_str(s):
+    return datetime.strptime(s, "%Y-%m-%d %H:%M:%S").timestamp()
+
+
+def hour_bucket(ts):
+    dt = datetime.fromtimestamp(ts)
+    return dt.strftime("%Y-%m-%d %H:00")
+
+
+def load_prices():
+    timestamps, prices = [], []
+    with open(PRICES_FILE) as f:
+        for row in csv.DictReader(f):
+            timestamps.append(ts_from_str(row["timestamp"]))
+            prices.append(float(row["price"]))
+    return timestamps, prices
+
+
+def load_sigma():
+    timestamps, sigmas = [], []
+    with open(SIGMA_FILE) as f:
+        for row in csv.DictReader(f):
+            timestamps.append(ts_from_str(row["timestamp"]))
+            sigmas.append(float(row["sigma"]))
+    return timestamps, sigmas
+
+
+def get_nearest(ts_list, val_list, target_ts):
+    idx = bisect_left(ts_list, target_ts)
+    if idx == 0:
+        return val_list[0]
+    if idx >= len(ts_list):
+        return val_list[-1]
+    if abs(ts_list[idx] - target_ts) < abs(ts_list[idx - 1] - target_ts):
+        return val_list[idx]
+    return val_list[idx - 1]
+
+
+def load_windows():
+    results = {}
+    s0s = {}
+    start_times = {}
+    with open(WINDOWS_FILE) as f:
+        for row in csv.DictReader(f):
+            results[row["window"]] = row["result"]
+            s0s[row["window"]] = float(row["s0"])
+            start_times[row["window"]] = float(row["start_time"])
+    return results, s0s, start_times
+
+
+def load_books():
+    by_window = defaultdict(list)
+    with open(BOOK_FILE) as f:
+        for row in csv.DictReader(f):
+            by_window[row["window"]].append(row)
+    for slug in by_window:
+        by_window[slug].sort(key=lambda r: float(r["tau"]), reverse=True)
+    return by_window
+
+
+def calc_kelly(p_win, effective_cost):
+    b = (1.0 - effective_cost) / effective_cost
+    if b <= 0:
+        return 0
+    k = (p_win * b - (1 - p_win)) / b
+    return max(0.0, min(k, 1.0))
+
+
+def simulate_trade(snaps, s0, p_threshold, price_ts, price_vals, sigma_ts, sigma_vals):
+    for s in snaps:
+        tau = float(s["tau"])
+        if tau < 60:
+            break
+        bid_up = float(s["bid_up"]) if s["bid_up"] else None
+        bid_down = float(s["bid_down"]) if s["bid_down"] else None
+        if not bid_up or not bid_down:
+            continue
+
+        snap_ts = ts_from_str(s["timestamp"])
+        btc = get_nearest(price_ts, price_vals, snap_ts)
+        sigma = get_nearest(sigma_ts, sigma_vals, snap_ts)
+        if not btc or not sigma or sigma <= 0:
+            continue
+
+        p_up = calc_probability(s0, btc, tau, sigma)
+        p_down = 1.0 - p_up
+
+        for side, p_win, sell_bid in [("UP", p_up, bid_down), ("DOWN", p_down, bid_up)]:
+            if sell_bid <= 0.01:
+                continue
+            sell_fee = calc_fee(sell_bid)
+            eff = 1.0 - sell_bid + sell_fee
+            if eff >= 0.95:
+                continue
+            if p_win >= p_threshold:
+                kelly = calc_kelly(p_win, eff)
+                return side, eff, p_win, kelly
+    return None
+
+
+def run_regression(rows):
+    if len(rows) < 3:
+        print("\nNeed 3+ hours of data for regression.")
+        return
+
+    x = np.arange(len(rows), dtype=float)
+
+    targets = [
+        ("model_edge_88", "Edge p88", 0.0, "edge reaches 0"),
+        ("model_edge_90", "Edge p90", 0.0, "edge reaches 0"),
+        ("avg_spread", "Spread", 0.0, "spread reaches 0"),
+        ("avg_eff_cost", "EffCost", 1.0, "cost reaches 100%"),
+        ("wr_88", "WR p88", 50.0, "WR reaches 50%"),
+        ("avg_sigma", "Sigma", None, None),
+    ]
+
+    print()
+    print("=" * 100)
+    print("EDGE DECAY REGRESSION (OLS per hour)")
+    print("=" * 100)
+    print(f"{'Metric':<12} {'Slope/hr':>10} {'R2':>6} {'Current':>10} {'Projection':>22} {'Meaning'}")
+    print("-" * 100)
+
+    for field, label, zero_val, meaning in targets:
+        y = np.array([float(r.get(field, 0)) for r in rows])
+        if np.all(y == 0):
+            continue
+
+        n = len(x)
+        sx = x.sum()
+        sy = y.sum()
+        sxx = (x * x).sum()
+        sxy = (x * y).sum()
+        denom = n * sxx - sx * sx
+        if denom == 0:
+            continue
+
+        slope = (n * sxy - sx * sy) / denom
+        intercept = (sy - slope * sx) / n
+
+        y_pred = slope * x + intercept
+        ss_res = ((y - y_pred) ** 2).sum()
+        ss_tot = ((y - y.mean()) ** 2).sum()
+        r2 = 1 - ss_res / ss_tot if ss_tot > 0 else 0
+
+        current = y[-1]
+
+        if zero_val is None:
+            direction = "rising" if slope > 0 else "falling" if slope < 0 else "flat"
+            print(f"{label:<12} {slope:>+10.8f} {r2:>6.3f} {current:>10.6f} {direction:>22}")
+            continue
+
+        if abs(slope) < 1e-12:
+            projection = "flat (no trend)"
+        elif field.startswith("wr_"):
+            hours_to = (zero_val - current) / slope
+            if hours_to <= 0:
+                projection = "diverging (improving)" if slope > 0 else "already past"
+            else:
+                days = hours_to / 24
+                projection = f"{days:.1f} days" if days > 1 else f"{hours_to:.1f} hours"
+        elif field == "avg_eff_cost":
+            hours_to = (zero_val - current) / slope
+            if hours_to <= 0 or slope < 0:
+                projection = "improving (cost falling)"
+            else:
+                days = hours_to / 24
+                projection = f"{days:.1f} days" if days > 1 else f"{hours_to:.1f} hours"
+        else:
+            hours_to = (zero_val - current) / slope
+            if hours_to <= 0:
+                projection = "diverging (growing)"
+            else:
+                days = hours_to / 24
+                projection = f"{days:.1f} days" if days > 1 else f"{hours_to:.1f} hours"
+
+        print(f"{label:<12} {slope:>+10.6f} {r2:>6.3f} {current:>10.4f} {projection:>22} {meaning}")
+
+    print()
+    hours = len(rows)
+    print(f"Based on {hours}h of data. Regressions noisy with <48h. Watch for consistent trends over days.")
+
+
+def main():
+    print("Loading data...")
+    win_results, win_s0s, win_starts = load_windows()
+    books = load_books()
+    price_ts, price_vals = load_prices()
+    sigma_ts, sigma_vals = load_sigma()
+
+    hourly = defaultdict(lambda: {
+        "windows": 0, "vol_kills": 0,
+        "spreads": [], "depths": [], "eff_costs": [], "sigmas": [],
+        "fat_bids": [], "fat_effs": [],
+        "t82": [], "t88": [], "t90": [],
+        "edges_82": [], "edges_88": [], "edges_90": [],
+    })
+
+    sorted_windows = sorted(books.keys())
+
+    for slug in sorted_windows:
+        if slug not in win_results:
+            continue
+
+        result = win_results[slug]
+        s0 = win_s0s.get(slug)
+        start_ts = win_starts.get(slug)
+        if not s0 or not start_ts:
+            continue
+
+        bucket = hour_bucket(start_ts)
+        h = hourly[bucket]
+        h["windows"] += 1
+        snaps = books[slug]
+
+        window_sigma = get_nearest(sigma_ts, sigma_vals, start_ts)
+        h["sigmas"].append(window_sigma)
+        if window_sigma < VOL_KILL_LOW_SIGMA or window_sigma > VOL_KILL_HIGH_SIGMA:
+            h["vol_kills"] += 1
+
+        for s in snaps:
+            bid_up = float(s["bid_up"]) if s["bid_up"] else 0
+            bid_down = float(s["bid_down"]) if s["bid_down"] else 0
+            depth_up = int(s.get("bids_up_depth", 0) or 0)
+            depth_down = int(s.get("bids_down_depth", 0) or 0)
+            spread = (1.0 - bid_up - bid_down) if bid_up and bid_down else None
+            if spread is not None:
+                h["spreads"].append(spread)
+            h["depths"].append(depth_up + depth_down)
+            if bid_up > 0.01:
+                sell_fee = calc_fee(bid_up)
+                eff = 1.0 - bid_up + sell_fee
+                h["eff_costs"].append(eff)
+                if eff <= 0.72:
+                    h["fat_bids"].append(1)
+                    h["fat_effs"].append(eff)
+            if bid_down > 0.01:
+                sell_fee = calc_fee(bid_down)
+                eff = 1.0 - bid_down + sell_fee
+                h["eff_costs"].append(eff)
+                if eff <= 0.72:
+                    h["fat_bids"].append(1)
+                    h["fat_effs"].append(eff)
+
+        for p_thresh, key in [(0.82, "t82"), (0.88, "t88"), (0.90, "t90")]:
+            edge_key = f"edges_{key[1:]}"
+            trade = simulate_trade(snaps, s0, p_thresh, price_ts, price_vals, sigma_ts, sigma_vals)
+            if trade:
+                side, eff, p_win, kelly = trade
+                won = (side == "UP" and result == "UP") or (side == "DOWN" and result == "DOWN")
+                if won:
+                    pnl = (1.0 - eff) / eff
+                else:
+                    pnl = -1.0
+                h[key].append(("WIN" if won else "LOSS", pnl, kelly))
+                h[edge_key].append(p_win - eff)
+
+    print()
+    print("=" * 150)
+    print("EDGE DECAY MONITOR - Hourly Breakdown")
+    print("=" * 150)
+    print(f"{'Hour':<18} {'Win':>4} {'VK':>3} | {'82':>3} {'WR':>5} {'$/h':>6} | {'88':>3} {'WR':>5} {'$/h':>6} | "
+          f"{'90':>3} {'WR':>5} {'$/h':>6} | {'Sprd':>6} {'Dpth':>5} {'Eff':>5} {'Sig':>8} | {'Fat':>3} {'FatE':>5} | "
+          f"{'E82':>6} {'E88':>6} {'E90':>6}")
+    print("-" * 150)
+
+    rows_out = []
+    for bucket in sorted(hourly.keys()):
+        h = hourly[bucket]
+        if h["windows"] == 0:
+            continue
+
+        def wr_pnl(trades):
+            if not trades:
+                return 0, 0, 0
+            w = sum(1 for r, _, _ in trades if r == "WIN")
+            total = len(trades)
+            wr = w / total * 100
+            pnl = sum(p * k * 100 * 0.35 for _, p, k in trades)
+            return total, wr, pnl
+
+        t82, wr82, pnl82 = wr_pnl(h["t82"])
+        t88, wr88, pnl88 = wr_pnl(h["t88"])
+        t90, wr90, pnl90 = wr_pnl(h["t90"])
+
+        avg_spread = sum(h["spreads"]) / len(h["spreads"]) if h["spreads"] else 0
+        avg_depth = sum(h["depths"]) / len(h["depths"]) if h["depths"] else 0
+        avg_eff = sum(h["eff_costs"]) / len(h["eff_costs"]) if h["eff_costs"] else 0
+        avg_sigma = sum(h["sigmas"]) / len(h["sigmas"]) if h["sigmas"] else 0
+        fat_count = len(h["fat_bids"])
+        avg_fat_eff = sum(h["fat_effs"]) / len(h["fat_effs"]) if h["fat_effs"] else 0
+
+        avg_edge_82 = sum(h["edges_82"]) / len(h["edges_82"]) if h["edges_82"] else 0
+        avg_edge_88 = sum(h["edges_88"]) / len(h["edges_88"]) if h["edges_88"] else 0
+        avg_edge_90 = sum(h["edges_90"]) / len(h["edges_90"]) if h["edges_90"] else 0
+
+        print(f"{bucket:<18} {h['windows']:>4} {h['vol_kills']:>3} | "
+              f"{t82:>3} {wr82:>4.0f}% {pnl82:>+6.1f} | "
+              f"{t88:>3} {wr88:>4.0f}% {pnl88:>+6.1f} | "
+              f"{t90:>3} {wr90:>4.0f}% {pnl90:>+6.1f} | "
+              f"{avg_spread:>6.3f} {avg_depth:>5.0f} {avg_eff:>5.3f} {avg_sigma:>8.6f} | "
+              f"{fat_count:>3} {avg_fat_eff:>5.3f} | "
+              f"{avg_edge_82:>6.3f} {avg_edge_88:>6.3f} {avg_edge_90:>6.3f}")
+
+        rows_out.append({
+            "hour_bucket": bucket,
+            "windows": h["windows"],
+            "vol_kills": h["vol_kills"],
+            "trades_82": t82, "trades_88": t88, "trades_90": t90,
+            "wr_82": round(wr82, 1), "wr_88": round(wr88, 1), "wr_90": round(wr90, 1),
+            "avg_spread": round(avg_spread, 4),
+            "avg_depth": round(avg_depth, 1),
+            "avg_eff_cost": round(avg_eff, 4),
+            "avg_sigma": round(avg_sigma, 8),
+            "fat_bid_count": fat_count,
+            "avg_fat_eff": round(avg_fat_eff, 4),
+            "pnl_hr_82": round(pnl82, 2),
+            "pnl_hr_88": round(pnl88, 2),
+            "pnl_hr_90": round(pnl90, 2),
+            "model_edge_82": round(avg_edge_82, 4),
+            "model_edge_88": round(avg_edge_88, 4),
+            "model_edge_90": round(avg_edge_90, 4),
+        })
+
+    totals = defaultdict(list)
+    for bucket in sorted(hourly.keys()):
+        h = hourly[bucket]
+        totals["spreads"].extend(h["spreads"])
+        totals["depths"].extend(h["depths"])
+        totals["effs"].extend(h["eff_costs"])
+        totals["sigmas"].extend(h["sigmas"])
+        totals["fat"].extend(h["fat_bids"])
+        totals["t82"].extend(h["t82"])
+        totals["t88"].extend(h["t88"])
+        totals["t90"].extend(h["t90"])
+        totals["e82"].extend(h["edges_82"])
+        totals["e88"].extend(h["edges_88"])
+        totals["e90"].extend(h["edges_90"])
+        totals["vk"].append(h["vol_kills"])
+
+    print("-" * 150)
+    hours = len(hourly)
+
+    def summary(trades):
+        if not trades:
+            return 0, 0
+        w = sum(1 for r, _, _ in trades if r == "WIN")
+        return len(trades), w / len(trades) * 100
+
+    t82, wr82 = summary(totals["t82"])
+    t88, wr88 = summary(totals["t88"])
+    t90, wr90 = summary(totals["t90"])
+    avg_s = sum(totals["spreads"]) / len(totals["spreads"]) if totals["spreads"] else 0
+    avg_d = sum(totals["depths"]) / len(totals["depths"]) if totals["depths"] else 0
+    avg_e = sum(totals["effs"]) / len(totals["effs"]) if totals["effs"] else 0
+    avg_sig = sum(totals["sigmas"]) / len(totals["sigmas"]) if totals["sigmas"] else 0
+    fat_tot = len(totals["fat"])
+    vk_tot = sum(totals["vk"])
+    e82 = sum(totals["e82"]) / len(totals["e82"]) if totals["e82"] else 0
+    e88 = sum(totals["e88"]) / len(totals["e88"]) if totals["e88"] else 0
+    e90 = sum(totals["e90"]) / len(totals["e90"]) if totals["e90"] else 0
+
+    total_windows = sum(h["windows"] for h in hourly.values())
+    print(f"{'TOTAL '+str(hours)+'h':<18} {'':>4} {vk_tot:>3} | "
+          f"{t82:>3} {wr82:>4.0f}% {'':>6} | "
+          f"{t88:>3} {wr88:>4.0f}% {'':>6} | "
+          f"{t90:>3} {wr90:>4.0f}% {'':>6} | "
+          f"{avg_s:>6.3f} {avg_d:>5.0f} {avg_e:>5.3f} {avg_sig:>8.6f} | "
+          f"{fat_tot:>3} {'':>5} | "
+          f"{e82:>6.3f} {e88:>6.3f} {e90:>6.3f}")
+
+    print()
+    print(f"Vol kill zone: <{VOL_KILL_LOW_PCT}% or >{VOL_KILL_HIGH_PCT}% 5-min move")
+    print(f"Windows killed: {vk_tot}/{total_windows} ({vk_tot/max(total_windows,1)*100:.1f}%)")
+
+    with open(EDGE_FILE, "w", newline="") as f:
+        w = csv.DictWriter(f, fieldnames=EDGE_FIELDS)
+        w.writeheader()
+        for row in rows_out:
+            w.writerow(row)
+    print(f"\nSaved to {EDGE_FILE}")
+
+    run_regression(rows_out)
+
+
+if __name__ == "__main__":
+    main()

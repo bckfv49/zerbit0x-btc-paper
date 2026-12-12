@@ -1,0 +1,98 @@
+"""Polymarket BTC paper-trading bot — real live data, fake money.
+
+Usage:
+    python main.py                            # all timeframes, $100 bankroll
+    python main.py -t 5m 15m -b 100           # 5m+15m only
+    python main.py --stake-min 5 --stake-max 15 --certainty 0.97
+"""
+import argparse
+import sys
+import time
+
+from bot.config import Config, TIMEFRAMES
+from bot.dashboard import Dashboard, enable_ansi
+from bot.engine import Engine
+from bot.portfolio import Portfolio
+from bot.price_feed import PriceFeed
+from bot.webserver import WebServer
+
+
+def parse_args(argv=None):
+    ap = argparse.ArgumentParser(description="Polymarket BTC paper-trading bot")
+    ap.add_argument("-t", "--timeframes", nargs="+", choices=list(TIMEFRAMES),
+                    default=["5m", "15m", "1h"], help="timeframes to trade")
+    ap.add_argument("-b", "--bankroll", type=float, default=100.0,
+                    help="starting fake bankroll in $ (default 100)")
+    ap.add_argument("--stake-min", type=float, default=5.0,
+                    help="fake $ per trade on the riskiest setups (default 5)")
+    ap.add_argument("--stake-max", type=float, default=15.0,
+                    help="fake $ per trade on the safest setups (default 15)")
+    ap.add_argument("--certainty", type=float, default=0.96,
+                    help="min model probability before the bot fires (default 0.96)")
+    ap.add_argument("--state-dir", default="state", help="state/log directory")
+    ap.add_argument("-p", "--port", type=int, default=8000,
+                    help="web dashboard port (default 8000)")
+    ap.add_argument("--no-web", action="store_true",
+                    help="disable the local web dashboard")
+    return ap.parse_args(argv)
+
+
+def run(argv=None):
+    args = parse_args(argv)
+    cfg = Config(bankroll=args.bankroll, stake_min=args.stake_min,
+                 stake_max=args.stake_max, sniper_prob=args.certainty,
+                 timeframes=args.timeframes, state_dir=args.state_dir)
+
+    enable_ansi()
+    print("Starting price feed + market discovery (real live data, fake money)...")
+
+    feed = PriceFeed(cfg.price_poll_seconds, cfg.default_annual_vol)
+    feed.start()
+    portfolio = Portfolio(cfg.bankroll, cfg.state_dir)
+
+    engines = []
+    dashboard = Dashboard(feed, portfolio, engines, cfg)
+    for tf in cfg.timeframes:
+        engines.append(Engine(tf, feed, portfolio, cfg, dashboard.log))
+    for e in engines:
+        e.start()
+
+    web = None
+    if not args.no_web:
+        web = WebServer(feed, portfolio, engines, dashboard, args.port)
+        web.start()
+        dashboard.web_url = f"http://localhost:{args.port}"
+
+    try:
+        while True:
+            dashboard.render()
+            time.sleep(1)
+    except KeyboardInterrupt:
+        pass
+    finally:
+        for e in engines:
+            e.stop()
+        if web:
+            web.stop()
+        feed.stop()
+        portfolio.save()
+        st = portfolio.stats()
+        print("\n" + "=" * 60)
+        print("SESSION SUMMARY (paper trading — no real money used)")
+        print("=" * 60)
+        print(f"  Starting bankroll : ${portfolio.starting_bankroll:,.2f}")
+        print(f"  Final equity      : ${portfolio.equity:,.2f}")
+        print(f"  Total P&L         : ${portfolio.equity - portfolio.starting_bankroll:+,.2f}")
+        print(f"  Closed trades     : {st['trades']}  "
+              f"(wins {st['wins']}, losses {st['losses']})")
+        print(f"  Polymarket fees   : ${st.get('fees_paid', 0):,.2f} "
+              f"(real taker-fee schedule, included in P&L)")
+        if st["trades"]:
+            print(f"  Win rate          : {st['win_rate'] * 100:.1f}%")
+        print(f"  Trade log         : {portfolio.trades_csv}")
+        print("=" * 60)
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(run())

@@ -1,0 +1,155 @@
+"""Sniper strategy: small, near-certain profits; losing is the thing to avoid.
+
+Signals, evaluated on every tick against live data:
+  1. Price-to-beat model  — live BTC vs the window's opening price, scaled by
+     realized volatility and time remaining -> model probability of "Up".
+  2. Momentum             — z-score of the last ~60s BTC return.
+  3. VWAP/TWAP deviation  — where price sits vs the window's average.
+
+A trade fires ONLY when the window is essentially decided: fused model
+probability >= sniper_prob (~96%+), the real order book overwhelmingly agrees
+(mid >= sniper_mid), BTC sits several remaining-volatility stddevs away from
+the beat price, the spread is tight, and we're in the tail of the window.
+The bot buys the near-certain favorite at 0.85-0.97 and holds to settlement,
+collecting the last few cents per share. Stakes scale $5-$15 with how safe
+the setup is. No entry is ever mathematically 100% — a late reversal loses
+the whole stake — but every bar here is set so that should be rare.
+"""
+import math
+import time
+from dataclasses import dataclass
+
+
+def norm_cdf(x: float) -> float:
+    return 0.5 * (1.0 + math.erf(x / math.sqrt(2.0)))
+
+
+@dataclass
+class Decision:
+    side: str          # "Up" or "Down"
+    prob: float        # fused model probability that this side wins
+    market_ask: float  # real ask we'd pay
+    edge: float        # prob - ask
+    safety: float      # 0..1, how far past the minimum bars this setup is
+    reason: str
+
+
+@dataclass
+class Signals:
+    model_p_up: float
+    momentum_z: float
+    twap_z: float
+    gap_z: float       # how many remaining-vol stddevs BTC sits from the beat price
+    fused_p_up: float
+    time_left: float
+
+
+def compute_signals(market, feed, cfg, now=None) -> Signals | None:
+    now = now or time.time()
+    price = feed.price
+    ptb = market.price_to_beat
+    if price is None or ptb is None or ptb <= 0:
+        return None
+
+    t_left = max(0.0, market.window_end - now)
+    sigma = feed.sigma_per_sqrt_s()
+
+    # 1) price-to-beat probability model: P(end >= open)
+    gap = math.log(price / ptb)
+    if t_left < 1.0:
+        model_p_up = 1.0 if price >= ptb else 0.0
+        gap_z = 99.0 if gap >= 0 else -99.0
+    else:
+        denom = sigma * math.sqrt(t_left)
+        gap_z = gap / denom if denom > 0 else (99.0 if gap >= 0 else -99.0)
+        model_p_up = norm_cdf(gap_z)
+
+    # 2) momentum + 3) window TWAP deviation, as bounded adjustments
+    mom_z = feed.momentum_z(60.0)
+    twap_z = feed.window_twap_z(market.window_start)
+    fused = model_p_up \
+        + cfg.momentum_weight * math.tanh(mom_z / 2.0) \
+        + cfg.vwap_weight * math.tanh(twap_z / 2.0)
+    fused = min(0.995, max(0.005, fused))
+
+    return Signals(model_p_up, mom_z, twap_z, gap_z, fused, t_left)
+
+
+def _clamp01(x: float) -> float:
+    return min(1.0, max(0.0, x))
+
+
+def evaluate_entry(market, feed, book_up, book_down, cfg, now=None) -> Decision | None:
+    """Sniper entry: fire only when the window is essentially decided.
+
+    Every bar must clear at once — near-certain model probability, a market
+    book that overwhelmingly agrees, BTC far from the beat price relative to
+    the volatility left in the window, tight spread, and late enough that a
+    reversal is very unlikely. Returns at most one Decision, with a `safety`
+    score (0..1) used to size the stake.
+    """
+    now = now or time.time()
+    sig = compute_signals(market, feed, cfg, now)
+    if sig is None:
+        return None
+
+    total = market.window_seconds
+    # only in the tail of the window, but never in the final seconds
+    if sig.time_left > cfg.sniper_window_frac * total:
+        return None
+    if sig.time_left <= cfg.entry_cutoff_min_s:
+        return None
+
+    for side, book, p_side, z_side in (
+        ("Up", book_up, sig.fused_p_up, sig.gap_z),
+        ("Down", book_down, 1.0 - sig.fused_p_up, -sig.gap_z),
+    ):
+        if not book or book["ask"] is None or book["bid"] is None:
+            continue
+        ask, mid, spread = book["ask"], book["mid"], book["spread"]
+        if p_side < cfg.sniper_prob:          # model must be near-certain
+            continue
+        if z_side < cfg.sniper_gap_z:         # price must be far from the beat
+            continue
+        if mid is None or mid < cfg.sniper_mid:   # real market must agree
+            continue
+        if spread is None or spread > cfg.max_spread:
+            continue
+        if not (cfg.min_entry_price <= ask <= cfg.max_entry_price):
+            continue
+        # expected value must be positive AFTER the real Polymarket taker fee
+        fee_per_share = market.taker_fee(ask, 1.0)
+        edge = p_side - ask - fee_per_share
+        if edge <= 0:
+            continue
+
+        # safety 0..1: how far past each minimum bar the setup sits
+        s_prob = _clamp01((p_side - cfg.sniper_prob) / (0.995 - cfg.sniper_prob))
+        s_gap = _clamp01((z_side - cfg.sniper_gap_z) / cfg.sniper_gap_z)
+        s_time = _clamp01(1.0 - sig.time_left / (cfg.sniper_window_frac * total))
+        safety = (s_prob + s_gap + s_time) / 3.0
+        return Decision(side, p_side, ask, edge, safety,
+                        f"sniper: model {p_side:.3f}, book {mid:.2f}, "
+                        f"gap z {z_side:.1f}, safety {safety:.2f}")
+    return None
+
+
+def evaluate_exit(position, market, feed, book, cfg, now=None) -> str | None:
+    """Return an exit reason string if we should close the position now."""
+    if not book or book["bid"] is None:
+        return None
+    bid = book["bid"]
+    # max-price exit: the book already pays ~the full $1 — take it now instead
+    # of waiting for settlement (frees cash and dodges last-second reversals)
+    if bid >= cfg.sell_at_bid:
+        return f"max-price exit (bid {bid:.2f} >= {cfg.sell_at_bid:.2f})"
+    if cfg.take_profit > 0 and bid >= position.entry_price * (1 + cfg.take_profit):
+        return f"take-profit (bid {bid:.2f} >= {position.entry_price * (1 + cfg.take_profit):.2f})"
+    if bid <= position.entry_price * (1 - cfg.stop_loss):
+        return f"stop-loss (bid {bid:.2f} <= {position.entry_price * (1 - cfg.stop_loss):.2f})"
+    sig = compute_signals(market, feed, cfg, now)
+    if sig is not None:
+        p_side = sig.fused_p_up if position.side == "Up" else 1.0 - sig.fused_p_up
+        if p_side < cfg.flip_stop_prob and sig.time_left > cfg.entry_cutoff_min_s:
+            return f"flip-stop (model prob {p_side:.2f} < {cfg.flip_stop_prob:.2f})"
+    return None

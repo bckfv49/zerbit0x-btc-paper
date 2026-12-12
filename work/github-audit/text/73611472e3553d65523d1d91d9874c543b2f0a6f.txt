@@ -1,0 +1,139 @@
+# Wallet Setup Guide
+
+This guide walks you through setting up a MetaMask wallet so you can run the trading bot. No crypto experience needed — just follow each step.
+
+---
+
+## Step 1: Install MetaMask
+
+MetaMask is a browser extension that acts as your crypto wallet.
+
+1. Open **Google Chrome** (or Brave/Firefox)
+2. Go to [metamask.io](https://metamask.io/)
+3. Click **Download** and install the browser extension
+4. Once installed, a fox icon will appear in your browser toolbar
+
+## Step 2: Create Your Wallet
+
+1. Click the MetaMask fox icon in your toolbar
+2. Click **Create a new wallet**
+3. Set a strong password — this is used to unlock MetaMask on your computer
+4. MetaMask will show you a **Secret Recovery Phrase** (12 words). **Write these down on paper and store them somewhere safe.** This is the only way to recover your wallet if something goes wrong. Never save it digitally or share it with anyone.
+5. Confirm the phrase by selecting the words in the correct order
+6. Your wallet is now created
+
+## Step 3: Add the Polygon Network
+
+The trading bot operates on the **Polygon** network (a faster, cheaper layer built on top of Ethereum). You need to tell MetaMask about it.
+
+1. In MetaMask, click the **network dropdown** at the very top (it probably says "Ethereum Mainnet")
+2. Click **Add network**
+3. Click **Add a network manually**
+4. Fill in these details exactly:
+
+| Field | Value |
+|-------|-------|
+| Network Name | `Polygon Mainnet` |
+| New RPC URL | `https://polygon-rpc.com` |
+| Chain ID | `137` |
+| Currency Symbol | `POL` |
+| Block Explorer URL | `https://polygonscan.com` |
+
+5. Click **Save**
+6. Switch to the **Polygon Mainnet** network using the dropdown at the top
+
+## Step 4: Get Your Wallet Address
+
+Your wallet address is like your account number — it's safe to share and is how you receive funds.
+
+1. Open MetaMask
+2. At the top, you'll see your account name and a short address underneath (looks like `0x1a2B...9cDe`)
+3. Click on the address — MetaMask will copy it to your clipboard
+4. Paste it somewhere you can reference later (a notes app is fine)
+
+This is your **funder address**.
+
+## Step 5: Get Your Private Key
+
+Your private key is what the bot uses to place trades on your behalf. Think of it as the password to your wallet — **never share it with anyone**.
+
+1. Open MetaMask
+2. Click the **three dots** (⋮) next to your account name
+3. Click **Account details**
+4. Click **Show private key**
+5. Enter your MetaMask password to confirm
+6. Your private key will appear — click to copy it
+7. Paste it somewhere you can reference later
+
+This is your **private key**. It should start with `0x`. If it doesn't, add `0x` to the beginning.
+
+> **Keep this private.** Anyone with your private key has full control of your wallet and funds. Do not screenshot it, email it, or save it in a shared document.
+
+## Step 6: Fund Your Wallet
+
+Before the bot can trade, your wallet needs two things on the Polygon network:
+
+| Token | What it's for |
+|-------|---------------|
+| **USDC.e** | The currency used to buy and sell on Polymarket |
+| **POL** | A small amount needed to pay transaction fees (like postage for sending a letter) |
+
+### Easiest way to fund your wallet
+
+1. Create an account on a crypto exchange that supports Polygon withdrawals (e.g. **Coinbase**, **Binance**, **Kraken**)
+2. Buy **USDC** and/or **POL** (formerly MATIC)
+3. Withdraw them to your wallet address from Step 4, making sure to select the **Polygon** network when withdrawing
+
+   > This is important — if you withdraw on the wrong network, your funds could be lost.
+
+4. After a minute or two, your balance should appear in MetaMask (make sure you're on the Polygon network)
+
+### How much do I need?
+
+- Start with **$10–$50 of USDC.e** depending on how much you want to trade
+- **$1–$2 of POL** is more than enough for transaction fees
+
+## Step 7: Set Your Credentials and Run the Bot
+
+Now open a terminal (on Mac: search for **Terminal** in Spotlight) and navigate to the bot folder:
+
+```
+cd /path/to/tradingbot
+```
+
+Activate the environment (if you haven't already — see the main README):
+
+```
+source venv/bin/activate
+```
+
+Set your credentials by pasting these two lines, replacing the placeholder values with your actual private key and wallet address:
+
+```
+export POLYMARKET_PRIVATE_KEY="0xYOUR_PRIVATE_KEY_HERE"
+export POLYMARKET_FUNDER_ADDRESS="0xYOUR_WALLET_ADDRESS_HERE"
+```
+
+Then start the bot:
+
+```
+python3 polymarket_btc_trader.py
+```
+
+You should see output showing the bot finding a market and placing orders. Press **Ctrl+C** at any time to stop it.
+
+---
+
+## Troubleshooting
+
+**"PRIVATE_KEY is not set" error**
+You forgot to run the `export` commands, or you opened a new terminal window. The exports only last for the current terminal session — you need to run them each time you open a new terminal.
+
+**My balance shows 0 in MetaMask**
+Make sure you're on the **Polygon Mainnet** network (check the dropdown at the top of MetaMask). Tokens on Ethereum won't show up on Polygon.
+
+**Transaction failed / out of gas**
+You need more POL in your wallet to cover transaction fees. Send a small amount of POL to your wallet address.
+
+**Can I use a different wallet?**
+The bot works with any Ethereum-compatible private key. MetaMask is just the easiest way to generate one and manage your funds.

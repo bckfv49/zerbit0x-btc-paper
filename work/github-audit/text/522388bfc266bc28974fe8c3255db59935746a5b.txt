@@ -1,0 +1,70 @@
+"""Interactive launcher for the Polymarket BTC paper-trading bot."""
+import importlib
+import subprocess
+import sys
+
+
+def ensure_deps():
+    missing = []
+    for pkg in ("requests", "tzdata"):
+        try:
+            importlib.import_module(pkg if pkg != "tzdata" else "tzdata")
+        except ImportError:
+            missing.append(pkg)
+    if missing:
+        print(f"Installing dependencies: {', '.join(missing)} ...")
+        subprocess.check_call([sys.executable, "-m", "pip", "install", *missing])
+
+
+def ask(prompt, default, cast=str, choices=None):
+    while True:
+        raw = input(f"{prompt} [{default}]: ").strip()
+        if not raw:
+            return default
+        try:
+            val = cast(raw)
+        except ValueError:
+            print("  invalid value, try again")
+            continue
+        if choices and val not in choices:
+            print(f"  choose one of: {', '.join(map(str, choices))}")
+            continue
+        return val
+
+
+def main():
+    print("=" * 62)
+    print("  POLYMARKET BTC PAPER-TRADING BOT — LAUNCHER")
+    print("  Real live prices, real Polymarket order books, FAKE money.")
+    print("=" * 62)
+    ensure_deps()
+
+    print("\nWhich markets do you want to trade?")
+    print("  1) 5-minute    2) 15-minute    3) 1-hour    4) ALL (recommended)")
+    pick = ask("Choice", "4", str, {"1", "2", "3", "4"})
+    timeframes = {"1": ["5m"], "2": ["15m"], "3": ["1h"],
+                  "4": ["5m", "15m", "1h"]}[pick]
+
+    bankroll = ask("Starting fake bankroll ($)", 100.0, float)
+    stake_min = ask("Stake on riskier setups ($)", 5.0, float)
+    stake_max = ask("Stake on safest setups ($)", 15.0, float)
+    certainty = ask("Model certainty needed to fire (0.94-0.99)", 0.96, float)
+
+    print(f"\nLaunching sniper mode: timeframes={'/'.join(timeframes)}  "
+          f"bankroll=${bankroll:g}  stake=${stake_min:g}-${stake_max:g}  "
+          f"certainty={certainty:g}")
+    print("The bot only trades near-certain setups — expect long quiet"
+          " stretches; that's it being picky, not broken.\n")
+
+    import main as bot_main
+    argv = ["-t", *timeframes, "-b", str(bankroll),
+            "--stake-min", str(stake_min), "--stake-max", str(stake_max),
+            "--certainty", str(certainty)]
+    return bot_main.run(argv)
+
+
+if __name__ == "__main__":
+    try:
+        sys.exit(main())
+    except (KeyboardInterrupt, EOFError):
+        print("\nbye!")

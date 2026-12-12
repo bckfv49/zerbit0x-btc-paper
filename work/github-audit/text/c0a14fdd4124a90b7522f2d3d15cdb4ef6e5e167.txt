@@ -1,0 +1,273 @@
+"""
+BTC perpetual-futures derivatives feed (Module 1: funding / OI / liquidation).
+
+Source-switchable (Binance USDⓈ-M ↔ OKX SWAP) via DERIVATIVES_SOURCE, which
+defaults to BTC_PRICE_SOURCE — so BTC_PRICE_SOURCE=okx moves the whole bot off
+Binance in one switch (needed where Binance is geo-blocked, e.g. Hong Kong).
+All endpoints are PUBLIC — no API key or signature required.
+
+Binance USDⓈ-M Futures:
+  - Funding (current):  GET /fapi/v1/premiumIndex?symbol=BTCUSDT  → lastFundingRate
+  - Open Interest:      GET /fapi/v1/openInterest?symbol=BTCUSDT   → openInterest (BTC)
+  - Liquidations:       WS /ws/btcusdt@forceOrder  (snapshot, ≤1 push/s per symbol)
+
+OKX SWAP (BTC-USDT-SWAP):
+  - Funding (current):  GET /api/v5/public/funding-rate  → data[0].fundingRate
+  - Open Interest:      GET /api/v5/public/open-interest  → data[0].oiCcy (BTC)
+  - Liquidations:       WS 'liquidation-orders' channel (instType SWAP);
+                        side sell = long liquidated, buy = short liquidated;
+                        notional_usd = sz × ctVal(0.01) × bkPx.
+
+funding + OI are polled over REST on a slow cadence; liquidations arrive on a
+WS stream and are kept in a rolling window so the feature layer can read recent
+long/short liquidation volume without touching the socket. The public getters +
+feature layer are source-agnostic — only the ingestion below branches.
+"""
+import asyncio
+import json
+import logging
+import time
+import urllib.request
+from collections import deque
+from typing import Optional
+
+import aiohttp
+import websockets
+from websockets_proxy import Proxy, proxy_connect
+
+from config import (
+    DERIVATIVES_ENABLED,
+    DERIVATIVES_SOURCE,
+    FUTURES_REST_HOST,
+    FUTURES_WS_HOST,
+    FUTURES_SYMBOL,
+    OKX_REST_HOST,
+    OKX_WS_PUBLIC,
+    OKX_SWAP_INST_ID,
+    OKX_SWAP_CT_VAL,
+    DERIV_REFRESH_SECONDS,
+    LIQUIDATION_WINDOW_SECONDS,
+    PROXY_ENABLED,
+)
+
+log = logging.getLogger(__name__)
+
+# ── state ──
+_funding_rate: Optional[float] = None     # last funding rate (fraction, e.g. 0.0001)
+_open_interest: Optional[float] = None    # current OI (contracts/BTC)
+_oi_history: deque[tuple[float, float]] = deque(maxlen=64)  # (ts, oi) for oi_change
+# liquidations: (ts, side, notional_usd) — side "long"=long liquidated (sell), "short"=short liq (buy)
+_liquidations: deque[tuple[float, str, float]] = deque()
+
+
+def _proxy() -> Optional[str]:
+    if not PROXY_ENABLED:
+        return None
+    proxies = urllib.request.getproxies()
+    return proxies.get("https") or proxies.get("http")
+
+
+def get_funding_rate() -> Optional[float]:
+    return _funding_rate
+
+
+def get_open_interest() -> Optional[float]:
+    return _open_interest
+
+
+def get_oi_change(lookback_s: float = 300.0) -> Optional[float]:
+    """Fractional OI change over `lookback_s`. + = new money in, - = leaving."""
+    if _open_interest is None or not _oi_history:
+        return None
+    cutoff = time.time() - lookback_s
+    past = [oi for ts, oi in _oi_history if ts <= cutoff]
+    base = past[-1] if past else _oi_history[0][1]
+    if base <= 0:
+        return None
+    return (_open_interest - base) / base
+
+
+def get_liquidations(window: float = LIQUIDATION_WINDOW_SECONDS) -> dict:
+    """Recent long/short liquidation notional over `window` seconds."""
+    cutoff = time.time() - window
+    long_liq = sum(n for ts, s, n in _liquidations if ts >= cutoff and s == "long")
+    short_liq = sum(n for ts, s, n in _liquidations if ts >= cutoff and s == "short")
+    total = long_liq + short_liq
+    # + imbalance = more shorts liquidated (forced buying → bullish squeeze)
+    imbalance = (short_liq - long_liq) / total if total > 0 else 0.0
+    return {"long_liq_usd": long_liq, "short_liq_usd": short_liq,
+            "total_usd": total, "imbalance": imbalance}
+
+
+def snapshot() -> dict:
+    """Everything the feature layer needs in one call."""
+    return {
+        "funding_rate": _funding_rate,
+        "open_interest": _open_interest,
+        "oi_change": get_oi_change(),
+        "liquidations": get_liquidations(),
+    }
+
+
+async def _poll_binance(session, proxy_url) -> None:
+    global _funding_rate, _open_interest
+    try:
+        async with session.get(
+            f"{FUTURES_REST_HOST}/fapi/v1/premiumIndex",
+            params={"symbol": FUTURES_SYMBOL}, proxy=proxy_url,
+        ) as resp:
+            resp.raise_for_status()
+            d = await resp.json()
+        _funding_rate = float(d.get("lastFundingRate"))
+    except Exception as exc:
+        log.debug(f"funding 获取失败: {exc}")
+    try:
+        async with session.get(
+            f"{FUTURES_REST_HOST}/fapi/v1/openInterest",
+            params={"symbol": FUTURES_SYMBOL}, proxy=proxy_url,
+        ) as resp:
+            resp.raise_for_status()
+            d = await resp.json()
+        oi = float(d.get("openInterest"))
+        _open_interest = oi
+        _oi_history.append((time.time(), oi))
+    except Exception as exc:
+        log.debug(f"OI 获取失败: {exc}")
+
+
+async def _poll_okx(session, proxy_url) -> None:
+    global _funding_rate, _open_interest
+    try:
+        async with session.get(
+            f"{OKX_REST_HOST}/api/v5/public/funding-rate",
+            params={"instId": OKX_SWAP_INST_ID}, proxy=proxy_url,
+        ) as resp:
+            resp.raise_for_status()
+            d = await resp.json()
+        rows = d.get("data") or []
+        if rows and rows[0].get("fundingRate") not in (None, ""):
+            _funding_rate = float(rows[0]["fundingRate"])
+    except Exception as exc:
+        log.debug(f"OKX funding 获取失败: {exc}")
+    try:
+        async with session.get(
+            f"{OKX_REST_HOST}/api/v5/public/open-interest",
+            params={"instId": OKX_SWAP_INST_ID}, proxy=proxy_url,
+        ) as resp:
+            resp.raise_for_status()
+            d = await resp.json()
+        rows = d.get("data") or []
+        # oiCcy = OI in base ccy (BTC), matching Binance's openInterest units.
+        oi_str = (rows[0].get("oiCcy") or rows[0].get("oi")) if rows else None
+        if oi_str not in (None, ""):
+            oi = float(oi_str)
+            _open_interest = oi
+            _oi_history.append((time.time(), oi))
+    except Exception as exc:
+        log.debug(f"OKX OI 获取失败: {exc}")
+
+
+async def _run_rest_poller() -> None:
+    poll = _poll_okx if DERIVATIVES_SOURCE == "okx" else _poll_binance
+    proxy_url = _proxy()
+    timeout = aiohttp.ClientTimeout(total=10)
+    while True:
+        try:
+            async with aiohttp.ClientSession(timeout=timeout) as session:
+                await poll(session, proxy_url)
+        except Exception as exc:
+            log.debug(f"衍生品REST轮询异常: {exc}")
+        await asyncio.sleep(DERIV_REFRESH_SECONDS)
+
+
+def _prune_liquidations() -> None:
+    cutoff = time.time() - max(LIQUIDATION_WINDOW_SECONDS * 4, 300)
+    while _liquidations and _liquidations[0][0] < cutoff:
+        _liquidations.popleft()
+
+
+async def _run_binance_liquidation_ws() -> None:
+    ws_url = f"{FUTURES_WS_HOST}/ws/{FUTURES_SYMBOL.lower()}@forceOrder"
+    proxy_url = _proxy()
+    backoff = 1.0
+    while True:
+        try:
+            if proxy_url:
+                ws_ctx = proxy_connect(ws_url, proxy=Proxy.from_url(proxy_url), ping_interval=20, ping_timeout=10)
+            else:
+                ws_ctx = websockets.connect(ws_url, ping_interval=20, ping_timeout=10)
+            async with ws_ctx as ws:
+                backoff = 1.0
+                log.info("币安爆仓流(forceOrder)已连接。")
+                async for raw in ws:
+                    try:
+                        o = json.loads(raw).get("o", {})
+                        # side S: SELL = a long got liquidated; BUY = a short got liquidated
+                        side = "long" if o.get("S") == "SELL" else "short"
+                        notional = float(o.get("p", 0)) * float(o.get("q", 0))
+                        _liquidations.append((time.time(), side, notional))
+                    except (KeyError, ValueError, TypeError):
+                        continue
+                    _prune_liquidations()
+        except Exception as exc:
+            log.warning(f"爆仓流错误: {exc}。将在 {backoff}s 后重连 …")
+            await asyncio.sleep(backoff)
+            backoff = min(backoff * 2, 30)
+
+
+async def _run_okx_liquidation_ws() -> None:
+    """OKX public 'liquidation-orders' channel (all SWAP; filtered to BTC-USDT).
+    OKX closes idle sockets after 30s, and liquidations are sparse, so we send
+    an app-level 'ping' after 20s of silence instead of relying on WS pings."""
+    proxy_url = _proxy()
+    sub = json.dumps({"op": "subscribe",
+                      "args": [{"channel": "liquidation-orders", "instType": "SWAP"}]})
+    backoff = 1.0
+    while True:
+        try:
+            if proxy_url:
+                ws_ctx = proxy_connect(OKX_WS_PUBLIC, proxy=Proxy.from_url(proxy_url), ping_interval=None)
+            else:
+                ws_ctx = websockets.connect(OKX_WS_PUBLIC, ping_interval=None)
+            async with ws_ctx as ws:
+                await ws.send(sub)
+                backoff = 1.0
+                log.info("OKX 爆仓流(liquidation-orders)已连接。")
+                while True:
+                    try:
+                        raw = await asyncio.wait_for(ws.recv(), timeout=20)
+                    except asyncio.TimeoutError:
+                        await ws.send("ping")          # keepalive within OKX's 30s idle window
+                        continue
+                    if raw == "pong":
+                        continue
+                    msg = json.loads(raw)
+                    for item in msg.get("data") or []:
+                        if item.get("instId") != OKX_SWAP_INST_ID:
+                            continue
+                        for det in item.get("details") or []:
+                            try:
+                                # side sell = long liquidated (system sells); buy = short liquidated
+                                side = "long" if det.get("side") == "sell" else "short"
+                                notional = float(det.get("sz", 0)) * OKX_SWAP_CT_VAL * float(det.get("bkPx", 0))
+                                ts = float(det["ts"]) / 1000.0 if det.get("ts") else time.time()
+                                _liquidations.append((ts, side, notional))
+                            except (KeyError, ValueError, TypeError):
+                                continue
+                    _prune_liquidations()
+        except Exception as exc:
+            log.warning(f"OKX 爆仓流错误: {exc}。将在 {backoff}s 后重连 …")
+            await asyncio.sleep(backoff)
+            backoff = min(backoff * 2, 30)
+
+
+async def start_feed() -> None:
+    if not DERIVATIVES_ENABLED:
+        log.info("衍生品数据已禁用 (DERIVATIVES_ENABLED=false)")
+        return
+    asyncio.create_task(_run_rest_poller(), name="deriv_rest")
+    if DERIVATIVES_SOURCE == "okx":
+        asyncio.create_task(_run_okx_liquidation_ws(), name="deriv_liq_ws")
+    else:
+        asyncio.create_task(_run_binance_liquidation_ws(), name="deriv_liq_ws")
+    log.info(f"衍生品数据流已启动 (source={DERIVATIVES_SOURCE}, funding/OI REST + 爆仓 WS)")

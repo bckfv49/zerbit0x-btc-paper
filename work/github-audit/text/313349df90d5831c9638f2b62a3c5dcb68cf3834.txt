@@ -1,0 +1,491 @@
+# hound-mm-bot
+
+A market-making bot for Polymarket's BTC 5-minute Up/Down binary markets.
+
+The bot quotes both sides of a short-dated binary book as a pure maker, captures the spread on
+matched pairs, and actively manages accumulated inventory so that as little as possible remains
+at settlement.
+
+Its parameters were derived by reverse-engineering a profitable on-chain market maker
+(`0xeb1f…`, "thehound") from public trade history, then reproducing its measured quote
+distances, fill-side ratios, and inventory behaviour.
+
+> **Status: paper trading only.**
+> The system works as designed; it has not been shown to be profitable at live fill rates.
+> Treat paper results as an upper bound, not a forecast. Read
+> [Limitations](#limitations) before committing capital.
+
+---
+
+## Contents
+
+- [Market mechanics](#market-mechanics)
+- [Strategy](#strategy)
+- [Architecture](#architecture)
+- [Getting started](#getting-started)
+- [Configuration](#configuration)
+- [Risk controls](#risk-controls)
+- [Tooling and data output](#tooling-and-data-output)
+- [Results](#results)
+- [Limitations](#limitations)
+- [Development](#development)
+
+---
+
+## Market mechanics
+
+Polymarket lists a new binary market every 5 minutes: *will BTC close the window higher or
+lower than it opened?* Each market has two tokens, **Up** and **Down**.
+
+One identity underpins the entire design:
+
+```
+1 Up + 1 Down = $1.00    regardless of outcome
+```
+
+The winning token redeems at $1.00, the loser at $0.00. Holding one of each is equivalent to
+holding a dollar with no outcome exposure.
+
+Fees are asymmetric, which is what makes a maker-only strategy viable:
+
+| Order type | Fee |
+|---|---|
+| Maker (rests on the book) | **0** |
+| Taker (crosses the spread) | `0.07 × p × (1-p)` — roughly **1.75¢/share** at p = 0.50 |
+
+Since 2026-08-07, these markets settle against a **Chainlink TWAP stream** (30s for 5-minute
+markets), named per market in its description, rather than a spot print.
+
+---
+
+## Strategy
+
+### Revenue model
+
+The bot takes no directional view on BTC. It rests bids below the market and asks above it on
+both tokens, and earns the difference when both sides fill.
+
+The governing metric is **pair cost**:
+
+```
+pairCost = avgBuyPrice + (1 - avgSellPrice)
+profit   = matchedPairs × (1 - pairCost)
+```
+
+A pair cost of 0.95 earns 5¢ per matched pair; 0.99 earns 1¢. Because live adverse selection
+measures 2–3¢, thin-spread conditions are not merely low-margin but negative, which is the
+reason for the [regime gate](#regime-gate).
+
+### Worked example
+
+With the Up book at `bid 0.47 / ask 0.53`:
+
+```
+1. Rest a BUY of Up at 0.47 → filled. Holding 1 Up, paid $0.47.
+2. Rest a SELL of Up at 0.53 → filled. Holding 0 Up, received $0.53.
+
+Result: +$0.06, no fees (both legs were maker orders).
+```
+
+The failure case the rest of the design exists to prevent:
+
+```
+1. Rest a BUY of Up at 0.47 → filled.
+2. BTC falls; the 0.53 ask never fills. The window ends and Down wins.
+
+Result: the Up token redeems at $0.00 → -$0.47.
+```
+
+A single unsold share can erase roughly eight successful round trips. Residual inventory, not
+spread capture, is the primary risk in this strategy.
+
+### Every order is a bid
+
+Because `Up + Down = $1`, selling Up at price `p` is economically identical to buying Down at
+`(1-p)`:
+
+```
+SELL 5 Up @ 0.53   ≡   BUY 5 Down @ 0.47
+```
+
+In the default `USE_SPLIT=false` mode, every order sent to the venue is a bid. There is no
+minting, no `split`/`merge` against the CTF contract, and no gas cost beyond the trades
+themselves.
+
+The bot maintains its books in "Up terms" throughout: a positive position is long Up, a
+negative position is long Down (equivalently, short Up). `liveBroker` maps this to the correct
+token at the wire.
+
+One consequence matters for capital efficiency. A position can be closed two ways, and they
+differ in cash flow:
+
+| Route | Mechanism | Cash effect |
+|---|---|---|
+| Sell held inventory | rest an ask on the Up book | **frees** capital |
+| Bid the opposite leg | rest a bid on the Down book | **commits** capital |
+
+The first recycles the same capital throughout the window; the second consumes the per-market
+budget twice. The bot prefers selling held inventory and bids the opposite leg only when it
+holds nothing to sell.
+
+### Quote ladder
+
+On each requote (every 250 ms) the bot constructs a desired ladder, diffs it against resting
+orders, and cancels or places only the difference.
+
+Three calibrated rules govern the ladder:
+
+1. **Depth.** `LADDER_LEVELS` clips of `CLIP_SHARES` shares per side, stepping one level away
+   from the touch at a time.
+2. **Width tracks the book.** Level spacing scales with the prevailing spread rather than a
+   fixed cent value. The reference maker's mean distance from mid was 1.81¢ on a 1¢ book and
+   5.81¢ on a 4¢ book.
+3. **Asymmetric offsets.** The buy side sits further from the market than the sell side:
+
+```
+buy  price = reservation - step × BUY_OFFSET_MULT     (0.75 — further out)
+sell price = reservation + step × SELL_OFFSET_MULT    (0.25 — closer in)
+```
+
+Selling is the binding constraint: only held inventory can be sold, approximately 61% of
+aggressive flow lifts asks, and accumulating faster than inventory can be offloaded simply
+manufactures residual risk.
+
+### Inventory skew
+
+The ladder is centred on a **reservation price** shifted against current inventory rather than
+on the mid:
+
+```
+reservation = mid - SKEW_PRICE_PER_SHARE × position
+```
+
+As the position grows long, the bid moves away from the market while the ask stays near the
+touch, biasing the book toward reducing inventory.
+
+Example — `mid = 0.50`, `spread = 2¢`, `CLIP_SHARES = 5`, `LADDER_LEVELS = 2`:
+
+```
+Flat (position 0), reservation = 0.500
+    BUY  5 @ 0.485      SELL 5 @ 0.505
+    BUY  5 @ 0.465      SELL 5 @ 0.525
+
+Long 8 Up, reservation = 0.500 - 0.002 × 8 = 0.484
+    BUY  5 @ 0.469      SELL 5 @ 0.489      ← ladder shifted down
+    (buy side tapered to one level)         SELL 5 @ 0.509
+```
+
+Skew has two components, because no single mechanism reproduces both observed signatures:
+
+- **A small price shift.** The reference maker's top-of-ladder distance moved only from
+  -0.58¢ when flat to -1.25¢ when long 12–20. A shift large enough to make the book one-sided
+  by itself would place the bid roughly 5¢ away and take no buy fills at high inventory — yet
+  18.6% of his fills there were still buys.
+- **A level taper.** One-sidedness comes from withdrawing depth on the adding side, not from
+  pricing it out of reach. Levels fall away as inventory approaches `SKEW_ONE_SIDED_AT`, with
+  a floor of one level so the side is thinned rather than removed.
+
+### Window phases
+
+The 300-second window is split in two:
+
+```
+0–170s      ACCUMULATE   quote both sides; build and recycle inventory
+170s        buying stops (BUY_UNTIL_SEC)
+170–300s    OFFLOAD      sell held inventory; cross the book to clear the remainder
+```
+
+Only held inventory can be sold, and a maker ask fills on someone else's schedule. Anything
+purchased late has no runway to find a buyer and becomes a $1/share coin flip at settlement.
+Stopping purchases early guarantees time to flatten rather than relying on it.
+
+During the offload phase, sell size is capped at inventory actually held so the bot never
+opens a fresh short. Without that cap, the resting ladder continues selling past zero and
+rebuilds the settlement risk the offload phase exists to remove.
+
+### Residual inventory
+
+Anything still held at the bell ceases to be inventory and becomes a bet settling at $1.00 or
+$0.00. Three mechanisms address this:
+
+1. **Tightening limits.** Inventory caps ramp down from `SKEW_ONE_SIDED_AT` to
+   `FLATTEN_FLOOR` as the window closes.
+2. **A chasing ask.** Unsold inventory is repriced every `SELL_REPRICE_AFTER_SEC` toward the
+   market, floored at cost + `MIN_SELL_EDGE_CENTS`. After
+   `FLATTEN_FLOOR_BELOW_COST_FROM_SEC` the cost floor is removed entirely, since an unsold
+   share at settlement is worse than one sold at a small loss.
+3. **A taker flatten.** From `FLATTEN_TAKER_FROM_SEC` the bot crosses the book, paying roughly
+   1.75¢/share plus spread to retire a ~50¢/share coin flip.
+
+**The taker flatten cannot be relied on.** Its behaviour is systematically selective:
+
+```
+holding the WINNING side  →  book is deep    →  exit succeeds
+holding the LOSING side   →  book is empty   →  "no orders found to match with FAK order"
+```
+
+Nobody bids for a share about to be worth zero, and the venue rejects orders below $1 of
+value outright. The flatten therefore succeeds on winners and leaves losers behind — not
+because the market is adversarial, but because only the losers survive to settlement.
+
+No guaranteed exit exists on this venue. The only real control over residual risk is avoiding
+the position in the first place: smaller clips, fewer levels, an earlier cutoff.
+
+### Regime gate
+
+`MIN_RANGE_CENTS` (live default: 3) requires the mid to have moved at least N cents over the
+last `RANGE_WINDOW_SEC` before the bot quotes at all.
+
+At the touch, `pairCost = 1 - spread`. A 1¢ spread offers 1¢ per pair, which measured adverse
+selection of 2–3¢ consumes entirely. Observing the market is always free; only acting on it is
+gated.
+
+---
+
+## Architecture
+
+```
+                     Binance / Chainlink TWAP           Polymarket CLOB
+                              |                          |          |
+                              v                          v          v
+                        markets.ts               bookFeed.ts   userFeed.ts
+                    (window discovery,          (order book,    (our fills)
+                     token ids, TWAP name)       REST + WS)
+                              |                          |          |
+                              +--------------+-----------+----------+
+                                             v
+                                        engine.ts
+                          (window lifecycle, position, P&L, kill switches,
+                           chain reconciliation, settlement)
+                                             |
+                              +--------------+--------------+
+                              v                             v
+                        quoting.ts                    paperBroker.ts
+                    (ladder construction,          liveBroker.ts / liveClob.ts
+                     skew, taper, caps)              (order placement, flatten)
+                                                            |
+                                                     chainPosition.ts / ctf.ts
+                                                    (on-chain truth, redemption)
+```
+
+| Module | Responsibility |
+|---|---|
+| `engine.ts` | Window lifecycle, position and cash ledger, kill switches, settlement, reconciliation |
+| `quoting.ts` | Pure function: book state + inventory → desired ladder. No I/O, fully testable |
+| `bookFeed.ts` | Order book. REST-authoritative (400 ms poll), with WS for latency only |
+| `userFeed.ts` | Our fills via the authenticated user WS. Subscribes by `conditionId`, extracts only our own `maker_orders[]` slice, dedupes on `tradeId:makerOrderId` |
+| `liveBroker.ts` | Live order placement, cancel/replace diffing, inventory-aware sell routing, flatten |
+| `paperBroker.ts` | Simulated fills with queue modelling, latency, and taker fees on flatten |
+| `chainPosition.ts` | On-chain ERC1155 balances — the authority the engine reconciles against |
+| `ctf.ts` | Split / merge / redeem via the relayer (`@polymarket/client`, signature type 3) |
+| `server.ts` + `public/` | Live dashboard: P&L, fills, position, strategy scorecard |
+
+**Why the book feed is REST-authoritative.** The market WS was observed lagging 6¢ while its
+freshness check still reported healthy, and freezing for 10+ seconds without a keepalive PING.
+Layering WS deltas onto REST snapshots produced crossed books (bid 0.38 / ask 0.35), so REST
+is now the sole source of depth and WS depth is ignored while REST is healthy.
+
+---
+
+## Getting started
+
+Requires Node 18+ and a `.env` file (copy from `.env.example`).
+
+```bash
+npm install
+npm run typecheck
+```
+
+### Paper
+
+```bash
+./run.sh start            # PAPER, :8796, data/
+./run.sh paper3           # PAPER, no-split variant, :8799, data-paper3/
+./run.sh status
+./run.sh stop
+```
+
+Dashboard: `http://localhost:8796`.
+
+### Live preflight
+
+Both steps are mandatory before arming live:
+
+```bash
+npx tsx src/scripts/audit.ts     # invariant check — limits, settlement identity, venue rules
+./run.sh probe                   # zero-risk preflight; places nothing fillable
+```
+
+### Live
+
+Live mode requires explicit confirmation so it cannot be armed by a stray restart, a
+shell-history recall, or a supervisor loop:
+
+```bash
+I_UNDERSTAND_THIS_IS_REAL_MONEY=yes ./run.sh live
+./run.sh stop-live
+```
+
+Dashboard: `http://localhost:8797`. **This trades real money.**
+
+`run.sh` is scoped by pidfile and verifies `/proc/<pid>/cwd` before terminating anything —
+other bots in this repo share the same `tsx src/index.ts` command line, so a broad `pkill -f`
+would stop all of them.
+
+---
+
+## Configuration
+
+All settings are environment variables with defaults in `src/config.ts`, which documents the
+reasoning behind each value. The most significant:
+
+### Strategy
+
+| Variable | Default | Meaning |
+|---|---|---|
+| `ASSET` / `INTERVAL_MINUTES` | `btc` / `5` | Market series to trade |
+| `USE_SPLIT` | `false` | `false` = every order is a bid, no minting |
+| `CLIP_SHARES` | `6` | Shares per ladder level (venue minimum is 5) |
+| `LADDER_LEVELS` | `2` | Levels per side; `LEVELS × CLIP` can fill at once |
+| `LADDER_SPREAD_MULT` | `1.0` | Level spacing as a multiple of book spread |
+| `BUY_OFFSET_MULT` | `0.75` | Buy-side distance from reservation |
+| `SELL_OFFSET_MULT` | `0.25` | Sell-side distance from reservation |
+| `SKEW_PRICE_PER_SHARE` | `0.002` | Reservation shift per share of inventory |
+| `SKEW_ONE_SIDED_AT` | `8` | Inventory at which the adding side is fully tapered |
+| `MIN_RANGE_CENTS` | `0` (live: `3`) | Minimum recent mid movement before quoting |
+
+### Window timing
+
+| Variable | Default | Meaning |
+|---|---|---|
+| `QUOTE_FROM_SEC` / `QUOTE_TO_SEC` | `0` / `300` | Quoting window |
+| `BUY_UNTIL_SEC` | `170` | Buying stops; offload phase begins |
+| `FLATTEN_FROM_SEC` | `170` | Flattening begins |
+| `FLATTEN_TAKER_FROM_SEC` | `170` | Crossing begins (equal value = no maker grace period) |
+| `FLATTEN_COOLDOWN_SEC` | `8` | Minimum gap between crossings |
+| `FLATTEN_FLOOR_BELOW_COST_FROM_SEC` | `270` | Ask may price below cost basis after this |
+| `SELL_REPRICE_AFTER_SEC` | `20` | Chase interval for unsold inventory |
+
+### Risk
+
+| Variable | Default | Meaning |
+|---|---|---|
+| `MAX_POSITION_SOFT` / `_HARD` | `2` / `5` | Strategy inventory limits |
+| `MAX_LIVE_POSITION` | `12` | Safety halt threshold |
+| `MAX_WINDOW_LOSS_USD` | `8` | Window-level halt |
+| `MAX_DAILY_LOSS_USD` | `25` | Session halt and equity drawdown cap |
+| `MAX_SPEND_PER_MARKET_USD` | `75` | Hard capital ceiling per window |
+| `RECONCILE_QUIET_SEC` | `20` | Quiet period before an on-chain balance is believed |
+
+> **Sizing interacts with the safety cap.** `LADDER_LEVELS × CLIP_SHARES` shares can fill in a
+> single sweep before the bot can cancel. At `2 × 5 = 10`, a position starting at +3 can reach
+> 13 and trip a `MAX_LIVE_POSITION` of 12 with no malfunction involved. Either raise the cap
+> to reflect true maximum exposure or reduce `LADDER_LEVELS` — the latter also halves the
+> residual that can be left held.
+
+---
+
+## Risk controls
+
+**Two-tier kill switch.** Window-level breaches (position, window loss, exposure) halt the
+current window and resume at the next. Session-level breaches (daily loss, equity drawdown)
+stand the bot down entirely.
+
+**Halts flatten on exit.** Standing down previously cancelled all orders and stopped, pinning
+held inventory into settlement. Since the window that trips the kill switch carries the most
+risk, cancelling its orders removed the only mechanism still reducing that risk. Flattening
+only reduces exposure, so it runs after a halt.
+
+**Equity drawdown requires two readings.** Equity is cash plus tokens gathered across several
+RPC calls. Mid-settlement, tokens are burned before the payout lands, so a reading in that gap
+reports a deficit that does not exist. A real drawdown persists to the next reading; a
+settlement artifact does not.
+
+**Persistence across restarts.** Daily P&L (`daypnl.json`) and the equity baseline
+(`equity-baseline.json`) are written to disk. Held only in memory, every restart granted the
+bot a fresh $25 of loss budget.
+
+**Chain reconciliation with a quiet period.** On-chain balances are authoritative but lagging —
+an ERC1155 balance changes only once a trade settles, seconds after the engine books the fill.
+The reconciler refuses to read while a flatten is in flight or within `RECONCILE_QUIET_SEC` of
+any fill, requires the same-sign disagreement twice, and applies the result as a delta so fills
+landing mid-RPC survive the correction.
+
+**Startup guard.** The bot refuses to start when `CLIP_SHARES < MIN_ORDER_SIZE`, since every
+order would be rejected by the venue.
+
+**Venue rules enforced pre-send.** Marketable orders require price in `0.01–0.99`, value
+`>= $1`, and at most 2dp on dollars / 4dp on shares. Size is floored to held quantity, never
+rounded up, and size is never padded to reach the $1 minimum — padding replaces a small
+residual with a larger opposite one.
+
+---
+
+## Tooling and data output
+
+| Script | Purpose |
+|---|---|
+| `src/scripts/audit.ts` | Pre-arm invariant check: limit ordering, settlement identity, flatten venue rules, persistence, regime gate |
+| `src/scripts/probe.ts` | Zero-risk live preflight; verifies auth, signing, and venue acceptance |
+| `src/scripts/sweep.ts` | Scans recent windows for unredeemed tokens and redeems them without arming trading |
+| `src/scripts/compareLivePaper.ts` | Side-by-side live vs paper comparison with issue detection |
+| `src/scripts/validate.ts` | Replays recorded windows against the quoting logic |
+| `src/scripts/skewcheck.ts` | Measures realised inventory skew against the reference maker's |
+
+Per-window results are appended to `<DATA_DIR>/windows.jsonl`, one JSON record per window with
+fills, turnover, `finalPos`, `pnlExRedeem`, `redeemProceeds`, `winner`, and an `agg` block of
+quote statistics.
+
+> **Reading `windows.jsonl` correctly.** A window whose winner is not yet known is written
+> provisionally and rewritten once resolved, so the same `slug` can appear twice — keep the
+> last record per slug. `pnlExRedeem` excludes the value of inventory still held, so it is
+> negative by construction for any window ending long; it is a cash-flow figure, not trading
+> profit.
+
+---
+
+## Results
+
+Paper trading only.
+
+| Configuration | Windows | P&L / window |
+|---|---|---|
+| No-split, maker-only exit | 67 | **+$3.05** |
+| No-split, taker flatten from 170s | 12 | **+$0.31** |
+
+The taker flatten costs roughly 90% of paper's edge, for two measured reasons: the bot goes
+silent after 180s once inventory is cleared (0% of fills land in the final two minutes), and
+crossing the spread raises `pairCost` from 0.9535 to 0.9956 — reducing edge per pair from
+4.65¢ to 0.44¢.
+
+---
+
+## Limitations
+
+1. **No demonstrated edge at live fill rates.** Paper fills whenever price touches a quote; a
+   real book fills only when someone chooses to trade against you, behind everyone already in
+   the queue. Queue position is the binding constraint. Paper results are an upper bound.
+2. **The exit cannot be guaranteed.** Losing inventory is unsellable at any price because the
+   book empties. Repricing, chasing, and fee-paying do not change this.
+3. **Reporting understates losses.** Flatten cost and churn do not reach the window ledger, so
+   `cumPnl` reads better than the wallet does. Trust the on-chain equity figure.
+4. **Winner resolution sometimes fails.** Gamma `outcomePrices` is the primary source with the
+   CLOB as backstop, but windows still settle as `winner: null` and are booked without their
+   redemption leg. `reconcile()` retries every 60s.
+5. **Redeem calls frequently error** with "No market found for condition". These are benign —
+   the position resolves to cash regardless — but they make logs noisy.
+6. **Single asset and interval per process.** Running BTC and ETH requires two processes with
+   separate ports and data directories.
+
+---
+
+## Development
+
+```bash
+npm run typecheck                  # tsc --noEmit — must be clean before any run
+npx tsx src/scripts/audit.ts       # invariants — must pass before arming live
+```
+
+`src/config.ts` serves as the design document. Nearly every constant carries a comment
+explaining what was measured, what was tried, and what failed, including the live incidents
+that produced each guard. Read it before changing a value.

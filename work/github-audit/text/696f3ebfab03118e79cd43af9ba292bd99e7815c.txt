@@ -1,0 +1,25 @@
+node_modules
+.env
+.env.local
+.env.secrets
+.env.polymarket.generated
+.pip-cache/
+.npm-cache/
+*.db
+
+# Build/cache
+.next/
+__pycache__/
+*.py[cod]
+
+# IDE
+.idea/
+
+# Local runtime artifacts
+bot.log
+backtest_report.txt
+ml_artifacts/*.pkl
+feature_1s.csv
+catboost_info/
+.runtime/
+rust_order/target/

@@ -1,0 +1,43 @@
+"""
+Module 6 — Regime Detection.
+
+Classifies the current market environment so the decision engine can demand a
+different edge in different conditions (and refuse to trade some outright).
+
+  TREND    — ADX ≥ REGIME_TREND_ADX               → easier threshold
+  RANGE    — ADX ≤ REGIME_CHOP_ADX                 → harder threshold
+  NORMAL   — in between
+  EXTREME  — ATR% ≥ REGIME_EXTREME_ATR_PCT          → hard skip (too wild)
+  ILLIQUID — Polymarket book depth < min           → hard skip (can't fill)
+
+Returns (regime_name, threshold_multiplier|None, details). A None multiplier
+means "do not trade in this regime".
+"""
+from typing import Optional
+
+from features.engine import FeatureVector
+from config import (
+    REGIME_TREND_ADX,
+    REGIME_CHOP_ADX,
+    REGIME_EXTREME_ATR_PCT,
+    REGIME_ILLIQUID_MIN_DEPTH,
+    REGIME_THRESHOLD_MULT,
+)
+
+
+def classify(fv: FeatureVector, pm_book_depth: float) -> tuple[str, Optional[float], dict]:
+    details = {"adx": fv.adx, "atr_pct": fv.atr_pct, "pm_depth": pm_book_depth}
+
+    # Hard skips first.
+    if pm_book_depth < REGIME_ILLIQUID_MIN_DEPTH:
+        return "ILLIQUID", REGIME_THRESHOLD_MULT["ILLIQUID"], details
+    if fv.atr_pct >= REGIME_EXTREME_ATR_PCT:
+        return "EXTREME", REGIME_THRESHOLD_MULT["EXTREME"], details
+
+    if fv.adx >= REGIME_TREND_ADX:
+        regime = "TREND"
+    elif fv.adx <= REGIME_CHOP_ADX:
+        regime = "RANGE"
+    else:
+        regime = "NORMAL"
+    return regime, REGIME_THRESHOLD_MULT[regime], details

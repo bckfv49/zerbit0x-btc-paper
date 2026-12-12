@@ -1,0 +1,286 @@
+"""
+Polymarket data layer for the BTC 15-min Up/Down market.
+
+  1. Market scanner — finds active `btc-updown-15m-{window_start}` markets via
+     the Gamma REST API (window = 900s, resolved by Chainlink BTC/USD).
+  2. Order-book fetcher — CLOB REST /book (bid/ask depth) per token.
+  3. User-P&L fetcher — Polymarket's own cumulative P&L series (dashboard).
+
+Order books are polled over REST at the main-loop cadence (Polymarket CLOB has
+limited WS book support). Adapted from the 5m bot; the only structural change
+is the 900s window + 15m slug.
+"""
+import asyncio
+import json as _json
+import logging
+import time
+import urllib.request
+from dataclasses import dataclass
+from typing import Optional
+
+import aiohttp
+from aiohttp_socks import ProxyConnector
+
+from config import (
+    GAMMA_HOST,
+    POLYMARKET_HOST,
+    USER_PNL_HOST,
+    MARKET_MIN_VOLUME_USD,
+    MARKET_DURATION_SECONDS,
+    MARKET_SLUG_PREFIX,
+    SCANNER_POLL_INTERVAL,
+    SCANNER_WINDOW_OFFSETS,
+    DEPTH_LEVELS_TO_CHECK,
+    PROXY_ENABLED,
+)
+
+log = logging.getLogger(__name__)
+
+_DEFAULT_HEADERS = {
+    "User-Agent": ("Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) "
+                   "AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36"),
+    "Accept": "application/json",
+    "Accept-Encoding": "gzip, deflate",
+    "Accept-Language": "en-US,en;q=0.9",
+    "Referer": "https://polymarket.com/",
+    "Origin": "https://polymarket.com",
+}
+
+
+def _get_proxy_url() -> Optional[str]:
+    if not PROXY_ENABLED:
+        return None
+    proxies = urllib.request.getproxies()
+    return proxies.get("https") or proxies.get("http")
+
+
+def create_session() -> aiohttp.ClientSession:
+    proxy_url = _get_proxy_url()
+    timeout = aiohttp.ClientTimeout(total=10, connect=5)
+    if proxy_url:
+        connector = ProxyConnector.from_url(proxy_url, limit=20, enable_cleanup_closed=True, force_close=True)
+        return aiohttp.ClientSession(connector=connector, headers=_DEFAULT_HEADERS, timeout=timeout)
+    return aiohttp.ClientSession(
+        connector=aiohttp.TCPConnector(limit=20, enable_cleanup_closed=True, keepalive_timeout=15),
+        headers=_DEFAULT_HEADERS, timeout=timeout,
+    )
+
+
+@dataclass
+class BookLevel:
+    price: float
+    size: float
+
+
+@dataclass
+class OrderBook:
+    token_id: str
+    fetched_at: float
+    bids: list[BookLevel]
+    asks: list[BookLevel]
+    tick_size: Optional[str] = None
+    min_order_size: Optional[float] = None
+    neg_risk: Optional[bool] = None
+
+    @property
+    def best_bid(self) -> Optional[float]:
+        return self.bids[0].price if self.bids else None
+
+    @property
+    def best_ask(self) -> Optional[float]:
+        return self.asks[0].price if self.asks else None
+
+    @property
+    def mid(self) -> Optional[float]:
+        if self.best_bid and self.best_ask:
+            return (self.best_bid + self.best_ask) / 2
+        return None
+
+    @property
+    def spread(self) -> Optional[float]:
+        if self.best_bid and self.best_ask:
+            return self.best_ask - self.best_bid
+        return None
+
+    def total_depth(self, levels: int = DEPTH_LEVELS_TO_CHECK) -> float:
+        return sum(l.size for l in self.bids[:levels]) + sum(l.size for l in self.asks[:levels])
+
+    def imbalance(self, levels: int = DEPTH_LEVELS_TO_CHECK) -> float:
+        """[-1,+1]: + = bid-heavy (demand/support → bullish for this token)."""
+        ask_vol = sum(l.size for l in self.asks[:levels])
+        bid_vol = sum(l.size for l in self.bids[:levels])
+        total = ask_vol + bid_vol
+        return (bid_vol - ask_vol) / total if total else 0.0
+
+
+@dataclass
+class MarketInfo:
+    market_id: str
+    question: str
+    yes_token_id: str          # "Up" token
+    no_token_id: str           # "Down" token
+    end_timestamp: float
+    volume_usd: float
+
+    @property
+    def elapsed_seconds(self) -> float:
+        remaining = self.end_timestamp - time.time()
+        return max(0.0, MARKET_DURATION_SECONDS - remaining)
+
+    @property
+    def remaining_seconds(self) -> float:
+        return max(0.0, self.end_timestamp - time.time())
+
+    @property
+    def is_active(self) -> bool:
+        return self.remaining_seconds > 0
+
+
+_active_markets: dict[str, MarketInfo] = {}
+
+
+def get_active_markets() -> dict[str, MarketInfo]:
+    return dict(_active_markets)
+
+
+async def _fetch_active_markets(session: aiohttp.ClientSession) -> None:
+    global _active_markets
+    now = time.time()
+    base = int(now // MARKET_DURATION_SECONDS) * MARKET_DURATION_SECONDS
+    candidates = [base + off * MARKET_DURATION_SECONDS for off in SCANNER_WINDOW_OFFSETS]
+    found: dict[str, MarketInfo] = {}
+
+    for window_ts in candidates:
+        slug = f"{MARKET_SLUG_PREFIX}{window_ts}"
+        try:
+            async with session.get(f"{GAMMA_HOST}/markets", params={"slug": slug},
+                                   timeout=aiohttp.ClientTimeout(total=10)) as resp:
+                resp.raise_for_status()
+                data = await resp.json()
+        except Exception as exc:
+            log.debug(f"Gamma接口请求失败 {slug}: {exc}")
+            continue
+
+        markets_list = data if isinstance(data, list) else data.get("markets", [])
+        if not markets_list:
+            continue
+        m = markets_list[0]
+        if m.get("closed") or not m.get("active", True):
+            continue
+        try:
+            token_ids = _json.loads(m.get("clobTokenIds") or "[]")
+        except Exception:
+            continue
+        if len(token_ids) < 2:
+            continue
+
+        end_ts = window_ts + MARKET_DURATION_SECONDS
+        remaining = end_ts - now
+        elapsed = now - window_ts
+        if remaining <= 5 or elapsed < 0:
+            continue
+
+        market_id = m.get("conditionId") or m.get("id", "")
+        found[market_id] = MarketInfo(
+            market_id=market_id,
+            question=m.get("question", slug),
+            yes_token_id=token_ids[0],   # Up ≡ YES
+            no_token_id=token_ids[1],    # Down ≡ NO
+            end_timestamp=end_ts,
+            volume_usd=float(m.get("volume") or 0),
+        )
+
+    still_active = {k: v for k, v in _active_markets.items() if v.is_active}
+    still_active.update(found)
+    _active_markets = still_active
+    log.debug(f"市场扫描: {len(found)} 新增/更新, {len(_active_markets)} 活跃")
+
+
+async def run_scanner(session: aiohttp.ClientSession) -> None:
+    while True:
+        try:
+            await _fetch_active_markets(session)
+        except (ConnectionResetError, aiohttp.ClientError, OSError) as exc:
+            log.warning(f"市场扫描网络异常: {exc}")
+        await asyncio.sleep(SCANNER_POLL_INTERVAL)
+
+
+async def fetch_order_book(session: aiohttp.ClientSession, token_id: str) -> Optional[OrderBook]:
+    if not token_id:
+        return None
+    url = f"{POLYMARKET_HOST}/book"
+    params = {"token_id": token_id}
+    data = None
+    last_err = None
+    attempts = 0
+    while attempts < 3:
+        attempts += 1
+        try:
+            async with session.get(url, params=params, timeout=aiohttp.ClientTimeout(total=8)) as resp:
+                if resp.status == 200:
+                    data = await resp.json()
+                    break
+                body = (await resp.text())[:200].replace("\n", " ").strip()
+                last_err = f"HTTP {resp.status} cf-ray={resp.headers.get('CF-RAY','-')} body={body!r}"
+                if resp.status != 403 and resp.status < 500:
+                    break
+        except Exception as exc:
+            last_err = f"{type(exc).__name__}: {exc}"
+        if data is None and attempts < 3:
+            await asyncio.sleep(0.4 * attempts)
+
+    if data is None:
+        log.warning(f"订单簿获取失败 {token_id[:12]}… — {last_err}")
+        return None
+
+    def parse_levels(raw: list) -> list[BookLevel]:
+        out = []
+        for e in raw:
+            try:
+                out.append(BookLevel(price=float(e["price"]), size=float(e["size"])))
+            except (KeyError, ValueError):
+                continue
+        return out
+
+    bids = sorted(parse_levels(data.get("bids", [])), key=lambda x: x.price, reverse=True)[:DEPTH_LEVELS_TO_CHECK]
+    asks = sorted(parse_levels(data.get("asks", [])), key=lambda x: x.price)[:DEPTH_LEVELS_TO_CHECK]
+
+    min_order_size = None
+    if data.get("min_order_size") is not None:
+        try:
+            min_order_size = float(data["min_order_size"])
+        except (TypeError, ValueError):
+            pass
+
+    return OrderBook(token_id=token_id, fetched_at=time.time(), bids=bids, asks=asks,
+                     tick_size=data.get("tick_size"), min_order_size=min_order_size,
+                     neg_risk=data.get("neg_risk"))
+
+
+async def fetch_both_books(session: aiohttp.ClientSession, market: MarketInfo):
+    return await asyncio.gather(
+        fetch_order_book(session, market.yes_token_id),
+        fetch_order_book(session, market.no_token_id),
+    )
+
+
+async def fetch_user_pnl_series(session: aiohttp.ClientSession, address: str,
+                                interval: str = "all", fidelity: str = "1h") -> Optional[list[dict]]:
+    if not address:
+        return None
+    try:
+        async with session.get(f"{USER_PNL_HOST}/user-pnl",
+                               params={"user_address": address, "interval": interval, "fidelity": fidelity},
+                               timeout=aiohttp.ClientTimeout(total=10)) as resp:
+            if resp.status != 200:
+                return None
+            data = await resp.json()
+    except Exception:
+        return None
+    series = []
+    for pt in data if isinstance(data, list) else []:
+        try:
+            series.append({"t": int(pt["t"]), "v": round(float(pt["p"]), 4)})
+        except (KeyError, TypeError, ValueError):
+            continue
+    return series

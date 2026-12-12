@@ -1,0 +1,65 @@
+#!/bin/bash
+DIR="$(cd "$(dirname "$0")" && pwd)"
+cd "$DIR"
+
+SUMMARY="logs/crosstest_summary_v2.csv"
+TRADES="logs/crosstest_trades_v2.csv"
+BOOK="logs/book_snapshots.csv"
+BOT_TRADES="logs/trades.csv"
+REPORT="logs/report_$(date +%Y%m%d).md"
+
+if [ ! -f "$SUMMARY" ]; then
+  echo "No crosstest summary found. Test may not be running."
+  exit 1
+fi
+
+WINDOWS=$(tail -n +2 "$TRADES" 2>/dev/null | cut -d',' -f2 | sort -u | wc -l | tr -d ' ')
+TOTAL_TRADES=$(tail -n +2 "$TRADES" 2>/dev/null | wc -l | tr -d ' ')
+
+PROMPT="You are analyzing the results of a 4-day live cross-variable test of a Polymarket BTC 5-min up/down trading bot. This test ran 80 parameter combinations on real market data with realistic fill modeling (maker orders only fill when ask drops to bid price) and proper fee accounting (makers=0 fee, takers=p*(1-p)*0.10).
+
+Here is the summary of all 80 parameter combos (sorted by PnL):
+
+$(cat "$SUMMARY")
+
+Total unique windows tested: $WINDOWS
+Total trade rows logged: $TOTAL_TRADES
+
+Here are the last 50 individual trades from the best-performing combo:
+$(head -1 "$TRADES" && grep "$(head -2 "$SUMMARY" | tail -1 | cut -d',' -f1)," "$TRADES" | tail -50)
+
+Fill rate breakdown:
+$(tail -n +2 "$TRADES" | awk -F',' '{filled[$16]++} END {for (k in filled) print k": "filled[k]}')
+
+Order type breakdown:
+$(tail -n +2 "$TRADES" | awk -F',' '{type[$7]++} END {for (k in type) print k": "type[k]}')
+
+$(if [ -f "$BOT_TRADES" ]; then echo "Dual-strategy paper trading results:"; cat "$BOT_TRADES"; fi)
+
+Please provide a concise report covering:
+1. FILL RATE REALITY: What % of maker orders actually filled? How does this change the expected returns?
+2. TOP 5 COMBOS: After accounting for fills and fees, which parameter combos are actually profitable? Include win rate, fill rate, net PnL, and avg return per trade.
+3. FEE IMPACT: How much did fees cost across taker vs maker trades?
+4. RECOMMENDED STRATEGY: Based on this data, what parameters should the bot use? Is the edge real or was the earlier test an illusion?
+5. BANKROLL RECOMMENDATION: Given the realistic PnL numbers, how much capital is needed and what weekly return is realistic?
+6. GO/NO-GO: Should this bot go live with real money? Be honest.
+
+Format as markdown. Be direct, no fluff."
+
+RESULT=$(claude -p "$PROMPT" 2>&1)
+
+cat > "$REPORT" << HEADER
+# BTC Bot Cross-Test Report - $(date +%Y-%m-%d)
+
+Generated automatically after 4-day test period.
+Windows: $WINDOWS | Trade rows: $TOTAL_TRADES
+
+---
+
+$RESULT
+HEADER
+
+echo "Report saved to $REPORT"
+echo ""
+echo "=== SUMMARY ==="
+echo "$RESULT"

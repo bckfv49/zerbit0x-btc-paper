@@ -1,0 +1,122 @@
+"""
+Module 3 — Fair Probability Model.
+
+Outputs P(BTC up over the next 15 min) ∈ [0,1] from a FeatureVector.
+
+Phase 1 is a TRANSPARENT HEURISTIC: a logistic blend of a handful of z-scored
+features (weights in config.FAIRPROB_WEIGHTS). It is intentionally simple and
+interpretable — its job is to make the whole pipeline runnable and to let the
+recorder accumulate (features → outcome) training data, NOT to be the final
+alpha source.
+
+Phase 2 swaps in a trained LightGBM model behind the SAME `predict()`
+interface: load a serialized booster, feed it `fv.to_dict()`, return the
+probability. Nothing downstream (edge/decision/sizing) changes. The
+`FairProbabilityModel` class + `get_model()` singleton exist precisely so that
+swap is a one-file change.
+"""
+import logging
+import math
+import os
+from typing import Optional
+
+from features.engine import FeatureVector
+from config import (
+    FAIRPROB_BIAS, FAIRPROB_WEIGHTS, FAIRPROB_MARKET_SHRINKAGE,
+    FAIRPROB_MODEL_PATH, FAIRPROB_FORCE_HEURISTIC,
+)
+
+log = logging.getLogger(__name__)
+
+
+def _sigmoid(x: float) -> float:
+    if x < -60:
+        return 0.0
+    if x > 60:
+        return 1.0
+    return 1.0 / (1.0 + math.exp(-x))
+
+
+# Rough per-feature scale factors to bring raw feature magnitudes into a
+# ~unit range before applying logit weights (a stand-in for the z-scoring a
+# trained model learns implicitly). Tuned by inspection, not fitted — Phase 2
+# makes these obsolete.
+_FEATURE_SCALE = {
+    "momentum_5m": 400.0,       # a 0.25% 5m move → ~1.0
+    "momentum_15m": 250.0,
+    "ema_slope": 800.0,
+    "vwap_distance": 300.0,
+    "rsi_centered": 1.0,        # already ∈ [-1,1]
+    "ob_imbalance_spot": 1.0,   # already ∈ [-1,1]
+    "trade_imbalance": 1.0,     # already ∈ [-1,1]
+    "funding_rate": 2000.0,     # funding ~0.0001 → 0.2
+    "oi_change": 20.0,
+}
+
+
+class FairProbabilityModel:
+    """Phase 1 heuristic implementation. Replace the body of `predict()` with a
+    LightGBM inference call in Phase 2; keep the signature identical."""
+
+    kind = "heuristic-logistic-v1"
+
+    def predict(self, fv: FeatureVector, market_prob: Optional[float] = None) -> dict:
+        """Return {prob_up, logit, kind, shrunk_toward_market}. `market_prob`
+        (the market's own implied P(up)) is used only for shrinkage, so a thin
+        feature set doesn't produce an over-confident fair value."""
+        logit = FAIRPROB_BIAS
+        contributions = {}
+        for name, weight in FAIRPROB_WEIGHTS.items():
+            raw = getattr(fv, name, 0.0)
+            scale = _FEATURE_SCALE.get(name, 1.0)
+            scaled = max(-3.0, min(3.0, raw * scale))   # clamp extreme inputs
+            contrib = weight * scaled
+            logit += contrib
+            contributions[name] = round(contrib, 4)
+
+        prob = _sigmoid(logit)
+
+        # Shrinkage: blend toward the market's implied prob. With low feature
+        # completeness we trust the model less, so shrink harder.
+        shrunk = prob
+        if market_prob is not None:
+            conf = max(0.0, min(1.0, fv.completeness))
+            alpha = FAIRPROB_MARKET_SHRINKAGE + (1 - conf) * (1 - FAIRPROB_MARKET_SHRINKAGE)
+            alpha = min(0.9, alpha)
+            shrunk = (1 - alpha) * prob + alpha * market_prob
+
+        return {
+            "prob_up": round(shrunk, 4),
+            "prob_up_raw": round(prob, 4),
+            "logit": round(logit, 4),
+            "kind": self.kind,
+            "contributions": contributions,
+        }
+
+
+_model = None
+
+
+def get_model():
+    """Return the active fair-probability model. Prefers a trained LightGBM
+    artifact (Phase 2) when present + importable; otherwise the Phase-1
+    heuristic. The whole downstream pipeline only relies on `.predict()` and
+    `.kind`, so this swap is transparent."""
+    global _model
+    if _model is not None:
+        return _model
+
+    if not FAIRPROB_FORCE_HEURISTIC and os.path.exists(FAIRPROB_MODEL_PATH):
+        try:
+            from model.lgbm_model import LightGBMModel
+            _model = LightGBMModel()
+            return _model
+        except ImportError:
+            log.warning("发现已训练模型但 lightgbm 未安装 — 回退到启发式。"
+                        "安装 lightgbm 后重启即可启用 (pip install lightgbm)。")
+        except Exception as exc:
+            log.warning(f"加载 LightGBM 模型失败，回退到启发式: {exc}")
+
+    _model = FairProbabilityModel()
+    log.info(f"Fair-probability 模型已加载: {_model.kind} (启发式)")
+    return _model

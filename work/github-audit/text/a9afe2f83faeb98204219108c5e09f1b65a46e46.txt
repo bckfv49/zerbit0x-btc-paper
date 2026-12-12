@@ -1,0 +1,8 @@
+__pycache__/
+*.pyc
+state/
+state_*/
+livetest_*.txt
+ft_*.txt
+.venv/
+venv/

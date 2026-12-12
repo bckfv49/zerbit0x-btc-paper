@@ -1,0 +1,62 @@
+"""
+Module 5 — Order Flow (Polymarket book microstructure).
+
+Phase 1 is RULE-BASED: given the order book for the side we intend to take, it
+confirms or vetoes the entry based on:
+  - book imbalance toward our side (demand/support present?)
+  - best-side depth (can we actually get filled?)
+  - spread (is the book healthy, not a dead/wide market?)
+
+⚠️ Phase 3 (Model B — Market Flow) will REPLACE the heart of this module: instead
+of a static snapshot judgement it will predict the prediction-market price's
+short-horizon (30–120s) move from cancel-speed / sweep / book-recovery
+dynamics, and drive "buy now vs wait" timing. That needs sub-second book
+snapshots (see README) which the Phase 1 ~2s REST polling can't provide — so
+the richer signals are intentionally NOT computed here yet. This rule-based
+gate is the placeholder that keeps the pipeline honest until then.
+"""
+from dataclasses import dataclass
+
+from feeds.polymarket_clob import OrderBook
+from config import (
+    ORDERFLOW_IMBALANCE_CONFIRM,
+    ORDERFLOW_MIN_DEPTH_SHARES,
+    ORDERFLOW_MAX_SPREAD,
+)
+
+
+@dataclass
+class OrderFlowResult:
+    confirmed: bool
+    imbalance: float          # book imbalance toward our side [-1,1]
+    best_depth: float
+    spread: float
+    reason: str
+
+
+def check(side: str, side_book: OrderBook) -> OrderFlowResult:
+    if side_book is None or side_book.best_ask is None or side_book.best_bid is None:
+        return OrderFlowResult(False, 0.0, 0.0, 0.0, "盘口缺失")
+
+    spread = side_book.spread or 1.0
+    if spread > ORDERFLOW_MAX_SPREAD:
+        return OrderFlowResult(False, 0.0, 0.0, spread,
+                               f"价差过宽 {spread:.3f} > {ORDERFLOW_MAX_SPREAD}")
+
+    # We are BUYING this token, so we consume asks; require enough ask-side
+    # depth at the top to fill.
+    best_depth = side_book.asks[0].size if side_book.asks else 0.0
+    if best_depth < ORDERFLOW_MIN_DEPTH_SHARES:
+        return OrderFlowResult(False, side_book.imbalance(), best_depth, spread,
+                               f"盘口深度不足 {best_depth:.0f} < {ORDERFLOW_MIN_DEPTH_SHARES}")
+
+    # Book imbalance: + means bid-heavy (demand supports this token going up),
+    # which confirms a buy. Slightly negative is tolerated; strongly ask-heavy
+    # (supply overhang pushing the token down) vetoes.
+    imb = side_book.imbalance()
+    if imb < -ORDERFLOW_IMBALANCE_CONFIRM:
+        return OrderFlowResult(False, imb, best_depth, spread,
+                               f"盘口失衡不利 {imb:+.2f} (卖压占优)")
+
+    return OrderFlowResult(True, imb, best_depth, spread,
+                           f"盘口确认 失衡={imb:+.2f} 深度={best_depth:.0f} 价差={spread:.3f}")

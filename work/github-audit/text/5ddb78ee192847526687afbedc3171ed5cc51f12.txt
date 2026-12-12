@@ -1,0 +1,131 @@
+{% extends "base.html" %}
+{% block title %}Dashboard — btcbot{% endblock %}
+
+{% block content %}
+<!-- Auto-refresh live section every 2 seconds -->
+<div hx-get="/partials/live" hx-trigger="every 2s" hx-swap="innerHTML">
+  {% include "partials/live.html" %}
+</div>
+
+<!-- Recent trades (refresh every 5s) -->
+<section hx-get="/partials/recent-trades" hx-trigger="every 5s" hx-swap="innerHTML">
+  {% include "partials/recent_trades.html" %}
+</section>
+
+<!-- Hourly P&L chart -->
+<section>
+  <h2>Hourly P&amp;L (last 24h)</h2>
+  <div class="chart-wrap">
+    <canvas id="hourlyChart" height="180"></canvas>
+  </div>
+</section>
+
+<!-- Cumulative P&L chart -->
+<section>
+  <h2>Cumulative P&amp;L (last 24h)</h2>
+  <div class="chart-wrap">
+    <canvas id="cumulativeChart" height="180"></canvas>
+  </div>
+</section>
+
+<script>
+document.addEventListener('DOMContentLoaded', function() {
+  const hourlyCtx = document.getElementById('hourlyChart');
+  const cumulativeCtx = document.getElementById('cumulativeChart');
+  if (!hourlyCtx || !cumulativeCtx) return;
+
+  fetch('/api/hourly-pnl?hours=24')
+    .then(r => r.json())
+    .then(data => {
+      if (!data.length) return;
+      const labels = data.map(d => d.hour.split(' ')[1].split(':')[0] + 'h');
+      const values = data.map(d => d.net_pnl_usd);
+      const trades = data.map(d => d.trades);
+      const cumulative = [];
+      let running = 0;
+      values.forEach(v => { running += v; cumulative.push(running); });
+
+      const sharedScaleX = { ticks: { color: '#8b949e', font: { size: 10 } }, grid: { color: '#2d333b' } };
+      const sharedTooltip = {
+        backgroundColor: '#151921',
+        titleColor: '#8b949e',
+        bodyColor: '#f0f6fc',
+        borderColor: '#2d333b',
+        borderWidth: 1,
+      };
+
+      new Chart(hourlyCtx, {
+        type: 'bar',
+        data: {
+          labels: labels,
+          datasets: [{
+            label: 'Hourly P&L',
+            data: values,
+            backgroundColor: values.map(v => v >= 0 ? 'rgba(63, 185, 80, 0.4)' : 'rgba(248, 81, 73, 0.4)'),
+            borderColor: values.map(v => v >= 0 ? '#3fb950' : '#f85149'),
+            borderWidth: 1.5,
+            borderRadius: 4,
+          }]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          interaction: { mode: 'index', intersect: false },
+          scales: {
+            x: sharedScaleX,
+            y: {
+              ticks: { color: '#8b949e', callback: v => '$' + v.toFixed(2) },
+              grid: { color: '#2d333b' },
+            },
+          },
+          plugins: {
+            legend: { display: false },
+            tooltip: {
+              ...sharedTooltip,
+              callbacks: {
+                afterLabel: function(ctx) { return trades[ctx.dataIndex] + ' trades'; }
+              }
+            }
+          }
+        }
+      });
+
+      new Chart(cumulativeCtx, {
+        type: 'line',
+        data: {
+          labels: labels,
+          datasets: [{
+            label: 'Cumulative P&L',
+            data: cumulative,
+            borderColor: '#58a6ff',
+            borderWidth: 3,
+            pointRadius: 0,
+            tension: 0.3,
+            fill: {
+              target: 'origin',
+              above: 'rgba(88, 166, 255, 0.08)',
+              below: 'rgba(248, 81, 73, 0.08)',
+            },
+          }]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          interaction: { mode: 'index', intersect: false },
+          scales: {
+            x: sharedScaleX,
+            y: {
+              ticks: { color: '#58a6ff', callback: v => '$' + v.toFixed(2) },
+              grid: { color: '#2d333b' },
+            },
+          },
+          plugins: {
+            legend: { display: false },
+            tooltip: sharedTooltip,
+          }
+        }
+      });
+    });
+});
+</script>
+{% endblock %}

@@ -1,0 +1,328 @@
+{
+  "mode": "historical_paper_at_observed_fills",
+  "period": "regime",
+  "periodStartUTC": "2026-11-01T21:00:00.000Z",
+  "tradesThroughUTC": "2026-12-10T17:30:43.000Z",
+  "sourceWallet": "0xfffac3b4d2db94d7c61a67bef8ac6542d48becfe",
+  "startCashUSD": 4114,
+  "endCashUSD": 6311.591489,
+  "pnlUSD": 2197.591489,
+  "turnoverUSD": 157202.364931,
+  "payoutsUSD": 159399.95642,
+  "drawdownUSD": 2031.749838,
+  "drawdownPercentOfInitial": 49.386238162372386,
+  "drawdownAtUTC": "2026-11-21T06:20:16.000Z",
+  "worstDay": {
+    "date": "2026-12-10",
+    "fills": 403,
+    "settled": 184,
+    "netUSD": -696.365416,
+    "intradayLowUSD": -829.727396
+  },
+  "worstIntradayLossUSD": 829.727396,
+  "minCashUSD": 3031.277143,
+  "lowestSettledEquityUSD": 3081.277143,
+  "maxSimultaneousFilledCostUSD": 123.708614,
+  "maxPossibleLossOnOpenFillsUSD": 66.791796,
+  "maxSpendPerMarketUSD": 105.914535,
+  "maxOpenPositions": 2,
+  "accepted": 16757,
+  "skippedForInsufficientCash": 0,
+  "settled": 6844,
+  "maxLossStreak": 15,
+  "firstDrawdown300UTC": "2026-11-02T20:26:21.000Z",
+  "firstDayLoss30UTC": "2026-11-02T06:11:19.000Z",
+  "unfilledOrdersIncluded": false,
+  "sizingMultiplier": 1,
+  "officialResolutionRequired": true,
+  "datesOfDailyPnL": "Europe/Moscow",
+  "sideResults": {
+    "Up": {
+      "fills": 8506,
+      "costUSD": 81236.555116,
+      "payoutUSD": 79892.662454,
+      "pnlUSD": -1343.892662
+    },
+    "Down": {
+      "fills": 8251,
+      "costUSD": 75965.809815,
+      "payoutUSD": 79507.293966,
+      "pnlUSD": 3541.484151
+    }
+  },
+  "days": [
+    {
+      "date": "2026-11-02",
+      "fills": 260,
+      "settled": 114,
+      "netUSD": -243.327296,
+      "intradayLowUSD": -243.327296
+    },
+    {
+      "date": "2026-11-03",
+      "fills": 441,
+      "settled": 164,
+      "netUSD": 189.063455,
+      "intradayLowUSD": -159.934058
+    },
+    {
+      "date": "2026-11-04",
+      "fills": 431,
+      "settled": 160,
+      "netUSD": 207.17143,
+      "intradayLowUSD": -132.238235
+    },
+    {
+      "date": "2026-11-05",
+      "fills": 367,
+      "settled": 140,
+      "netUSD": -661.25387,
+      "intradayLowUSD": -738.262076
+    },
+    {
+      "date": "2026-11-06",
+      "fills": 516,
+      "settled": 178,
+      "netUSD": 205.964015,
+      "intradayLowUSD": -204.407397
+    },
+    {
+      "date": "2026-11-07",
+      "fills": 128,
+      "settled": 80,
+      "netUSD": 586.299553,
+      "intradayLowUSD": -44.954679
+    },
+    {
+      "date": "2026-11-08",
+      "fills": 125,
+      "settled": 68,
+      "netUSD": 180.944997,
+      "intradayLowUSD": -173.571306
+    },
+    {
+      "date": "2026-11-09",
+      "fills": 425,
+      "settled": 173,
+      "netUSD": -288.453069,
+      "intradayLowUSD": -307.04084
+    },
+    {
+      "date": "2026-11-10",
+      "fills": 369,
+      "settled": 154,
+      "netUSD": 380.450458,
+      "intradayLowUSD": -16.94047
+    },
+    {
+      "date": "2026-11-11",
+      "fills": 429,
+      "settled": 163,
+      "netUSD": 68.636373,
+      "intradayLowUSD": -168.921171
+    },
+    {
+      "date": "2026-11-12",
+      "fills": 492,
+      "settled": 189,
+      "netUSD": 3.443989,
+      "intradayLowUSD": -120.696745
+    },
+    {
+      "date": "2026-11-13",
+      "fills": 475,
+      "settled": 185,
+      "netUSD": -381.906292,
+      "intradayLowUSD": -488.423324
+    },
+    {
+      "date": "2026-11-14",
+      "fills": 545,
+      "settled": 203,
+      "netUSD": -205.901198,
+      "intradayLowUSD": -255.359978
+    },
+    {
+      "date": "2026-11-15",
+      "fills": 498,
+      "settled": 195,
+      "netUSD": -495.519787,
+      "intradayLowUSD": -495.519787
+    },
+    {
+      "date": "2026-11-16",
+      "fills": 401,
+      "settled": 176,
+      "netUSD": 51.318088,
+      "intradayLowUSD": -224.268332
+    },
+    {
+      "date": "2026-11-17",
+      "fills": 463,
+      "settled": 169,
+      "netUSD": 116.828155,
+      "intradayLowUSD": -55.464942
+    },
+    {
+      "date": "2026-11-18",
+      "fills": 429,
+      "settled": 169,
+      "netUSD": -37.407573,
+      "intradayLowUSD": -208.284898
+    },
+    {
+      "date": "2026-11-19",
+      "fills": 410,
+      "settled": 169,
+      "netUSD": -90.646783,
+      "intradayLowUSD": -135.938014
+    },
+    {
+      "date": "2026-11-20",
+      "fills": 381,
+      "settled": 174,
+      "netUSD": -192.667223,
+      "intradayLowUSD": -192.667223
+    },
+    {
+      "date": "2026-11-21",
+      "fills": 618,
+      "settled": 195,
+      "netUSD": -162.756663,
+      "intradayLowUSD": -425.760279
+    },
+    {
+      "date": "2026-11-22",
+      "fills": 468,
+      "settled": 179,
+      "netUSD": 60.997649,
+      "intradayLowUSD": -15.022348
+    },
+    {
+      "date": "2026-11-23",
+      "fills": 417,
+      "settled": 183,
+      "netUSD": 290.472684,
+      "intradayLowUSD": -172.348842
+    },
+    {
+      "date": "2026-11-24",
+      "fills": 453,
+      "settled": 200,
+      "netUSD": 259.285973,
+      "intradayLowUSD": -24.442607
+    },
+    {
+      "date": "2026-11-25",
+      "fills": 502,
+      "settled": 187,
+      "netUSD": 801.080075,
+      "intradayLowUSD": -154.584339
+    },
+    {
+      "date": "2026-11-26",
+      "fills": 495,
+      "settled": 196,
+      "netUSD": 292.451325,
+      "intradayLowUSD": -1.220073
+    },
+    {
+      "date": "2026-11-27",
+      "fills": 549,
+      "settled": 197,
+      "netUSD": 674.994074,
+      "intradayLowUSD": -32.421222
+    },
+    {
+      "date": "2026-11-28",
+      "fills": 431,
+      "settled": 183,
+      "netUSD": -336.311623,
+      "intradayLowUSD": -336.311623
+    },
+    {
+      "date": "2026-11-29",
+      "fills": 367,
+      "settled": 148,
+      "netUSD": 349.86791,
+      "intradayLowUSD": -129.771689
+    },
+    {
+      "date": "2026-11-30",
+      "fills": 453,
+      "settled": 183,
+      "netUSD": -221.033475,
+      "intradayLowUSD": -287.945839
+    },
+    {
+      "date": "2026-12-01",
+      "fills": 517,
+      "settled": 194,
+      "netUSD": -203.076037,
+      "intradayLowUSD": -288.306415
+    },
+    {
+      "date": "2026-12-02",
+      "fills": 453,
+      "settled": 176,
+      "netUSD": -248.93557,
+      "intradayLowUSD": -342.947276
+    },
+    {
+      "date": "2026-12-03",
+      "fills": 452,
+      "settled": 209,
+      "netUSD": 398.408246,
+      "intradayLowUSD": -97.707406
+    },
+    {
+      "date": "2026-12-04",
+      "fills": 391,
+      "settled": 201,
+      "netUSD": 43.690107,
+      "intradayLowUSD": -57.986838
+    },
+    {
+      "date": "2026-12-05",
+      "fills": 473,
+      "settled": 212,
+      "netUSD": 151.170715,
+      "intradayLowUSD": -22.878067
+    },
+    {
+      "date": "2026-12-06",
+      "fills": 359,
+      "settled": 198,
+      "netUSD": 879.363111,
+      "intradayLowUSD": -112.822928
+    },
+    {
+      "date": "2026-12-07",
+      "fills": 384,
+      "settled": 195,
+      "netUSD": 223.801147,
+      "intradayLowUSD": -69.804737
+    },
+    {
+      "date": "2026-12-08",
+      "fills": 502,
+      "settled": 208,
+      "netUSD": 48.429606,
+      "intradayLowUSD": -42.472579
+    },
+    {
+      "date": "2026-12-09",
+      "fills": 485,
+      "settled": 193,
+      "netUSD": 199.020229,
+      "intradayLowUSD": -116.708014
+    },
+    {
+      "date": "2026-12-10",
+      "fills": 403,
+      "settled": 184,
+      "netUSD": -696.365416,
+      "intradayLowUSD": -829.727396
+    }
+  ]
+}

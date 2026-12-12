@@ -1,0 +1,60 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+# Read-only token: CI only checks out and tests, it never writes to the repository.
+permissions:
+  contents: read
+
+jobs:
+  typescript:
+    name: TypeScript (typecheck, tests, build)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          # package.json engines: node >=25 (native .ts/.mts/.cts execution).
+          node-version: '25'
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            bot/package-lock.json
+      - run: npm ci
+      # The bot is its own package: ethers, viem, @polymarket/clob-client-v2, dotenv, ...
+      # live only in bot/package.json. Without this the typecheck cannot resolve
+      # them and fails on every push.
+      - run: npm ci --prefix bot
+      - run: npm run typecheck
+      - run: npm test
+      - run: npm run build
+      - name: Security audit (SCA — prod deps)
+        run: |
+          npm audit --omit=dev --audit-level=high
+          npm --prefix bot audit --omit=dev --audit-level=high
+
+  python-ml:
+    name: ML pipeline (lint, format, tests)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: backtest/ml_training
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+          cache: pip
+      - name: Install dependencies
+        run: pip install -r requirements-dev.txt ruff black
+      - name: Lint
+        run: python -m ruff check mltrain/ tests/ trainXGBoost_v3.py
+      - name: Format check
+        run: python -m black --check mltrain/ tests/ trainXGBoost_v3.py
+      - name: Tests with coverage
+        # The training modules gate real-money model deploys — keep them covered.
+        run: python -m pytest tests/ -q --cov=mltrain --cov-report=term-missing --cov-fail-under=90

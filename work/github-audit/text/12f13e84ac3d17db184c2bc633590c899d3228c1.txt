@@ -1,0 +1,103 @@
+# Polymarket BTC 5-Minute Trader
+
+A simple bot that continuously trades on Polymarket's 5-minute Bitcoin prediction markets. It buys YES shares at a low price, sells them at a higher price, and repeats until you stop it.
+
+## What It Does
+
+1. Automatically finds the current active 5-minute Bitcoin market via the Gamma API
+2. Places a **buy** order at your chosen price
+3. Waits for the buy to fill
+4. Places a **sell** order at a higher price
+5. Waits for the sell to fill
+6. Repeats from step 1 (fetching the latest market each cycle) until you press **Ctrl+C** to stop
+
+## Setup
+
+### 1. Install Python
+
+You need **Python 3.9.10+** installed. Check by running:
+
+```
+python3 --version
+```
+
+If you don't have it or it's too old, install it via [Homebrew](https://brew.sh/) (recommended on macOS):
+
+```
+brew install python@3.12
+```
+
+Or download from [python.org](https://www.python.org/downloads/).
+
+### 2. Set up the project environment
+
+Open a terminal in this folder and run these three commands:
+
+```
+python3.12 -m venv venv
+source venv/bin/activate
+pip install py-clob-client requests
+```
+
+This creates a virtual environment and installs the required library inside it.
+
+### 3. Set your credentials
+
+The bot reads your wallet credentials from environment variables. Set them in your terminal before running:
+
+```bash
+export POLYMARKET_PRIVATE_KEY="0xYOUR_PRIVATE_KEY_HERE"
+export POLYMARKET_FUNDER_ADDRESS="0xYOUR_WALLET_ADDRESS_HERE"
+```
+
+| Variable | What it is |
+|----------|------------|
+| `POLYMARKET_PRIVATE_KEY` | Your wallet's private key (hex string starting with `0x`) |
+| `POLYMARKET_FUNDER_ADDRESS` | Your wallet's public address (starts with `0x`) |
+
+You don't need to manually create API keys — the bot automatically derives API credentials from your private key on startup using Polymarket's L1→L2 auth flow.
+
+You also don't need to find or set market IDs. The bot automatically discovers the current active 5-minute Bitcoin market each cycle using the Gamma API. If you want to target a different market, change the search tag in the script:
+
+```python
+MARKET_SEARCH_TAG = "Bitcoin 5 minute"
+```
+
+> **Note:** Your funder address needs **USDC.e** (for buying outcome tokens) and **POL** (for gas) on Polygon mainnet before you can trade.
+
+### 4. Run the bot
+
+If you just set up the environment (step 2), it's already activated. Otherwise, activate it first:
+
+```
+source venv/bin/activate
+```
+
+Make sure the environment variables are set (step 3), then run:
+
+```
+python3 polymarket_btc_trader.py
+```
+
+The bot will loop continuously — buying and selling in cycles. Press **Ctrl+C** at any time to stop it. It will tell you how many cycles it completed.
+
+## Tweaking the Trading Parameters
+
+These values are near the top of the file under `Trading Parameters`:
+
+| Parameter       | Default | What it controls                                      |
+|-----------------|---------|-------------------------------------------------------|
+| `BUY_PRICE`     | `0.50`  | The price you're willing to pay per share (0.01–0.99) |
+| `SELL_PRICE`    | `0.75`  | The price you want to sell at (0.01–0.99)             |
+| `ORDER_SIZE`    | `10.0`  | How many shares to buy/sell                           |
+| `POLL_INTERVAL` | `3`     | Seconds between checking if an order has filled       |
+
+**Example:** To buy at $0.40 and sell at $0.60 with 25 shares, change the values to:
+
+```python
+BUY_PRICE  = 0.40
+SELL_PRICE = 0.60
+ORDER_SIZE = 25.0
+```
+
+> **Tip:** The gap between `BUY_PRICE` and `SELL_PRICE` is your profit margin per share. A wider gap means more profit per trade but takes longer to fill. A narrower gap fills faster but earns less.

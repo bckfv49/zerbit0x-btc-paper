@@ -1,0 +1,61 @@
+"""
+Canonical feature contract shared by training and inference.
+
+The Phase-2 LightGBM model and the live recorder MUST agree on exactly which
+feature keys go into the model, and in what order. This module is the single
+source of truth for that list — `features.engine.FeatureVector.to_dict()`
+produces a superset (it also carries `ts`/`completeness`), and both the
+training dataset builder and the inference wrapper project onto
+`FEATURE_COLUMNS` through `row_from_features()`.
+
+If you add a feature to FeatureVector, add it here too (and retrain) — otherwise
+the model silently ignores it / breaks on a missing column.
+"""
+from typing import Optional
+
+# Order matters: LightGBM is trained on this column order and inference must
+# feed the same order. `completeness` is included as a data-quality signal.
+FEATURE_COLUMNS: list[str] = [
+    # Momentum
+    "momentum_1m", "momentum_3m", "momentum_5m", "momentum_15m",
+    # Trend
+    "ema_slope", "vwap_distance", "adx", "macd_hist",
+    # Mean reversion
+    "rsi", "bollinger_position", "zscore",
+    # Microstructure
+    "ob_imbalance_spot", "trade_imbalance", "trade_speed",
+    # Volume
+    "relative_volume", "volume_spike",
+    # Volatility
+    "atr_pct", "realized_vol", "parkinson_vol",
+    # Derivatives
+    "funding_rate", "oi_change", "liq_imbalance",
+    # Time
+    "seconds_to_resolution", "time_progress",
+    # Data quality
+    "completeness",
+]
+
+# Neutral fallbacks per column when a value is missing/NaN in a stored sample.
+_DEFAULTS = {"rsi": 50.0, "relative_volume": 1.0}
+
+
+def row_from_features(features: dict) -> list[float]:
+    """Project a `FeatureVector.to_dict()` (or DB-stored features JSON) onto the
+    ordered FEATURE_COLUMNS vector, substituting neutral defaults for missing
+    keys. Used identically by the trainer and the inference wrapper."""
+    out: list[float] = []
+    for col in FEATURE_COLUMNS:
+        v = features.get(col, None)
+        if v is None:
+            v = _DEFAULTS.get(col, 0.0)
+        try:
+            out.append(float(v))
+        except (TypeError, ValueError):
+            out.append(_DEFAULTS.get(col, 0.0))
+    return out
+
+
+def features_from_vector(fv) -> dict:
+    """Extract the model-input dict from a live FeatureVector."""
+    return {col: getattr(fv, col, None) for col in FEATURE_COLUMNS}

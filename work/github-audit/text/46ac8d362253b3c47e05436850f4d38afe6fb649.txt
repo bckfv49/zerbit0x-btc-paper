@@ -1,0 +1,13 @@
+polymarket-client>=0.1.0b16
+aiohttp>=3.9.0
+websockets>=12.0
+python-dotenv>=1.0.0
+colorlog>=6.8.0
+websockets_proxy
+aiohttp_socks
+pymysql>=1.1.0
+dbutils>=3.0.0
+lightgbm>=4.0.0
+numpy>=1.24.0
+pandas>=2.0.0
+scikit-learn>=1.3.0

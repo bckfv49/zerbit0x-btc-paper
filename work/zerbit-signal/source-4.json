@@ -1,0 +1,1 @@
+{"success":false,"error":{"code":"UNAUTHORIZED","message":"API key required. Include your API key in the X-API-Key header."},"timestamp":"2026-12-10T18:04:54.689042451Z"}

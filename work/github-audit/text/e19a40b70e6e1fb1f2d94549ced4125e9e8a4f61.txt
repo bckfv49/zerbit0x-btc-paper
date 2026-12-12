@@ -1,0 +1,94 @@
+# 复制为 .env，放在 docker-compose.yml 同一目录，并填写实际配置。
+# 本地运行时由程序读取；Docker Compose 通过 env_file 将配置传入容器。
+
+# 实盘钱包私钥。客户端会自动派生 API 认证信息并识别钱包类型，
+# 无需另配 CLOB_API_KEY、SECRET、PASSPHRASE 或 SIGNATURE_TYPE。
+# PolyBolt 行情需要认证，模拟交易也需要有效私钥；请勿提交填写后的 .env。
+PRIVATE_KEY=0x...
+
+# Chainlink 供应商 API Key，与 Polymarket 交易 API Key 不同。
+# PolyBolt 的 Chainlink 行情订阅必须提供；缺失时无法计算交易估值。
+CHAINLINK_API_KEY=
+
+# 如果 Polymarket 页面显示的钱包地址与私钥对应的地址不同，
+# 填写页面显示的资金钱包地址；代理钱包或邮箱登录账户通常需要配置。
+# 如果直接使用普通外部账户（EOA）交易且没有代理钱包，可留空。
+FUNDER_ADDRESS=
+
+# 交易模式：true 为模拟交易，false 为实盘交易。
+PAPER_TRADING=true
+
+# 每笔开仓的最大预算，单位为美元，包含买入手续费预留。
+EDGE_TRADE_BUDGET_USD=50.0
+# 当日已实现亏损上限，单位为美元；触发后停止新开仓，
+# 并在盘口可成交时对已有持仓执行风险退出。请按账户规模设置。
+MAX_DAILY_LOSS_USD=300.0
+
+# 模拟账户首次初始化的本金，单位为美元，会影响模拟交易的余额检查。
+# 数据库已有余额记录时继续使用数据库余额，修改此值不会重置账户。
+# 实盘余额以钱包查询结果为准。
+ACCOUNT_BALANCE_USD=1000.0
+
+# 日志级别：保持 INFO 可查看信号、edge、下单、开仓、平仓和结算事件。
+# 终端、网页和 bot.log 展示开仓检查和交易事件，启动及连接提示不展示。
+# CHECK 检查状态通常每30秒更新一次，状态变化时最短5秒更新。
+# 其他警告与错误（如私钥错误、行情断线）保存在 errors.log。
+LOG_LEVEL=INFO
+# 单独启用指定模块的 DEBUG 日志，多个模块用逗号分隔，留空则不覆盖。
+# __main__ 表示主程序；该模块只有实际输出 DEBUG 日志时才会增加内容。
+# 模块级别设置不会绕过交易事件筛选。
+LOG_DEBUG_MODULES=__main__
+
+# 网页“暂停／恢复交易”按钮的密码，留空会禁用按钮操作。
+# 暂停只阻止新开仓，已有持仓仍继续执行退出、结算和对账。
+TRADING_CONTROL_PASSWORD=
+
+# 交易钱包的累计入金金额，单位为美元，仅用于网页展示。
+# 由用户在实际入金后手动更新，不参与仓位计算或风控。
+TOTAL_DEPOSITS_USD=0.0
+
+# 网页头像无需配置变量：替换项目根目录的 pol-profile-pic.png 即可。
+
+# BTC 交易所行情源：binance 或 okx，用于行情展示和观察数据。
+# 授权交易的概率估值使用 Chainlink 数据。
+BTC_PRICE_SOURCE=binance
+
+# 是否允许行情连接使用系统代理：true 为允许，false 为禁用。
+# 具体代理地址由系统代理环境变量提供，此项不设置代理地址。
+# PolyBolt 使用 SDK 自身网络层，不受此开关控制；直连部署请同时移除系统代理。
+PROXY_ENABLED=true
+
+# SQLite 数据库路径；相对路径以程序工作目录为基准，Docker 中为 /data。
+SQLITE_PATH=polymarket_bot.db
+
+# 最低入场净优势，单位为美元／股，已扣除可成交价格和手续费预留。
+FAIR_VALUE_MIN_EDGE=0.03
+# 提前退出余量，单位为美元／股：卖出净收入需超过当前持有价值的幅度。
+EDGE_EXIT_MARGIN=0.02
+EDGE_EXIT_CONFIRM_BOOKS=1
+EDGE_EXIT_CONFIRM_SECONDS=0
+PAPER_VALIDATION_MARGIN=0.02
+RISK_SINGLE_FRACTION=0.005
+RISK_TOTAL_FRACTION=0.01
+RISK_DAILY_FRACTION=0.02
+PAPER_VALIDATION_BUDGET=5
+PAPER_VALIDATION_SINGLE_CAP=5
+PAPER_VALIDATION_TOTAL_CAP=10
+PAPER_VALIDATION_DAILY_CAP=20
+# Leave empty until a chronological calibration artifact passes review.
+CALIBRATION_PATH=
+# 审核清单绑定校准文件与独立交易报告的 SHA-256；仅 qualified=true 不足以启用。
+CALIBRATION_REVIEW_PATH=
+
+# 每日已实现净亏损达到阈值时生成报告；UTC切日（北京时间08:00）。
+AI_ANALYSIS_ENABLED=false
+AI_ANALYSIS_BASE_URL=https://cf.api.fan/v1
+AI_ANALYSIS_API_KEY=
+# 服务端一次性填写中转站准确模型ID；推理强度固定medium，看板无需选择。
+AI_ANALYSIS_MODEL=
+AI_ANALYSIS_LOSS_THRESHOLD=200
+# 每次买入或卖出的每股手续费上界，单位为美元／股，需按实际费率设置。
+# 实盘开仓必须显式配置；只有确认市场免手续费时才应设为零。
+# 模拟交易省略时默认为零，模拟结果将不计手续费。
+# 以下 0.02 仅为填写示例，并非自动获取或核实的实际费率；配置时取消注释。
+# FEE_PER_SHARE=0.02

@@ -1,0 +1,85 @@
+"""
+Model B backtester — does the market-flow model's confirmation actually pick
+book moves that follow through, OUT OF SAMPLE? The Phase-3 analogue of
+training/backtest.py.
+
+    python -m training.backtest_b [--valid-frac 0.2]
+
+Replays the validation tail (chronological last `valid_frac`, not fitted on)
+and, for each snapshot, compares the model's calibrated P(mid up over horizon)
+against the realised label_up_move:
+
+  1. Confirm-threshold sweep — for samples the gate would CONFIRM
+     (prob ≥ threshold), what fraction actually moved up? A useful gate lifts
+     the confirmed up-rate well above the base rate, and keeps enough samples.
+  2. Probability-bucket calibration — higher predicted P(up move) should
+     realise a higher up-rate; if flat, the signal is noise.
+
+⚠️ This measures directional-confirmation quality, not trade P&L (the gate only
+confirms/times entries Model A already scoped). Treat it as signal quality.
+"""
+import argparse
+import logging
+
+import numpy as np
+
+from training import dataset_b as ds_mod
+from model.market_flow_lgbm import MarketFlowLGBMModel
+from utils.logger import setup_logging
+
+log = logging.getLogger(__name__)
+
+_THRESHOLDS = [0.50, 0.52, 0.55, 0.58, 0.60, 0.65, 0.70]
+
+
+def run(valid_frac: float = 0.2) -> None:
+    full = ds_mod.load()
+    _, valid = ds_mod.time_split(full, valid_frac)
+
+    model = MarketFlowLGBMModel()   # loads the trained artifact (must exist)
+
+    probs, labels = [], []
+    for i in range(len(valid)):
+        feats = valid.X.iloc[i].to_dict()
+        probs.append(model.predict_prob_up_move(feats))
+        labels.append(int(valid.y.iloc[i]))
+    probs = np.array(probs, dtype=float)
+    labels = np.array(labels, dtype=int)
+    base_rate = float(labels.mean()) if len(labels) else 0.0
+    log.info(f"回测样本(样本外): {len(labels)}  base-rate(上涨) = {base_rate:.1%}")
+
+    log.info("=" * 64)
+    log.info(f"确认阈值扫描 (基准上涨率 = {base_rate:.1%}):")
+    log.info(f"{'阈值':>6} {'确认数':>8} {'占比':>8} {'确认后上涨率':>12} {'提升':>8}")
+    for th in _THRESHOLDS:
+        mask = probs >= th
+        n = int(mask.sum())
+        conf_rate = float(labels[mask].mean()) if n else 0.0
+        share = n / len(labels) if len(labels) else 0.0
+        lift = conf_rate - base_rate
+        log.info(f"{th:>6.2f} {n:>8d} {share:>7.1%} {conf_rate:>11.1%} {lift:>+7.1%}")
+    log.info("=" * 64)
+
+    log.info("预测 P(up) 分桶 vs 实际上涨率 (应随预测概率单调上升，否则是噪声):")
+    order = np.argsort(probs)
+    for b in np.array_split(order, 5):
+        if len(b) == 0:
+            continue
+        p_lo, p_hi = float(probs[b].min()), float(probs[b].max())
+        wr = float(labels[b].mean())
+        log.info(f"  P[{p_lo:.2f},{p_hi:.2f}] n={len(b):>5d} 实际上涨率={wr:.1%}")
+    log.info("=" * 64)
+    log.info("提示: 若确认后上涨率未明显高于基准、或分桶不随预测概率单调上升，说明盘口微观结构"
+             "暂无可用短期信号 — 不要启用 Model B 闸门，继续积累数据/迭代特征。")
+
+
+def main() -> None:
+    setup_logging()
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--valid-frac", type=float, default=0.2)
+    args = ap.parse_args()
+    run(valid_frac=args.valid_frac)
+
+
+if __name__ == "__main__":
+    main()

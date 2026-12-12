@@ -1,0 +1,33 @@
+# =============================================================================
+# SECRETS ONLY - All other configuration is in trading.config.json
+# =============================================================================
+
+# Wallet private key (required for real trading)
+# Export from Magic.link (Polymarket settings > Export Private Key)
+PRIVATE_KEY=0x1234567890abcdef1234567890abcdef1234567890abcdef1234567890abcdef
+
+# Your Polymarket wallet address (the proxy wallet, NOT the Magic.link EOA)
+# Find this on Polymarket website - it's your deposit address
+# Required when signatureType is 1 in trading.config.json
+FUNDER_ADDRESS=0x1234567890abcdef1234567890abcdef12345678
+
+# Polymarket API credentials (OPTIONAL - auto-generated from wallet if not provided)
+# These are derived from your wallet, not from a Polymarket dashboard
+# Builder API keys can be used here if you have them
+# POLY_API_KEY=
+# POLY_API_SECRET=
+# POLY_API_PASSPHRASE=
+
+# =============================================================================
+# NOTE: Trading configuration has moved to trading.config.json
+# =============================================================================
+# Edit trading.config.json to configure:
+# - Paper trading mode and balance
+# - Entry thresholds, stop-loss, profit targets
+# - Risk modes (normal, safe, super-risk, dynamic-risk, or custom)
+# - Compound limit settings
+# - Backtest parameters
+# - Advanced settings (WebSocket timeouts, refresh intervals)
+#
+# Changes to trading.config.json apply immediately (hot-reload)
+# without restarting the bot.

@@ -1,0 +1,173 @@
+# Polymarket BTC 15min Probability Bot
+
+估算事件真实概率（Fair Probability），再寻找市场错误定价（Edge）——一个基于
+概率模型的 Polymarket BTC 15 分钟 Up/Down 预测交易机器人。
+
+复用了 5 分钟规则型 bot 的基础设施（CLOB SDK 执行、风控、MySQL 存储、Web 面板、
+市场扫描），核心是全新的 ML 概率决策管道。
+
+> **当前处于 Phase 1**：完整数据采集 + 特征工程 + **启发式**概率模型 + edge/regime/
+> orderflow/Kelly 决策链 + **ML 训练数据记录器**。真正的 LightGBM 模型在 Phase 2
+> 用积累的数据训练后接入——见下方「路线图」。
+
+---
+
+## 数据流
+
+```
+BTC 数据 (现货WS + 多周期K线 + 期货 funding/OI/liquidation)
+  → 特征工程 (动量/趋势/均值回归/微观结构/量/波动率/时间)
+  → Fair Probability Model  [Phase1: 启发式 logistic; Phase2: LightGBM]
+  → Edge = fair_prob - market_prob  (波动率自适应阈值)
+  → Regime 过滤 (趋势/震荡/极端/流动性不足 → 不同阈值 or 跳过)
+  → Order Flow 过滤 (Polymarket 盘口失衡/深度/价差)
+  → Decision Engine (置信度分级 LOW/MED/HIGH)
+  → Kelly 仓位
+  → 下单
+                  ↘ 每一步的特征快照 + 15min后真实结果 → ml_samples 表 (训练集)
+```
+
+## 模块 → 文件对照
+
+| 模块 | 文件 |
+|---|---|
+| 1 BTC 数据采集 | `feeds/btc_price.py`(现货WS+多周期K线+现货深度+trade flow，Binance/OKX 可切)、`feeds/btc_derivatives.py`(funding/OI/爆仓，Binance/OKX 可切)、`feeds/polymarket_clob.py`(15m市场扫描+盘口) |
+| 2 特征工程 | `features/indicators.py`(纯Python TA)、`features/engine.py`(FeatureVector 组装) |
+| 3 概率模型 | `model/fair_probability.py`(Phase1启发式，预留LightGBM接口) |
+| 4 Fair Value / Edge | `model/edge.py`(edge + 波动率自适应阈值) |
+| 5 Order Flow | `flow/order_flow.py`(规则型盘口确认；Phase3→Model B) |
+| 6 Regime | `flow/regime.py` |
+| 7 Decision Engine | `execution/decision.py` |
+| 8 仓位系统 | `execution/position_sizing.py`(分数 Kelly) |
+| 9 持续学习 | `recorder/recorder.py` + `ml_samples` 表 · `recorder/recorder_b.py` + `model_b_samples` 表(Model B) |
+| 实时盘口 (方案B) | `feeds/polymarket_ws.py`(CLOB market WS，本地盘口，替换 REST 轮询) |
+| Model B 市场流 (Phase 3) | `model/market_flow.py`(启发式+工厂)、`model/market_flow_lgbm.py`(推理)、`model/feature_spec_b.py`(特征契约) |
+| 执行/风控 | `execution/order_manager.py`、`execution/risk.py` |
+| 存储 | `storage/db.py`、`storage/schema.sql` |
+| 面板 | `web/server.py`、`web/static/index.html` |
+| 编排 | `main.py` |
+
+---
+
+## 运行
+
+```bash
+cp .env.example .env      # 填入 PRIVATE_KEY 等
+pip install -r requirements.txt
+python main.py            # 面板: http://localhost:8081
+```
+
+Docker：`docker compose up -d --build`（默认连接已存在的 `1panel-network` 外部网络；
+MySQL 用独立库 `polymarket_bot_15m`，与 5m bot 隔离）。
+
+**数据源切换（Binance / OKX）**：`BTC_PRICE_SOURCE=binance|okx` 是**一个总开关**，
+同时驱动现货(WS/K线/深度)**和**衍生品(funding/OI/爆仓)。Binance 被地区封锁时
+（如香港服务器接口报错），设 `BTC_PRICE_SOURCE=okx` 即整体切到 OKX，无需改代码。
+（极少数想混用时才单独设 `DERIVATIVES_SOURCE`，默认跟随 `BTC_PRICE_SOURCE`。）
+
+**先用 `PAPER_TRADING=true` 跑**：这既能验证整条管道，又能让记录器开始积累 ML 训练
+数据。切实盘前务必先看下面的「⚠️ 已知局限」。
+
+---
+
+## 路线图（分阶段）
+
+- **Phase 1（当前）** — 可运行的数据采集 + 启发式交易 + ML 记录器。
+  fair-probability 是 `config.FAIRPROB_WEIGHTS` 的透明 logistic 公式，**不是**最终
+  alpha 来源，作用是跑通管道 + 攒训练集。
+- **Phase 2（训练骨架已就位）** — 用 `ml_samples` 里积累的（特征→结果）训练
+  LightGBM。**热替换是自动的**：训练脚本把模型存到 `models/fair_prob_lgbm.txt`，
+  bot 重启时 `model.fair_probability.get_model()` 检测到artifact + lightgbm可用就
+  自动加载，无需改任何业务代码；否则回退启发式。详见下方「Phase 2 用法」。
+- **Phase 3（脚手架已就位）** — Model B「市场流」：预测**交易标的 token 盘口中间价
+  未来 60s 上涨的校准概率**，作为**学习式确认+时机闸门替换规则型 order-flow**（决定
+  买不买 + 何时买），与 Model A 形成「共振」。前置的高频盘口采集已用**方案B（CLOB
+  WebSocket market 频道）**解决：`feeds/polymarket_ws.py` 本地维护实时盘口，主循环
+  改读它（REST 作兜底）。热替换同 Model A：`model/market_flow.get_market_flow_model()`
+  检测到 `models/market_flow_lgbm.txt` + lightgbm 可用就自动加载，否则跑启发式。
+  详见下方「Phase 3 用法」。
+
+---
+
+## Phase 2 用法（训练 / 回测 / 上线）
+
+前提：已用 paper 模式跑了一段时间，`ml_samples` 表里攒了足够的 LABELED 样本
+（面板上能看到计数；建议 ≥ 几千条并覆盖多种行情）。
+
+```bash
+pip install lightgbm numpy pandas scikit-learn     # 训练机上装全套
+
+# 1) 训练（时序切分 + 早停 + isotonic 校准；产物存到 models/）
+python -m training.train --min-samples 2000
+
+# 2) 样本外回测：模型 edge 是否真能转成正期望？（阈值扫描 + edge分桶胜率）
+python -m training.backtest
+
+# 3) 上线：把 models/fair_prob_lgbm.txt(+.meta.json) 放到 live 机器同路径，
+#    确保 live 机装了 lightgbm，重启 bot 即自动加载（日志会打印 "LightGBM ... 已加载"）。
+#    想临时切回启发式做对比：设 FAIRPROB_FORCE_HEURISTIC=true。
+```
+
+关键文件：`training/dataset.py`(读库+时序切分)、`training/train.py`(训练+校准+存档)、
+`training/backtest.py`(样本外edge回测)、`model/lgbm_model.py`(推理，与启发式同接口)、
+`model/feature_spec.py`(训练/推理共用的特征列契约)。
+
+**决定能否上线的判据**（train/backtest 会直接打印）：
+- 校准后 logloss 必须**跑赢市场基线**（脚本会警告未跑赢的情况）；
+- 回测各阈值 ROI > 0，且 edge 分桶胜率**随 edge 单调上升**——否则 edge 是噪声，
+  不要上实盘，继续积累数据 / 迭代特征 / 复核 label 参考源（见局限 2）。
+
+## Phase 3 用法（实时盘口 + Model B 市场流）
+
+**实时盘口（方案B）默认开启**：`ORDERBOOK_WS_ENABLED=true` 时 `feeds/polymarket_ws.py`
+连 CLOB `market` 频道推送盘口，主循环从本地盘口读（比 2s REST 新鲜、无限流风险）；
+WS 盘口缺失或超过 `ORDERBOOK_WS_STALE_SECONDS` 未更新时自动回退 REST `/book`。面板上有
+「盘口WS」连接指示灯。设 `ORDERBOOK_WS_ENABLED=false` 可退回纯 REST 轮询。
+
+**Model B** 预测标的 token 盘口 mid 未来 `MODELB_HORIZON_SECONDS`(默认 60s) 的方向，
+接管 order-flow 闸门。冷启动同 Model A：先 paper 跑攒 `model_b_samples`（每 token 每
+`MODELB_SNAPSHOT_INTERVAL` 一条，攒得比 15m 样本快，面板能看计数），再训练：
+
+```bash
+# 1) 训练（时序切分 + 早停 + isotonic 校准；产物 models/market_flow_lgbm.txt(+.meta.json)）
+python -m training.train_b --min-samples 3000
+
+# 2) 样本外回测：确认阈值扫描（确认后上涨率是否显著高于基准）+ 概率分桶校准
+python -m training.backtest_b
+
+# 3) 上线：把 models/market_flow_lgbm.* 放到 live 机同路径，重启 bot 自动加载
+#    （日志打印 "Model B (market-flow) LightGBM 已加载"）。
+#    临时切回启发式做对比：设 MODELB_FORCE_HEURISTIC=true。整块关掉：MODELB_ENABLED=false。
+```
+
+关键文件：`training/dataset_b.py`、`training/train_b.py`、`training/backtest_b.py`、
+`model/market_flow_lgbm.py`(推理)、`model/feature_spec_b.py`(特征契约)、
+`recorder/recorder_b.py`(采集+60s标注)。
+
+**判据**：Model B 校准后 logloss 要跑赢 base-rate 基线；回测「确认后上涨率」要明显高于
+基准且随预测概率单调上升——否则盘口暂无可用短期信号，别启用闸门（保持
+`MODELB_ENABLED=false` 用规则型兜底），继续攒数据/迭代特征。
+
+## ⚠️ 已知局限（切实盘前必读）
+
+1. **冷启动**：LightGBM 需要历史带标签数据才能训练。刚上线时 `ml_samples` 是空的，
+   所以现在跑的是启发式概率。需要先 paper 跑几周攒够样本（面板上能看到 LABELED
+   计数），Phase 2 才有数据可训。
+
+2. **Label 参考源偏差**：15m 市场用 **Chainlink** BTC/USD 数据流结算，而本项目用
+   币安/OKX 现货价做 paper 结算和特征/label 的参考。窗口边界（正是输赢分界处）会有
+   小偏差，训练出的模型 label 会带一点噪声。Phase 2 若要更准，需接入 Chainlink 价格源。
+
+3. **Model B 冷启动 + 标注依赖 WS 缓冲**：Model B 与 Model A 一样从零攒数据，训练前
+   `model_b_samples` 为空，`train_b` 会被 `--min-samples` 挡下——先 paper 跑攒够。
+   标注用 `feeds/polymarket_ws.py` 的**内存** mid 历史缓冲（`ORDERBOOK_MID_HISTORY_SECONDS`，
+   默认 300s）回看 60s 后的 mid，因此进程重启会让重启前 60s 内、尚未标注的样本变成
+   UNLABELABLE（同 Model A 的价格缓冲局限）。高频盘口采集本身已用方案B（CLOB WS）解决，
+   不再是 REST ~2s 粒度。
+
+4. **启发式权重未拟合**：`config.FAIRPROB_WEIGHTS` 和 `_FEATURE_SCALE` 是人工设定的
+   合理值，不是拟合出来的。它们的作用只是让管道产出一个不荒谬的概率、开始交易和攒
+   数据，**不要**期待它有稳定 edge。这也是为什么默认 `PAPER_TRADING=true`。
+
+5. **策略参数需校准**：timing 窗口、edge 阈值、regime 分界、Kelly 分数等都是基于直觉
+   的初值，需要用 paper 数据回测校准后再考虑实盘。

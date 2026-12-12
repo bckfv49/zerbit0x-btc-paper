@@ -1,0 +1,48 @@
+"""Configuration for the paper-trading bot."""
+from dataclasses import dataclass, field
+
+
+TIMEFRAMES = {
+    "5m": 300,
+    "15m": 900,
+    "1h": 3600,
+}
+
+
+@dataclass
+class Config:
+    # --- money (all fake) ---
+    bankroll: float = 100.0           # starting fake cash (shared across timeframes)
+    stake_min: float = 5.0            # $ per trade when the setup is riskiest
+    stake_max: float = 15.0           # $ per trade when the setup is safest
+    max_positions_per_market: int = 1
+
+    # --- "sniper" strategy: only fire when the window is basically decided ---
+    # All of these must hold at once before a trade happens:
+    sniper_prob: float = 0.96         # model must give our side >= this probability
+    sniper_mid: float = 0.90          # the real market book must also agree (mid >= this)
+    sniper_gap_z: float = 2.5         # BTC must be this many vols away from the beat price
+    max_entries_per_market: int = 1   # one shot per window, no re-entries
+    max_spread: float = 0.03          # only tight, liquid books
+    max_entry_price: float = 0.97     # must still leave some profit at settlement
+    min_entry_price: float = 0.85     # a "sure thing" priced lower than this isn't one
+    momentum_weight: float = 0.06     # max prob adjustment from momentum signal
+    vwap_weight: float = 0.04         # max prob adjustment from VWAP deviation
+
+    # --- risk ---
+    sell_at_bid: float = 0.99         # cash out as soon as the book pays this much
+    take_profit: float = 0.0          # 0 = no %-based take-profit (sell_at_bid rules)
+    stop_loss: float = 0.25           # bail if mark bid falls 25% below entry
+    flip_stop_prob: float = 0.85      # bail the moment the model stops being near-certain
+
+    # --- timing ---
+    poll_seconds: float = 2.0         # order book / signal evaluation interval
+    price_poll_seconds: float = 1.0   # BTC spot price polling interval
+    entry_cutoff_min_s: float = 20.0  # never enter in the last 20 seconds
+    sniper_window_frac: float = 0.40  # only enter in the last 40% of the window,
+                                      # when the outcome is nearly locked in
+
+    # --- misc ---
+    timeframes: list = field(default_factory=lambda: ["5m", "15m", "1h"])
+    state_dir: str = "state"
+    default_annual_vol: float = 0.45  # fallback BTC volatility when history is thin

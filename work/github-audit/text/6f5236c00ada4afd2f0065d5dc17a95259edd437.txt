@@ -1,0 +1,392 @@
+"""Local web dashboard — serves http://localhost:<port> with live trades view.
+
+Read-only view over the running bot: stats, live markets, open positions,
+trade history, activity feed and an equity chart. Single self-contained page,
+no external assets, polls /api/status every 2 seconds.
+"""
+import json
+import threading
+import time
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+
+class WebServer(threading.Thread):
+    def __init__(self, feed, portfolio, engines, dashboard, port=8000):
+        super().__init__(daemon=True, name="web-dashboard")
+        self.feed = feed
+        self.portfolio = portfolio
+        self.engines = engines
+        self.dashboard = dashboard
+        self.port = port
+        self.equity_history = []  # (ts, equity)
+        self._stop = threading.Event()
+        self._httpd = None
+
+    # ------------------------------------------------------------ sampling
+    def _sample_loop(self):
+        while not self._stop.is_set():
+            try:
+                self.equity_history.append((time.time(), round(self.portfolio.equity, 2)))
+                if len(self.equity_history) > 2880:  # ~4h at 5s
+                    del self.equity_history[:len(self.equity_history) - 2880]
+            except Exception:
+                pass
+            self._stop.wait(5)
+
+    # ------------------------------------------------------------ snapshot
+    def snapshot(self) -> dict:
+        port = self.portfolio
+        engines = []
+        for eng in self.engines:
+            m = eng.status.get("market")
+            sig = eng.status.get("signals")
+            bu, bd = eng.status.get("book_up"), eng.status.get("book_down")
+            engines.append({
+                "tf": eng.timeframe,
+                "phase": eng.status.get("phase"),
+                "title": m.title if m else None,
+                "beat": m.price_to_beat if m else None,
+                "window_end": m.window_end if m else None,
+                "up_bid": bu["bid"] if bu else None,
+                "up_ask": bu["ask"] if bu else None,
+                "up_mid": bu["mid"] if bu else None,
+                "down_mid": bd["mid"] if bd else None,
+                "model_p_up": sig.fused_p_up if sig else None,
+            })
+        open_pos = []
+        for p in port.open_positions():
+            open_pos.append({
+                "tf": p.timeframe, "market": p.market_title, "side": p.side,
+                "shares": round(p.shares, 2), "entry": p.entry_price,
+                "mark": p.mark_bid, "cost": round(p.cost, 2),
+                "pnl": round(p.pnl, 2) if p.pnl is not None else None,
+                "opened": time.strftime("%H:%M:%S", time.localtime(p.opened_at)),
+            })
+        trades = []
+        for p in port.closed_positions():
+            trades.append({
+                "closed": time.strftime("%H:%M:%S", time.localtime(p.closed_at)),
+                "tf": p.timeframe, "market": p.market_title, "side": p.side,
+                "shares": round(p.shares, 2), "entry": p.entry_price,
+                "exit": p.close_price, "cost": round(p.cost, 2),
+                "fee": round(p.fees_paid, 3),
+                "pnl": round((p.proceeds or 0) - p.cost - p.fees_paid, 2),
+                "reason": p.close_reason or "",
+            })
+        trades.reverse()  # newest first
+        return {
+            "time": time.strftime("%H:%M:%S"),
+            "btc": {"price": self.feed.price, "source": self.feed.source},
+            "starting": port.starting_bankroll,
+            "cash": round(port.cash, 2),
+            "equity": round(port.equity, 2),
+            "realized": round(port.realized_pnl, 2),
+            "fees": round(port.fees_paid, 2),
+            "stats": port.stats(),
+            "engines": engines,
+            "positions": open_pos,
+            "trades": trades,
+            "events": [{"t": t, "msg": msg} for t, msg in list(self.dashboard.events)],
+            "equity_history": self.equity_history[-720:],
+        }
+
+    # ------------------------------------------------------------ server
+    def run(self):
+        threading.Thread(target=self._sample_loop, daemon=True,
+                         name="equity-sampler").start()
+        server = self
+
+        class Handler(BaseHTTPRequestHandler):
+            def log_message(self, *a):  # silence request logging
+                pass
+
+            def do_GET(self):
+                if self.path.startswith("/api/status"):
+                    body = json.dumps(server.snapshot()).encode("utf-8")
+                    ctype = "application/json"
+                elif self.path == "/" or self.path.startswith("/index"):
+                    body = PAGE.encode("utf-8")
+                    ctype = "text/html; charset=utf-8"
+                else:
+                    self.send_response(404)
+                    self.end_headers()
+                    return
+                self.send_response(200)
+                self.send_header("Content-Type", ctype)
+                self.send_header("Content-Length", str(len(body)))
+                self.send_header("Cache-Control", "no-store")
+                self.end_headers()
+                self.wfile.write(body)
+
+        try:
+            self._httpd = ThreadingHTTPServer(("127.0.0.1", self.port), Handler)
+        except OSError as e:
+            self.dashboard.log(f"[web] could not start on port {self.port}: {e}")
+            return
+        self._httpd.serve_forever(poll_interval=0.5)
+
+    def stop(self):
+        self._stop.set()
+        if self._httpd:
+            try:
+                self._httpd.shutdown()
+            except Exception:
+                pass
+
+
+PAGE = r"""<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Polymarket Paper Bot</title>
+<style>
+:root {
+  color-scheme: light;
+  --page:      #f9f9f7; --surface: #fcfcfb; --border: rgba(11,11,11,.10);
+  --ink:       #0b0b0b; --ink-2:   #52514e; --muted:  #898781;
+  --grid:      #e1e0d9; --axis:    #c3c2b7;
+  --line:      #2a78d6; --line-soft: rgba(42,120,214,.12);
+  --good:      #006300; --bad:     #d03b3b;
+  --chip-up:   rgba(12,163,12,.10); --chip-down: rgba(208,59,59,.10);
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    color-scheme: dark;
+    --page:    #0d0d0d; --surface: #1a1a19; --border: rgba(255,255,255,.10);
+    --ink:     #ffffff; --ink-2:   #c3c2b7; --muted:  #898781;
+    --grid:    #2c2c2a; --axis:    #383835;
+    --line:    #3987e5; --line-soft: rgba(57,135,229,.15);
+    --good:    #0ca30c; --bad:     #e66767;
+    --chip-up: rgba(12,163,12,.16); --chip-down: rgba(230,103,103,.16);
+  }
+}
+* { box-sizing: border-box; margin: 0; }
+body { background: var(--page); color: var(--ink);
+  font: 14px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; padding: 20px; }
+.wrap { max-width: 1100px; margin: 0 auto; display: grid; gap: 14px; }
+header { display: flex; flex-wrap: wrap; align-items: baseline; gap: 12px; }
+header h1 { font-size: 17px; font-weight: 650; }
+header .sub { color: var(--ink-2); font-size: 13px; }
+.dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%;
+  background: var(--good); margin-right: 5px; animation: pulse 2s infinite; }
+.dot.stale { background: var(--bad); animation: none; }
+@keyframes pulse { 50% { opacity: .35; } }
+.btc { margin-left: auto; font-size: 15px; font-weight: 600; }
+.btc small { color: var(--muted); font-weight: 400; }
+.tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px,1fr)); gap: 10px; }
+.tile { background: var(--surface); border: 1px solid var(--border);
+  border-radius: 10px; padding: 12px 14px; }
+.tile .k { color: var(--muted); font-size: 12px; }
+.tile .v { font-size: 22px; font-weight: 650; margin-top: 2px; }
+.tile .s { color: var(--ink-2); font-size: 12px; margin-top: 2px; }
+.card { background: var(--surface); border: 1px solid var(--border);
+  border-radius: 10px; padding: 14px; }
+.card h2 { font-size: 13px; font-weight: 650; color: var(--ink-2);
+  text-transform: uppercase; letter-spacing: .04em; margin-bottom: 10px; }
+.mkts { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px,1fr)); gap: 10px; }
+.mkt { border: 1px solid var(--border); border-radius: 8px; padding: 10px 12px; }
+.mkt .tf { font-weight: 650; }
+.mkt .title { color: var(--ink-2); font-size: 12.5px; margin: 2px 0 8px; min-height: 2.4em; }
+.mkt .row { display: flex; justify-content: space-between; font-size: 13px; padding: 1.5px 0; }
+.mkt .row span:first-child { color: var(--muted); }
+.bar { height: 6px; border-radius: 3px; background: var(--chip-down);
+  margin-top: 8px; overflow: hidden; }
+.bar i { display: block; height: 100%; background: var(--line); border-radius: 3px; }
+table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+th { text-align: left; color: var(--muted); font-size: 12px; font-weight: 500;
+  padding: 4px 8px; border-bottom: 1px solid var(--grid); }
+td { padding: 5px 8px; border-bottom: 1px solid var(--grid); font-size: 13px; }
+tr:last-child td { border-bottom: none; }
+td.num, th.num { text-align: right; }
+.pos { color: var(--good); } .neg { color: var(--bad); }
+.side { display: inline-block; padding: 1px 8px; border-radius: 20px; font-size: 12px; }
+.side.Up { background: var(--chip-up); color: var(--good); }
+.side.Down { background: var(--chip-down); color: var(--bad); }
+.scroll { max-height: 320px; overflow-y: auto; }
+.feed { display: grid; gap: 4px; font-size: 12.5px; max-height: 220px; overflow-y: auto; }
+.feed div { color: var(--ink-2); }
+.feed time { color: var(--muted); margin-right: 6px; font-variant-numeric: tabular-nums; }
+.empty { color: var(--muted); font-size: 13px; padding: 8px 0; }
+#chart { width: 100%; height: 160px; display: block; }
+.tip { position: fixed; pointer-events: none; background: var(--surface);
+  border: 1px solid var(--border); border-radius: 6px; padding: 5px 9px;
+  font-size: 12px; box-shadow: 0 4px 14px rgba(0,0,0,.15); display: none; z-index: 5; }
+.reason { color: var(--muted); font-size: 12px; max-width: 260px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1><span class="dot" id="dot"></span>Polymarket BTC Paper Bot</h1>
+    <span class="sub">fake money · real live data</span>
+    <span class="btc" id="btc">—</span>
+  </header>
+
+  <div class="tiles">
+    <div class="tile"><div class="k">Equity</div><div class="v" id="equity">—</div>
+      <div class="s" id="equitySub"></div></div>
+    <div class="tile"><div class="k">Total P&amp;L</div><div class="v" id="pnl">—</div>
+      <div class="s" id="pnlSub"></div></div>
+    <div class="tile"><div class="k">Cash</div><div class="v" id="cash">—</div>
+      <div class="s">available to trade</div></div>
+    <div class="tile"><div class="k">Trades</div><div class="v" id="trades">—</div>
+      <div class="s" id="tradesSub"></div></div>
+  </div>
+
+  <div class="card"><h2>Equity — this session</h2>
+    <svg id="chart" preserveAspectRatio="none"></svg></div>
+
+  <div class="card"><h2>Live markets</h2><div class="mkts" id="mkts"></div></div>
+
+  <div class="card"><h2>Open positions</h2><div id="positions"></div></div>
+
+  <div class="card"><h2>Trade history</h2><div class="scroll" id="history"></div></div>
+
+  <div class="card"><h2>Activity</h2><div class="feed" id="feed"></div></div>
+</div>
+<div class="tip" id="tip"></div>
+<script>
+const $ = id => document.getElementById(id);
+const money = (x, plus) => x == null ? "—"
+  : (x < 0 ? "-" : (plus ? "+" : "")) + "$" + Math.abs(x).toLocaleString(undefined,
+      {minimumFractionDigits: 2, maximumFractionDigits: 2});
+const cls = x => x >= 0 ? "pos" : "neg";
+const esc = s => String(s).replace(/[&<>"]/g, c =>
+  ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+let lastOk = 0, hist = [];
+
+function countdown(end) {
+  if (!end) return "—";
+  const s = Math.max(0, Math.round(end - Date.now() / 1000));
+  return Math.floor(s / 60) + ":" + String(s % 60).padStart(2, "0");
+}
+
+function drawChart() {
+  const svg = $("chart");
+  const w = svg.clientWidth, h = svg.clientHeight;
+  svg.setAttribute("viewBox", `0 0 ${w} ${h}`);
+  if (hist.length < 2) { svg.innerHTML =
+    `<text x="8" y="20" fill="var(--muted)" font-size="12">collecting data…</text>`; return; }
+  const ys = hist.map(p => p[1]);
+  let lo = Math.min(...ys), hi = Math.max(...ys);
+  if (hi - lo < 1) { lo -= 1; hi += 1; }
+  const pad = (hi - lo) * 0.12; lo -= pad; hi += pad;
+  const x0 = hist[0][0], x1 = hist[hist.length - 1][0] || x0 + 1;
+  const X = t => 2 + (w - 4) * (t - x0) / Math.max(1, x1 - x0);
+  const Y = v => h - 4 - (h - 8) * (v - lo) / (hi - lo);
+  const pts = hist.map(p => `${X(p[0]).toFixed(1)},${Y(p[1]).toFixed(1)}`).join(" ");
+  const start = hist[0][1];
+  const gy = Y(start);
+  svg.innerHTML =
+    `<line x1="0" y1="${gy}" x2="${w}" y2="${gy}" stroke="var(--grid)" stroke-dasharray="3 4"/>` +
+    `<polygon points="2,${h-4} ${pts} ${w-2},${h-4}" fill="var(--line-soft)"/>` +
+    `<polyline points="${pts}" fill="none" stroke="var(--line)" stroke-width="2" stroke-linejoin="round"/>` +
+    `<text x="${w-4}" y="${gy - 5}" text-anchor="end" fill="var(--muted)" font-size="11">start ${money(start)}</text>` +
+    `<circle id="hoverDot" r="4" fill="var(--line)" stroke="var(--surface)" stroke-width="2" style="display:none"/>`;
+  svg.onmousemove = e => {
+    const r = svg.getBoundingClientRect();
+    const t = x0 + (e.clientX - r.left - 2) / (w - 4) * (x1 - x0);
+    let best = hist[0];
+    for (const p of hist) if (Math.abs(p[0] - t) < Math.abs(best[0] - t)) best = p;
+    const dot = $("hoverDot"), tip = $("tip");
+    dot.style.display = "";
+    dot.setAttribute("cx", X(best[0])); dot.setAttribute("cy", Y(best[1]));
+    tip.style.display = "block";
+    tip.style.left = (e.clientX + 12) + "px"; tip.style.top = (e.clientY - 10) + "px";
+    const d = new Date(best[0] * 1000);
+    tip.textContent = d.toLocaleTimeString() + " — " + money(best[1]);
+  };
+  svg.onmouseleave = () => { $("tip").style.display = "none";
+    const d = $("hoverDot"); if (d) d.style.display = "none"; };
+}
+
+function render(s) {
+  const b = s.btc || {};
+  $("btc").innerHTML = b.price
+    ? "BTC $" + b.price.toLocaleString(undefined, {maximumFractionDigits: 0}) +
+      " <small>(" + esc(b.source || "") + ")</small>" : "connecting…";
+  $("equity").textContent = money(s.equity);
+  $("equitySub").textContent = "started with " + money(s.starting);
+  const pnl = s.equity - s.starting;
+  $("pnl").textContent = money(pnl, true);
+  $("pnl").className = "v " + cls(pnl);
+  $("pnlSub").textContent = "realized " + money(s.realized, true) +
+    " · fees paid " + money(s.fees || 0);
+  $("cash").textContent = money(s.cash);
+  const st = s.stats || {};
+  $("trades").textContent = st.trades ?? 0;
+  $("tradesSub").textContent = st.trades
+    ? `W ${st.wins} / L ${st.losses} · ${(st.win_rate * 100).toFixed(0)}% win rate`
+    : "no closed trades yet";
+
+  $("mkts").innerHTML = (s.engines || []).map(e => {
+    const p = e.model_p_up;
+    return `<div class="mkt">
+      <div class="tf">${esc(e.tf)} <span style="float:right;color:var(--muted)"
+        data-end="${e.window_end || ""}">${countdown(e.window_end)}</span></div>
+      <div class="title">${esc(e.title || (e.phase + "…"))}</div>
+      <div class="row"><span>price to beat</span><span>${e.beat ? "$" + e.beat.toLocaleString() : "—"}</span></div>
+      <div class="row"><span>market Up / Down</span><span>${e.up_mid != null ? Math.round(e.up_mid*100) + "¢ / " + Math.round(e.down_mid*100) + "¢" : "—"}</span></div>
+      <div class="row"><span>model says Up</span><span>${p != null ? Math.round(p*100) + "%" : "—"}</span></div>
+      <div class="bar"><i style="width:${p != null ? p*100 : 0}%"></i></div>
+    </div>`;
+  }).join("");
+
+  $("positions").innerHTML = (s.positions || []).length
+    ? `<table><tr><th>Opened</th><th>TF</th><th>Market</th><th>Side</th>
+        <th class="num">Shares</th><th class="num">Entry</th><th class="num">Mark</th>
+        <th class="num">Cost</th><th class="num">P&amp;L</th></tr>` +
+      s.positions.map(p => `<tr><td>${p.opened}</td><td>${esc(p.tf)}</td>
+        <td>${esc(p.market.replace("Bitcoin Up or Down - ", ""))}</td>
+        <td><span class="side ${p.side}">${p.side}</span></td>
+        <td class="num">${p.shares}</td><td class="num">${p.entry.toFixed(2)}</td>
+        <td class="num">${p.mark != null ? p.mark.toFixed(2) : "—"}</td>
+        <td class="num">${money(p.cost)}</td>
+        <td class="num ${cls(p.pnl ?? 0)}">${money(p.pnl, true)}</td></tr>`).join("") +
+      "</table>"
+    : `<div class="empty">no open positions</div>`;
+
+  $("history").innerHTML = (s.trades || []).length
+    ? `<table><tr><th>Closed</th><th>TF</th><th>Market</th><th>Side</th>
+        <th class="num">Shares</th><th class="num">Entry</th><th class="num">Exit</th>
+        <th class="num">Fee</th><th class="num">P&amp;L</th><th>Result</th></tr>` +
+      s.trades.map(t => `<tr><td>${t.closed}</td><td>${esc(t.tf)}</td>
+        <td>${esc(t.market.replace("Bitcoin Up or Down - ", ""))}</td>
+        <td><span class="side ${t.side}">${t.side}</span></td>
+        <td class="num">${t.shares}</td><td class="num">${t.entry.toFixed(2)}</td>
+        <td class="num">${t.exit != null ? t.exit.toFixed(2) : "—"}</td>
+        <td class="num">${t.fee != null ? "$" + t.fee.toFixed(2) : "—"}</td>
+        <td class="num ${cls(t.pnl)}">${money(t.pnl, true)}</td>
+        <td class="reason">${esc(t.reason)}</td></tr>`).join("") +
+      "</table>"
+    : `<div class="empty">no closed trades yet — they'll appear here</div>`;
+
+  $("feed").innerHTML = (s.events || []).slice().reverse().map(e =>
+    `<div><time>${esc(e.t)}</time>${esc(e.msg)}</div>`).join("")
+    || `<div class="empty">waiting for activity…</div>`;
+
+  hist = s.equity_history || [];
+  drawChart();
+}
+
+async function tick() {
+  try {
+    const r = await fetch("/api/status");
+    if (r.ok) { render(await r.json()); lastOk = Date.now(); }
+  } catch (e) {}
+  $("dot").className = "dot" + (Date.now() - lastOk > 8000 ? " stale" : "");
+}
+tick();
+setInterval(tick, 1000);
+// live countdown ticker — updates every 250ms without waiting for a data poll
+setInterval(() => {
+  document.querySelectorAll("[data-end]").forEach(el => {
+    if (el.dataset.end) el.textContent = countdown(+el.dataset.end);
+  });
+}, 250);
+window.addEventListener("resize", drawChart);
+</script>
+</body>
+</html>
+"""

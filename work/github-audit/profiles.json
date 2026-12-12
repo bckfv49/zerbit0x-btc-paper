@@ -1,0 +1,3227 @@
+[
+  {
+    "repo": "bigmacman1129/crypto-ai-trading-bot",
+    "stars": 204,
+    "status": "ok",
+    "desc": "Crypto liquidity detection & algorithmic trading bot. Order book analysis, stop-loss clusters, liquidity sweeps. Multi-exchange (Binance, Bybit, Kraken, OKX). Trading signals, quant research, market microstructure.",
+    "docs": [
+      "README.md"
+    ],
+    "code": 117,
+    "groups": {
+      "market": [
+        "trade/engines/quoteEngine.js",
+        "trade/mm_smart_quoter.js",
+        "modules/configReader.js"
+      ],
+      "feeds": [
+        "types/coinbase.d.js",
+        "trade/trader_xeggex.js",
+        "modules/unknownTxs.js",
+        "trade/trader_nonkyc.js"
+      ],
+      "books": [
+        "trade/mm_trader.js",
+        "modules/commandTxs.js",
+        "helpers/utils.js",
+        "trade/mm_orderbook_builder.js"
+      ],
+      "orders": [
+        "trade/tests/manual.test.js",
+        "trade/trader_coinstore.js",
+        "trade/trader_azbit.js",
+        "trade/trader_fameex.js"
+      ],
+      "sim": [],
+      "risk": [
+        "trade/engines/riskManager.js",
+        "tests/unit/riskManager.test.js",
+        "trade/engines/botRisk.js",
+        "trade/mm_orderbook_builder.js"
+      ],
+      "fees": [
+        "types/bybit/feerates.d.js",
+        "types/feerates.d.js",
+        "types/bitget.d.js",
+        "trade/trader_coinstore.js"
+      ],
+      "settle": [],
+      "signing": [
+        "trade/api/fameex_api.js",
+        "trade/api/coinstore_api.js",
+        "modules/configReader.js",
+        "trade/api/azbit_api.js"
+      ]
+    },
+    "risky": [
+      "modules/commandTxs.js(transfer)",
+      "modules/configReader.js(exec )",
+      "trade/api/nonkyc_api.js(transfer)",
+      "trade/api/xeggex_api.js(transfer)",
+      "trade/trader_nonkyc.js(transfer)",
+      "trade/trader_xeggex.js(transfer)",
+      "types/bybit/assets-wallet.d.js(transfer)",
+      "types/bybit/currencies.d.js(transfer)",
+      "types/bybit/withdraw-history.d.js(transfer)",
+      "types/bybit/withdraw-id.d.js(transfer)",
+      "types/bybit/withdraw.d.js(transfer)",
+      "types/coinbase.d.js(transfer)",
+      "types/currencies.d.js(transfer)",
+      "types/withdraw-history.d.js(transfer)",
+      "types/withdraw-id.d.js(transfer)",
+      "types/withdraw.d.js(transfer)"
+    ],
+    "links": [
+      "editorconfig.org~.editorconfig:2",
+      "img.shields.io~README.md:7",
+      "t.me~README.md:60",
+      "bid.adamant.im~config.default.jsonc:20",
+      "endless.adamant.im~config.default.jsonc:22",
+      "clown.adamant.im~config.default.jsonc:23",
+      "unusual.adamant.im~config.default.jsonc:24",
+      "debate.adamant.im~config.default.jsonc:25",
+      "23.226.231.225~config.default.jsonc:26",
+      "78.47.205.206~config.default.jsonc:27",
+      "lake.adamant.im~config.default.jsonc:28",
+      "sunshine.adamant.im~config.default.jsonc:29",
+      "info.adamant.im~modules/configReader.js:39",
+      "marketmaking.app~package.json:79",
+      "hooks.slack.com~config.default.jsonc:125",
+      "discord.com~config.default.jsonc:131",
+      "ip~config.default.jsonc:153",
+      "mongodb.github.io~config.default.jsonc:173"
+    ]
+  },
+  {
+    "repo": "aitradingbotspro/crypto-liquidity-ai-trading-bot",
+    "stars": 72,
+    "status": "ok",
+    "desc": "Crypto liquidity detection & algorithmic trading bot. Order book analysis, stop-loss clusters, liquidity sweeps. Multi-exchange (Binance, Bybit, Kraken, OKX). Trading signals, quant research, market microstructure.",
+    "docs": [
+      "README.md"
+    ],
+    "code": 98,
+    "groups": {
+      "market": [],
+      "feeds": [
+        "types/coinbase.d.js",
+        "trade/trader_xeggex.js",
+        "modules/unknownTxs.js",
+        "trade/trader_nonkyc.js"
+      ],
+      "books": [
+        "trade/mm_trader.js",
+        "modules/commandTxs.js",
+        "helpers/utils.js",
+        "trade/mm_orderbook_builder.js"
+      ],
+      "orders": [
+        "trade/tests/manual.test.js",
+        "trade/trader_coinstore.js",
+        "trade/trader_azbit.js",
+        "trade/trader_fameex.js"
+      ],
+      "sim": [],
+      "risk": [
+        "trade/mm_orderbook_builder.js"
+      ],
+      "fees": [
+        "types/bybit/feerates.d.js",
+        "types/feerates.d.js",
+        "types/bitget.d.js",
+        "trade/trader_coinstore.js"
+      ],
+      "settle": [],
+      "signing": [
+        "trade/api/fameex_api.js",
+        "trade/api/coinstore_api.js",
+        "modules/configReader.js",
+        "trade/api/azbit_api.js"
+      ]
+    },
+    "risky": [
+      "modules/commandTxs.js(transfer)",
+      "modules/configReader.js(exec )",
+      "trade/api/nonkyc_api.js(transfer)",
+      "trade/api/xeggex_api.js(transfer)",
+      "trade/trader_nonkyc.js(transfer)",
+      "trade/trader_xeggex.js(transfer)",
+      "types/bybit/assets-wallet.d.js(transfer)",
+      "types/bybit/currencies.d.js(transfer)",
+      "types/bybit/withdraw-history.d.js(transfer)",
+      "types/bybit/withdraw-id.d.js(transfer)",
+      "types/bybit/withdraw.d.js(transfer)",
+      "types/coinbase.d.js(transfer)",
+      "types/currencies.d.js(transfer)",
+      "types/withdraw-history.d.js(transfer)",
+      "types/withdraw-id.d.js(transfer)",
+      "types/withdraw.d.js(transfer)"
+    ],
+    "links": [
+      "editorconfig.org~.editorconfig:2",
+      "img.shields.io~README.md:5",
+      "t.me~README.md:59",
+      "bid.adamant.im~config.default.jsonc:20",
+      "endless.adamant.im~config.default.jsonc:22",
+      "clown.adamant.im~config.default.jsonc:23",
+      "unusual.adamant.im~config.default.jsonc:24",
+      "debate.adamant.im~config.default.jsonc:25",
+      "23.226.231.225~config.default.jsonc:26",
+      "78.47.205.206~config.default.jsonc:27",
+      "lake.adamant.im~config.default.jsonc:28",
+      "sunshine.adamant.im~config.default.jsonc:29",
+      "info.adamant.im~modules/configReader.js:38",
+      "marketmaking.app~package.json:78",
+      "hooks.slack.com~config.default.jsonc:125",
+      "discord.com~config.default.jsonc:131",
+      "ip~config.default.jsonc:151",
+      "mongodb.github.io~config.default.jsonc:165"
+    ]
+  },
+  {
+    "repo": "leftamber/Polymarket-AI-Trading-Bot",
+    "stars": 42,
+    "status": "ok",
+    "desc": "Open-source Polymarket AI trading bot: bundle arbitrage (YES+NO≠$1), market making, BTC 15m signals, AI agent & web dashboard. TypeScript.",
+    "docs": [
+      "README.md"
+    ],
+    "code": 31,
+    "groups": {
+      "market": [
+        "src/trading/MarketFeed.ts",
+        "src/polymarket/GammaClient.ts",
+        "src/config.ts",
+        "src/polymarket/types.ts"
+      ],
+      "feeds": [
+        "src/data/MarketData.ts",
+        "src/config.ts"
+      ],
+      "books": [
+        "src/trading/ArbEngine.ts",
+        "src/trading/MarketFeed.ts",
+        "src/trading/Btc15Strategy.ts",
+        "src/backtest/Backtest.ts"
+      ],
+      "orders": [
+        "src/polymarket/ClobTrading.ts",
+        "src/trading/ExecutionEngine.ts",
+        "src/index.ts"
+      ],
+      "sim": [
+        "src/trading/ExecutionEngine.ts",
+        "src/index.ts",
+        "src/ai/AiAgent.ts",
+        "src/backtest/Backtest.ts"
+      ],
+      "risk": [
+        "src/risk/RiskManager.ts",
+        "src/backtest/Backtest.ts",
+        "src/__tests__/engine.test.ts",
+        "src/settings/SettingsStore.ts"
+      ],
+      "fees": [
+        "src/settings/SettingsStore.ts",
+        "src/trading/ArbEngine.ts",
+        "src/trading/ExecutionEngine.ts",
+        "webapp/src/api.ts"
+      ],
+      "settle": [
+        "src/trading/ExecutionEngine.ts",
+        "src/__tests__/engine.test.ts",
+        "src/utils.ts"
+      ],
+      "signing": [
+        "src/polymarket/ClobTrading.ts",
+        "src/settings/SettingsStore.ts",
+        "src/ai/AiAgent.ts",
+        "webapp/src/Settings.tsx"
+      ]
+    },
+    "risky": [
+      "src/trading/TradeAlerts.ts(exec )"
+    ],
+    "links": [
+      "img.shields.io~README.md:7",
+      "www.typescriptlang.org~README.md:7",
+      "polymarket-ai-trading.gitbook.io~README.md:18",
+      "openrouter.ai~src/ai/AiAgent.ts:201",
+      "127.0.0.1~vite.config.ts:13",
+      "api.alternative.me~src/data/MarketData.ts:61",
+      "www.deribit.com~src/data/MarketData.ts:79"
+    ]
+  },
+  {
+    "repo": "dearolaf/Polymarket-Crypto-5Minutes-Trading-Bot",
+    "stars": 39,
+    "status": "ok",
+    "desc": "Polymarket Crypto 5-Minute Trading Bot | Python Automated Prediction Market Strategy for Up/Down Markets",
+    "docs": [
+      "README.md"
+    ],
+    "code": 75,
+    "groups": {
+      "market": [
+        "bot.py",
+        "patch_gamma_markets.py",
+        "execution/nautilus_polymarket_integration.py",
+        "test.py"
+      ],
+      "feeds": [
+        "core/ingestion/adapters/unified_adapter.py",
+        "bot.py",
+        "data_sources/binance/websocket.py",
+        "data_sources/coinbase/adapter.py"
+      ],
+      "books": [
+        "core/strategy_brain/signal_processors/orderbook_processor.py",
+        "data_sources/binance/websocket.py",
+        "execution/polymarket_client.py",
+        "bot.py"
+      ],
+      "orders": [
+        "patch_market_orders.py",
+        "execution/polymarket_client.py",
+        "bot.py",
+        "execution/execution_engine.py"
+      ],
+      "sim": [
+        "bot.py",
+        "redis_control.py",
+        "view_paper_trades.py",
+        "execution/execution_engine.py"
+      ],
+      "risk": [
+        "execution/risk_engine.py",
+        "bot.py",
+        "core/strategy_brain/strategies/btc_15min_strategy.py",
+        "monitoring/performance_tracker.py"
+      ],
+      "fees": [
+        "core/nautilus_core/instruments/btc_instruments.py",
+        "execution/polymarket_client.py"
+      ],
+      "settle": [
+        "polymarket_auto_redeem.py",
+        "bot.py",
+        "easy_app/plans.py",
+        "easy_app/main.py"
+      ],
+      "signing": [
+        "execution/polymarket_client.py",
+        "bot.py",
+        "easy_app/main.py",
+        "execution/nautilus_polymarket_integration.py"
+      ]
+    },
+    "risky": [
+      "5m_bot_runner.py(exec )",
+      "easy_app/process.py(exec )"
+    ],
+    "links": [
+      "git-scm.com~Install.bat:22",
+      "img.shields.io~README.md:5",
+      "keygenerator-272623624738.us-central1.run.app~easy_app/config.py:51",
+      "t.me~easy_app/config.py:53",
+      "www.deribit.com~core/strategy_brain/signal_processors/deribit_pcr_processor.py:27",
+      "cryptopanic.com~data_sources/news_social/adapter.py:28",
+      "api.alternative.me~data_sources/news_social/adapter.py:29",
+      "api.mainnet-beta.solana.com~data_sources/solana/rpc.py:26",
+      "wa.me~easy_app/config.py:55",
+      "reveal.magic.link~easy_app/main.py:415",
+      "fonts.googleapis.com~easy_app/theme.py:5"
+    ]
+  },
+  {
+    "repo": "yyq7903/auto-trading",
+    "stars": 29,
+    "status": "ok",
+    "desc": "Automated trading system for Polymarket BTC 5-minute prediction markets — real-time data collection, strategy engine, backtesting, and web dashboard.",
+    "docs": [
+      "README.md",
+      "legacy-polymarket资料/README.md",
+      "legacy-polymarket项目/README.md"
+    ],
+    "code": 69,
+    "groups": {
+      "market": [
+        "btc5m-trader/collectors/true_market_collector.py",
+        "btc5m-trader/collectors/true_market_collector.py.bak",
+        "btc5m-collector/collect.py",
+        "btc5m-trader/live/trader.py.codexbak-20260525165229"
+      ],
+      "feeds": [
+        "btc5m-trader/collectors/true_market_collector.py",
+        "btc5m-trader/collectors/true_market_collector.py.bak",
+        "btc5m-collector/collect.py",
+        "webui/api_server.py"
+      ],
+      "books": [
+        "btc5m-trader/collectors/true_market_collector.py",
+        "btc5m-trader/collectors/true_market_collector.py.bak",
+        "webui/market_integrity.py",
+        "btc5m-trader/sim/trader.py"
+      ],
+      "orders": [
+        "btc5m-trader/trader.py",
+        "btc5m-trader/trader.py.bak",
+        "btc5m-trader/clob_executor/__init__.py",
+        "btc5m-trader/browser_executor/__init__.py"
+      ],
+      "sim": [
+        "btc5m-trader/collectors/true_market_collector.py",
+        "webui/api_server.py",
+        "btc5m-webui/api_server.py",
+        "btc5m-trader/backtest/btc5m_backtest_deep.py"
+      ],
+      "risk": [
+        "btc5m-trader/backtest/pragmatic_research.py",
+        "old-webui/api_server.py",
+        "btc5m-trader/backtest/btc5m_backtest_deep.py",
+        "btc5m-trader/backtest/btc5m_backtest.py"
+      ],
+      "fees": [
+        "btc5m-trader/sim/trader.py",
+        "btc5m-trader/backtest/btc5m_backtest.py",
+        "btc5m-trader/backtest/btc5m_backtest_deep.py",
+        "btc5m-trader/collectors/true_market_collector.py"
+      ],
+      "settle": [
+        "webui/src/data/mockData.ts",
+        "webui/market_integrity.py",
+        "webui/src/components/TradeTable.tsx",
+        "btc5m-webui/app.js"
+      ],
+      "signing": [
+        "btc5m-trader/clob_executor/__init__.py",
+        "btc5m-trader/trader.py",
+        "btc5m-trader/trader.py.bak",
+        "btc5m-trader/live/trader.py"
+      ]
+    },
+    "risky": [
+      "btc5m-trader/HANDOFF.md(embedded-key )",
+      "btc5m-trader/browser_executor/__init__.py(exec )",
+      "btc5m-trader/sim/trader.py(exec )",
+      "btc5m-trader/sim/trader.py.bak.013159(exec )",
+      "btc5m-trader/sim/trader.py.bak.20260528011404(exec )",
+      "btc5m-trader/trader.py(exec )",
+      "btc5m-trader/trader.py.bak(exec )",
+      "btc5m-webui/_browse_repos.py(exec )",
+      "btc5m-webui/_search_all.py(exec )",
+      "btc5m-webui/api_server.py(exec )",
+      "btc5m-webui/api_server.py.bak(exec )",
+      "btc5m-webui/echarts.min.js(exec )",
+      "legacy-polymarket资料/移交项目.md(embedded-key )",
+      "legacy-polymarket项目/移交项目.md(embedded-key )",
+      "old-webui/api_server.py(exec )",
+      "old-webui/echarts.min.js(exec )",
+      "webui/api_server.py(exec )",
+      "windows/executor_launcher.py(exec )"
+    ],
+    "links": [
+      "img.shields.io~README.md:5",
+      "172.18.16.1~webui/api_server.py:598",
+      "127.0.0.1~windows/executor_launcher.py:104",
+      "polygonscan.com~webui/src/data/mockData.ts:181",
+      "0.0.0.0~webui/api_server.py:1886",
+      "api.kraken.com~btc5m-webui/api_server.py.bak:210",
+      "fonts.googleapis.com~webui/src/styles.css:1"
+    ]
+  },
+  {
+    "repo": "sebbourgeois/polybtcbot",
+    "stars": 11,
+    "status": "ok",
+    "desc": "Latency-arbitrage trading bot for Polymarket's 5-minute BTC binary markets, with a real-time web dashboard.",
+    "docs": [
+      "README.md"
+    ],
+    "code": 30,
+    "groups": {
+      "market": [
+        "btcbot/market_discovery.py",
+        "tests/test_risk.py",
+        "btcbot/config.py",
+        "btcbot/engine.py"
+      ],
+      "feeds": [
+        "btcbot/engine.py",
+        "tests/test_signal.py",
+        "btcbot/signal.py",
+        "btcbot/feeds/binance_ws.py"
+      ],
+      "books": [
+        "btcbot/feeds/polymarket_ws.py"
+      ],
+      "orders": [
+        "btcbot/execution.py",
+        "btcbot/engine.py",
+        "btcbot/paper.py"
+      ],
+      "sim": [
+        "redeem.py",
+        "btcbot/paper.py"
+      ],
+      "risk": [
+        "tests/test_risk.py",
+        "btcbot/config.py",
+        "btcbot/risk.py",
+        "btcbot/engine.py"
+      ],
+      "fees": [
+        "btcbot/config.py",
+        "btcbot/execution.py"
+      ],
+      "settle": [
+        "redeem.py",
+        "btcbot/engine.py",
+        "btcbot/execution.py"
+      ],
+      "signing": [
+        "btcbot/execution.py",
+        "btcbot/config.py",
+        "redeem.py"
+      ]
+    },
+    "risky": [
+      "SETUP.md(transfer)",
+      "btcbot/execution.py(transfer)",
+      "redeem.py(transfer)"
+    ],
+    "links": [
+      "keepachangelog.com~CHANGELOG.md:5",
+      "semver.org~CHANGELOG.md:6",
+      "img.shields.io~README.md:9",
+      "fastapi.tiangolo.com~README.md:11",
+      "htmx.org~README.md:146",
+      "app.uniswap.org~SETUP.md:48",
+      "quickswap.exchange~SETUP.md:48",
+      "polygonscan.com~SETUP.md:135",
+      "unpkg.com~btcbot/web/templates/base.html:11",
+      "cdn.jsdelivr.net~btcbot/web/templates/base.html:12"
+    ]
+  },
+  {
+    "repo": "mistkail-bots/btc-5m-market-trading-bot",
+    "stars": 7,
+    "status": "ok",
+    "desc": "polymarket bot",
+    "docs": [
+      "README.md",
+      "results/track/README.md"
+    ],
+    "code": 55,
+    "groups": {
+      "market": [
+        "src/live/discovery.ts",
+        "src/live/clob/wallet.ts",
+        "src/live/discovery.test.ts",
+        "src/live/clob/client.ts"
+      ],
+      "feeds": [
+        "src/live/feeds/btc.ts",
+        "src/live/feeds/rtds.ts",
+        "src/live/orchestrator.ts",
+        "src/cli/live.ts"
+      ],
+      "books": [
+        "src/live/feeds/polymarket.ts",
+        "src/live/orderbook.ts",
+        "src/live/feeds/btc.ts",
+        "results/track/ab_two_sided.py"
+      ],
+      "orders": [
+        "src/live/clob/client.ts",
+        "results/track/backtest.py",
+        "src/live/executor.ts",
+        "results/track/chop_filter_ab.py"
+      ],
+      "sim": [
+        "results/track/backtest.py",
+        "src/cli/backtest.ts",
+        "src/config.ts",
+        "auto_optimize.sh"
+      ],
+      "risk": [
+        "results/track/backtest.py",
+        "src/config.ts",
+        "pm2-clone-fillrate.sh",
+        "pm2-clone.sh"
+      ],
+      "fees": [
+        "src/strategy.ts",
+        "src/config.ts",
+        "results/track/backtest.py",
+        "src/models.ts"
+      ],
+      "settle": [
+        "src/live/onchain.ts",
+        "src/cli/live.ts",
+        "results/track/backtest.py",
+        "src/index.ts"
+      ],
+      "signing": [
+        "src/live/onchain.ts",
+        "src/live/clob/client.ts",
+        "src/live/orchestrator.ts",
+        "live-start.ps1"
+      ]
+    },
+    "risky": [
+      "src/live/onchain.ts(transfer)"
+    ],
+    "links": [
+      "hooks.slack.com~.env.example:84",
+      "img.shields.io~README.md:3",
+      "x-access-token~scripts/publish-to-github.ps1:93",
+      "ws.okx.com~src/live/feeds/btc.ts:127",
+      "stream.bybit.com~src/live/feeds/btc.ts:138"
+    ]
+  },
+  {
+    "repo": "aitradingbotspro/crypto-futures-ai-trading-bot",
+    "stars": 7,
+    "status": "ok",
+    "desc": "Java crypto futures AI bot — funding-rate arbitrage, whale alerts, MEV & liquidation scanning for perpetuals. Binance, DexScreener, Etherscan. Optional Telegram & reporting. Monitoring & smart-money signals.",
+    "docs": [
+      "README.md"
+    ],
+    "code": 34,
+    "groups": {
+      "market": [],
+      "feeds": [
+        "src/main/java/com/smartmoney/client/BinanceClient.java",
+        "src/main/java/com/smartmoney/monitor/ArbitrageMonitor.java",
+        "src/main/java/com/smartmoney/monitor/WhaleAlertMonitor.java",
+        "src/main/java/com/smartmoney/monitor/FundingArbitrageMonitor.java"
+      ],
+      "books": [],
+      "orders": [],
+      "sim": [],
+      "risk": [],
+      "fees": [],
+      "settle": [],
+      "signing": []
+    },
+    "risky": [],
+    "links": [
+      "img.shields.io~README.md:5",
+      "openjdk.org~README.md:5",
+      "t.me~README.md:30",
+      "api.etherscan.io~src/main/resources/application.properties.example:4",
+      "api.dexscreener.com~src/main/java/com/smartmoney/monitor/NewTokenMonitor.java:51",
+      "api.alternative.me~src/main/java/com/smartmoney/client/SentimentClient.java:35",
+      "api.coingecko.com~src/main/java/com/smartmoney/client/SentimentClient.java:58",
+      "api.thegraph.com~src/main/java/com/smartmoney/mev/LiquidationBot.java:63",
+      "etherscan.io~src/main/resources/application.properties.example:2",
+      "push2.eastmoney.com~src/main/java/com/smartmoney/stock/AStockClient.java:35",
+      "push2his.eastmoney.com~src/main/java/com/smartmoney/stock/AStockClient.java:36",
+      "datacenter.eastmoney.com~src/main/java/com/smartmoney/stock/MarketActivityScreener.java:55"
+    ]
+  },
+  {
+    "repo": "JREREEE/btc-5m-market-trading-bot",
+    "stars": 6,
+    "status": "ok",
+    "desc": "Polymarket trading bot | Polymarket arbitrage bot for BTC 5m markets. Automated polymarket bot (TypeScript, CLOB V2) — market-making, pair-cost maker, paper & live trading on Polymarket prediction markets. polymarket btc 5m market.",
+    "docs": [
+      "README.md",
+      "results/track/README.md"
+    ],
+    "code": 54,
+    "groups": {
+      "market": [
+        "src/live/discovery.ts",
+        "src/live/clob/wallet.ts",
+        "src/live/discovery.test.ts",
+        "src/live/clob/client.ts"
+      ],
+      "feeds": [
+        "src/live/feeds/btc.ts",
+        "src/live/feeds/rtds.ts",
+        "src/live/orchestrator.ts",
+        "src/cli/live.ts"
+      ],
+      "books": [
+        "src/live/feeds/polymarket.ts",
+        "src/live/orderbook.ts",
+        "src/live/feeds/btc.ts",
+        "results/track/ab_two_sided.py"
+      ],
+      "orders": [
+        "src/live/clob/client.ts",
+        "results/track/backtest.py",
+        "src/live/executor.ts",
+        "results/track/chop_filter_ab.py"
+      ],
+      "sim": [
+        "results/track/backtest.py",
+        "src/cli/backtest.ts",
+        "src/config.ts",
+        "auto_optimize.sh"
+      ],
+      "risk": [
+        "results/track/backtest.py",
+        "src/config.ts",
+        "pm2-clone-fillrate.sh",
+        "pm2-clone.sh"
+      ],
+      "fees": [
+        "src/strategy.ts",
+        "src/config.ts",
+        "results/track/backtest.py",
+        "src/models.ts"
+      ],
+      "settle": [
+        "src/live/onchain.ts",
+        "src/cli/live.ts",
+        "results/track/backtest.py",
+        "src/index.ts"
+      ],
+      "signing": [
+        "src/live/onchain.ts",
+        "src/live/clob/client.ts",
+        "src/live/orchestrator.ts",
+        "live-start.ps1"
+      ]
+    },
+    "risky": [
+      "src/live/onchain.ts(transfer)"
+    ],
+    "links": [
+      "hooks.slack.com~.env.example:84",
+      "ws.okx.com~src/live/feeds/btc.ts:127",
+      "stream.bybit.com~src/live/feeds/btc.ts:138"
+    ]
+  },
+  {
+    "repo": "solyasa/Polymarket-trading-bot-15min-BTC",
+    "stars": 6,
+    "status": "ok",
+    "desc": "Professional arbitrage bot for Bitcoin 15-minute markets on Polymarket.",
+    "docs": [
+      "README.md",
+      "docs/README.md"
+    ],
+    "code": 14,
+    "groups": {
+      "market": [],
+      "feeds": [
+        "src/config.py"
+      ],
+      "books": [
+        "src/simple_arb_bot.py"
+      ],
+      "orders": [
+        "src/trading.py",
+        "src/simple_arb_bot.py",
+        "src/config_validator.py",
+        "src/config.py"
+      ],
+      "sim": [
+        "src/simple_arb_bot.py",
+        "src/config_validator.py",
+        "src/config.py"
+      ],
+      "risk": [
+        "src/simple_arb_bot.py",
+        "src/risk_manager.py",
+        "src/config.py"
+      ],
+      "fees": [],
+      "settle": [],
+      "signing": [
+        "src/diagnose_config.py",
+        "src/test_balance.py",
+        "src/config_validator.py",
+        "src/generate_api_key.py"
+      ]
+    },
+    "risky": [],
+    "links": [
+      "t.me~docs/TROUBLESHOOTING.md:292",
+      "polygon-rpc.com~src/test_balance.py:85"
+    ]
+  },
+  {
+    "repo": "BenjaminTia/PolymarketTradingBot-5minuteBTC",
+    "stars": 5,
+    "status": "ok",
+    "desc": "Polymarket Trading Bot for 5 minute Bitcoin Up or Down?",
+    "docs": [
+      "README.md"
+    ],
+    "code": 2,
+    "groups": {
+      "market": [
+        "signal.py"
+      ],
+      "feeds": [],
+      "books": [],
+      "orders": [],
+      "sim": [
+        "setup.sh"
+      ],
+      "risk": [],
+      "fees": [],
+      "settle": [
+        "signal.py"
+      ],
+      "signing": [
+        "setup.sh"
+      ]
+    },
+    "risky": [],
+    "links": [
+      "img.shields.io~README.md:3",
+      "api.coingecko.com~signal.py:55",
+      "api.blockchain.info~signal.py:56",
+      "api.coincap.io~signal.py:57"
+    ]
+  },
+  {
+    "repo": "LegacyAung/bitcoin-up-down",
+    "stars": 5,
+    "status": "ok",
+    "desc": "A BTC trading bot that focuses on BTC up and down for 15 minute timestamp on polymarket",
+    "docs": [],
+    "code": 65,
+    "groups": {
+      "market": [
+        "bot/executor.py",
+        "bot/data_manager/data_fetcher.py",
+        "config.py"
+      ],
+      "feeds": [
+        "bot/data_manager/data_fetcher.py",
+        "bot/data_manager/data_manager.py",
+        "api/binance/binance_wss.py",
+        "bot/market_manager2.py"
+      ],
+      "books": [
+        "strategies/price_change/price_change.py",
+        "bot/data_manager/data_synthesizer.py",
+        "bot/utils/schemas.py",
+        "strategies/strategy_manager.py"
+      ],
+      "orders": [
+        "api/clob/clob_rest.py",
+        "bot/executor.py"
+      ],
+      "sim": [],
+      "risk": [],
+      "fees": [
+        "bot/portfolio_manager/portfolio_manager.py"
+      ],
+      "settle": [],
+      "signing": [
+        "api/clob/clob_rest.py",
+        "bot/data_manager/data_fetcher.py",
+        "config.py"
+      ]
+    },
+    "risky": [],
+    "links": []
+  },
+  {
+    "repo": "kmjjjj/polymarket-arbitrage-bot-btc-sol-15m",
+    "stars": 5,
+    "status": "ok",
+    "desc": "🚀 Execute profitable trades with this Rust-based arbitrage bot for Polymarket, monitoring BTC and SOL 15-minute price prediction markets.",
+    "docs": [
+      "README.md"
+    ],
+    "code": 7,
+    "groups": {
+      "market": [
+        "src/main.rs",
+        "src/api.rs",
+        "src/config.rs"
+      ],
+      "feeds": [],
+      "books": [
+        "src/api.rs",
+        "src/models.rs"
+      ],
+      "orders": [
+        "src/trader.rs",
+        "src/api.rs"
+      ],
+      "sim": [
+        "src/trader.rs",
+        "src/config.rs",
+        "src/main.rs"
+      ],
+      "risk": [
+        "src/trader.rs",
+        "src/config.rs"
+      ],
+      "fees": [],
+      "settle": [
+        "src/trader.rs"
+      ],
+      "signing": []
+    },
+    "risky": [],
+    "links": []
+  },
+  {
+    "repo": "jahanzaib-codes/polymarket-prediction-arbitrage-bot",
+    "stars": 3,
+    "status": "ok",
+    "desc": "Algorithmic trading bot and mathematical arbitrage scanner for Polymarket CLOB API. Tracks 5-minute Bitcoin prediction markets and binary bundle mispricings.",
+    "docs": [
+      "README.md"
+    ],
+    "code": 4,
+    "groups": {
+      "market": [
+        "scanner.py"
+      ],
+      "feeds": [],
+      "books": [
+        "scanner.py",
+        "executor.py",
+        "main.py"
+      ],
+      "orders": [],
+      "sim": [
+        "executor.py",
+        "config.py",
+        "main.py"
+      ],
+      "risk": [
+        "config.py"
+      ],
+      "fees": [
+        "config.py"
+      ],
+      "settle": [],
+      "signing": [
+        "config.py",
+        "executor.py"
+      ]
+    },
+    "risky": [],
+    "links": [
+      "polygon-rpc.com~config.py:10",
+      "img.shields.io~README.md:3",
+      "t.me~README.md:14",
+      "www.fiverr.com~README.md:15"
+    ]
+  },
+  {
+    "repo": "haoo99/Polymarket-Kalshi-Arbitrage-Bot",
+    "stars": 3,
+    "status": "ok",
+    "desc": "🤖 Exploit price gaps between Polymarket and Kalshi 15-min BTC markets using real-time arbitrage trading to capture consistent profits.",
+    "docs": [
+      "README.md"
+    ],
+    "code": 11,
+    "groups": {
+      "market": [],
+      "feeds": [],
+      "books": [
+        "src/clients/polymarket.ts",
+        "src/clients/kalshi.ts"
+      ],
+      "orders": [],
+      "sim": [],
+      "risk": [],
+      "fees": [],
+      "settle": [
+        "src/core/redeemer.ts",
+        "src/index.ts",
+        "src/clients/polymarket.ts",
+        "src/clients/kalshi.ts"
+      ],
+      "signing": []
+    },
+    "risky": [],
+    "links": []
+  },
+  {
+    "repo": "masterputra169/polymarket-btc-15-minutes",
+    "stars": 2,
+    "status": "ok",
+    "desc": "Automated Polymarket BTC 15m trading bot (20 Hz TypeScript): 67-feature XGBoost+LightGBM & Chainlink v4 Hybrid ML, Online Platt, Meta-Labeler, JEV v5 Risk Desk, maker-first CLOB V2 w/ toxicity cancel guards, 5-desk React 19 terminal & 1M-trial SIMD Monte Carlo study portal.",
+    "docs": [
+      "README.md",
+      "bot/tests/README.md"
+    ],
+    "code": 454,
+    "groups": {
+      "market": [
+        "bot/src/engines/settlement.ts",
+        "bot/src/trading/redeemer.ts",
+        "backtest/ml_training/mltrain/configs.py",
+        "bot/src/trading/orderConstraints.ts"
+      ],
+      "feeds": [
+        "bot/src/loop.ts",
+        "bot/src/streams/__tests__/polyboltWs.test.ts",
+        "bot/src/engines/settlePrice.ts",
+        "bot/src/tape/multiAssetRecorder.ts"
+      ],
+      "books": [
+        "bot/src/loop.ts",
+        "bot/src/engines/tradePipeline.ts",
+        "bot/src/streams/clobWs.ts",
+        "src/data/polymarket.ts"
+      ],
+      "orders": [
+        "bot/src/loop.ts",
+        "bot/src/engines/tradePipeline.ts",
+        "bot/src/trading/__tests__/clobClient.v2.test.ts",
+        "bot/src/engines/orderRouter.ts"
+      ],
+      "sim": [
+        "bot/src/engines/tradePipeline.ts",
+        "bot/src/safety/__tests__/tradeFilters.dryRunCap.test.ts",
+        "bot/src/safety/tradeFilters.ts",
+        "bot/src/engines/__tests__/tradePipeline.queueSim.test.ts"
+      ],
+      "risk": [
+        "bot/src/trading/journalReconciler.ts",
+        "bot/src/loop.ts",
+        "bot/src/engines/usdcSync.ts",
+        "bot/src/trading/positionTracker.ts"
+      ],
+      "fees": [
+        "bot/src/engines/tradePipeline.ts",
+        "bot/src/trading/cutLoss.ts",
+        "scripts/build-study-site.mjs",
+        "src/config.ts"
+      ],
+      "settle": [
+        "bot/src/trading/redeemer.ts",
+        "bot/src/trading/positionTracker.ts",
+        "bot/src/loop.ts",
+        "bot/src/engines/settlement.ts"
+      ],
+      "signing": [
+        "bot/derive-builder-key.ts",
+        "bot/src/engines/metEngineClient.ts",
+        "bot/src/trading/__tests__/clobClient.v2.test.ts",
+        "bot/derive-credentials.ts"
+      ]
+    },
+    "risky": [
+      "AGENTS.md(transfer)",
+      "CLAUDE.md(transfer)",
+      "analysis/2026-10-18/upcoming-updates.md(transfer)",
+      "analysis/2026-10-19/clob-v2-live-readiness.md(transfer)",
+      "analysis/2026-10-19/clob-v2-merge.md(transfer)",
+      "backtest/ml_training/backfillTickPrices.mts(exec )",
+      "backtest/ml_training/buildTapeV4Dataset.mts(exec )",
+      "backtest/ml_training/colabRetrain.py(exec )",
+      "backtest/ml_training/decisionTrailCore.mts(exec )",
+      "backtest/ml_training/decisionTrailStudy.mts(exec )",
+      "backtest/ml_training/deploy_v18.mts(exec )",
+      "backtest/ml_training/tests/test_polymarket_lookup.py(exec )",
+      "bot/index.ts(transfer)",
+      "bot/scripts/check_wrap_readiness.mts(transfer)",
+      "bot/scripts/onchainJournalAudit.mts(exec )",
+      "bot/scripts/railwayDryRunReport.mts(exec )",
+      "bot/scripts/v19_status.mts(exec )",
+      "bot/setup-chainlink-ds.mts(exec )"
+    ],
+    "links": [
+      "cloudflare-dns.com~docs/DOCKER_STACK.md:83",
+      "data-api.binance.vision~vite.config.ts:35",
+      "api.bybit.com~vite.config.ts:45",
+      "poly15.dollarkilat.xyz~study-site/index.html:45",
+      "openrouter.ai~docs/VPS.md:220",
+      "api.typesafe.ai~bot/src/config.ts:355",
+      "docs.typesafe.ai~bot/src/ai/typesafeClient.ts:6",
+      "127.0.0.1~src/__tests__/dashboardAuth.test.ts:28",
+      "img.shields.io~README.md:6",
+      "poly15-study.dollarkilat.xyz~UPDATES.md:242",
+      "data-stream.binance.vision~src/config.ts:181",
+      "static.cloudflareinsights.com~scripts/nginx-polybtc15-study.conf:12",
+      "cloudflareinsights.com~scripts/nginx-polybtc15-study.conf:12",
+      "polygon.drpc.org~UPDATES.md:1365",
+      "backboard.railway.com~analysis/2026-10-18/vps-migration.md:259",
+      "railway.com~railway.json:2",
+      "domain~analysis/2026-10-18/vps-migration.md:193",
+      "api.vultr.com~analysis/2026-10-18/vps-migration.md:273"
+    ]
+  },
+  {
+    "repo": "victor0x080/polymarket-trading-bot-sports-bitcoin-5min-15min-1hour-weather-market",
+    "stars": 2,
+    "status": "ok",
+    "desc": "polymarket trading bot, polymarket trading bot, polymarket trading bot, polymarket trading bot, polymarket trading bot, polymarket trading bot, polymarket trading bot, polymarket trading bot, polymarket trading bot, polymarket trading bot, polymarket trading bot, polymarket trading bot, polymarket trading bot, polymarket trading bot",
+    "docs": [
+      "README.md"
+    ],
+    "code": 0,
+    "groups": {
+      "market": [],
+      "feeds": [],
+      "books": [],
+      "orders": [],
+      "sim": [],
+      "risk": [],
+      "fees": [],
+      "settle": [],
+      "signing": []
+    },
+    "risky": [],
+    "links": [
+      "t.me~README.md:206"
+    ]
+  },
+  {
+    "repo": "jinwovo/polymarket-btc-updown-jury-bot",
+    "stars": 2,
+    "status": "ok",
+    "desc": "Polymarket BTC 5min Up/Down jury trading bot with real orderbook backtesting and paper trading dashboard.",
+    "docs": [
+      "README.md"
+    ],
+    "code": 87,
+    "groups": {
+      "market": [
+        "data_collector.py",
+        "paper_sim_eth5.py",
+        "paper_trade_sim.py",
+        "dashboard_server.py"
+      ],
+      "feeds": [
+        "data_collector.py",
+        "binance_ws.py",
+        "main.py",
+        "judges.py"
+      ],
+      "books": [
+        "dashboard_server.py",
+        "data_collector.py",
+        "polymarket_client.py",
+        "main.py"
+      ],
+      "orders": [
+        "polymarket_client.py",
+        "main.py",
+        "rust_order/src/main.rs",
+        "rust_order/src/daemon.rs"
+      ],
+      "sim": [
+        "components/dashboard/live-dashboard.tsx",
+        "dashboard_server.py",
+        "backtest.py",
+        "paper_trade_sim.py"
+      ],
+      "risk": [
+        "main.py",
+        "components/dashboard/live-dashboard.tsx",
+        "dashboard_server.py",
+        "backtest.py"
+      ],
+      "fees": [
+        "polymarket_client.py",
+        "trade_gate.py",
+        "rust_order/src/main.rs",
+        "main.py"
+      ],
+      "settle": [
+        "main.py",
+        "live_btc15.py",
+        "live_eth5.py",
+        "polymarket_client.py"
+      ],
+      "signing": [
+        "clob_auth.py",
+        "dashboard_server.py",
+        "components/dashboard/live-dashboard.tsx",
+        "polymarket_client.py"
+      ]
+    },
+    "risky": [
+      "dashboard_server.py(exec )",
+      "main.py(exec )",
+      "paper_trade_sim.py(exec )",
+      "polymarket_client.py(exec )",
+      "run_collector.py(exec )",
+      "scripts/mirror_paper_runner.py(exec )",
+      "scripts/watchdog.py(exec )",
+      "setup_server.sh(exec )"
+    ],
+    "links": [
+      "127.0.0.1~scripts/watchdog_config.json:3",
+      "1rpc.io~binance_ws.py:33",
+      "polygon-rpc.com~binance_ws.py:34",
+      "polygon.llamarpc.com~binance_ws.py:35",
+      "cdn.tailwindcss.com~dashboard/index.html:7",
+      "fonts.googleapis.com~dashboard/index.html:8",
+      "fonts.gstatic.com~dashboard/index.html:9",
+      "nextjs.org~next-env.d.ts:5",
+      "sh.rustup.rs~setup_server.sh:23"
+    ]
+  },
+  {
+    "repo": "jesuschelbezmaski7/polymarket-trading-bot-desktop-crypto",
+    "stars": 2,
+    "status": "ok",
+    "desc": "An elite, high-performance 2026 desktop application engineered for automated Polymarket prediction trading. This high-speed, low-latency solution features advanced liquidity analysis and instant order execution across all crypto prediction categories for a premium, algorithmic trading experience.",
+    "docs": [],
+    "code": 0,
+    "groups": {
+      "market": [],
+      "feeds": [],
+      "books": [],
+      "orders": [],
+      "sim": [],
+      "risk": [],
+      "fees": [],
+      "settle": [],
+      "signing": []
+    },
+    "risky": [],
+    "links": [
+      "img.shields.io~security.md:3",
+      "share.google~security.md:12"
+    ]
+  },
+  {
+    "repo": "BillyDyball/polymarket-trading-bot",
+    "stars": 1,
+    "status": "ok",
+    "desc": "A simple bot that continuously trades on Polymarket's 5-minute Bitcoin prediction markets",
+    "docs": [
+      "README.md"
+    ],
+    "code": 1,
+    "groups": {
+      "market": [
+        "polymarket_btc_trader.py"
+      ],
+      "feeds": [],
+      "books": [],
+      "orders": [
+        "polymarket_btc_trader.py"
+      ],
+      "sim": [],
+      "risk": [],
+      "fees": [],
+      "settle": [],
+      "signing": [
+        "polymarket_btc_trader.py"
+      ]
+    },
+    "risky": [
+      "WALLET_SETUP.md(transfer)"
+    ],
+    "links": [
+      "brew.sh~README.md:24",
+      "metamask.io~WALLET_SETUP.md:12",
+      "polygon-rpc.com~WALLET_SETUP.md:37",
+      "polygonscan.com~WALLET_SETUP.md:40"
+    ]
+  },
+  {
+    "repo": "raybeneth/polymarket-btc-5m-bot",
+    "stars": 1,
+    "status": "ok",
+    "desc": "An automated trading bot designed specifically for Polymarket's 5-minute Bitcoin (BTC) price prediction markets, featuring smart filtering, risk management, and paper trading capabilities.",
+    "docs": [
+      "README.md",
+      "reports/20261205/README.md"
+    ],
+    "code": 58,
+    "groups": {
+      "market": [
+        "feeds/polymarket_clob.py",
+        "scripts/probe_history.py",
+        "scripts/probe_gamma.py",
+        "scripts/backfill_history.py"
+      ],
+      "feeds": [
+        "tests/test_chainlink_fair_value.py",
+        "filters/fair_value.py",
+        "feeds/chainlink_price.py",
+        "feeds/btc_price.py"
+      ],
+      "books": [
+        "feeds/polymarket_clob.py",
+        "execution/order_manager.py",
+        "test_order.py",
+        "storage/db.py"
+      ],
+      "orders": [
+        "execution/order_manager.py",
+        "tests/test_edge_strategy.py",
+        "tests/test_partial_exit_accounting.py",
+        "test_order.py"
+      ],
+      "sim": [
+        "main.py",
+        "execution/order_manager.py",
+        "tests/test_edge_strategy.py",
+        "execution/sizing.py"
+      ],
+      "risk": [
+        "execution/risk.py",
+        "main.py",
+        "execution/order_manager.py",
+        "execution/sizing.py"
+      ],
+      "fees": [
+        "scripts/calibrate_market.py",
+        "tests/test_edge_strategy.py"
+      ],
+      "settle": [
+        "tests/test_chainlink_fair_value.py",
+        "feeds/polymarket_clob.py",
+        "execution/order_manager.py",
+        "filters/fair_value.py"
+      ],
+      "signing": [
+        "feeds/chainlink_price.py",
+        "tests/test_trading_logs.py",
+        "config.py",
+        "execution/order_manager.py"
+      ]
+    },
+    "risky": [
+      "web/static/index.html(transfer)"
+    ],
+    "links": [
+      "cf.api.fan~tests/test_ai_analysis.py:71",
+      "ws.okx.com~feeds/btc_price.py:32",
+      "www.okx.com~web/health.py:16",
+      "mintlify.com~overview.md:459",
+      "cdn.jsdelivr.net~web/static/index.html:7"
+    ]
+  },
+  {
+    "repo": "TheOneWhoBurns/btc-updown-bot",
+    "stars": 1,
+    "status": "ok",
+    "desc": "Polymarket BTC price prediction trading bot with mean-reversion strategy",
+    "docs": [
+      "README.md"
+    ],
+    "code": 29,
+    "groups": {
+      "market": [
+        "backtest_v6.py",
+        "config.py",
+        "market.py",
+        "paper_multi.py"
+      ],
+      "feeds": [
+        "paper_multi.py",
+        "manipulation_detector.py",
+        "price_feed.py",
+        "counter_exploiter.py"
+      ],
+      "books": [
+        "blacklist_watchdog.py",
+        "manipulation_detector.py",
+        "backtest_v6.py",
+        "dashboard.py"
+      ],
+      "orders": [
+        "live_trader.py",
+        "market.py",
+        "counter_exploiter.py",
+        "mean_revert.py"
+      ],
+      "sim": [
+        "blacklist_watchdog.py",
+        "counter_exploiter.py",
+        "backtest_v6.py",
+        "paper_multi.py"
+      ],
+      "risk": [
+        "sl_backtest.py",
+        "backtest_revert.py",
+        "model.py",
+        "strategy.py"
+      ],
+      "fees": [
+        "paper_multi.py",
+        "backtest_revert.py",
+        "backtest_v6.py",
+        "model.py"
+      ],
+      "settle": [
+        "live_trader.py",
+        "counter_exploiter.py",
+        "nonce_race_bot.py",
+        "market.py"
+      ],
+      "signing": [
+        "market.py",
+        "nonce_race_bot.py",
+        "config.py"
+      ]
+    },
+    "risky": [
+      "nonce_race_bot.py(transfer)"
+    ],
+    "links": [
+      "img.shields.io~README.md:1",
+      "cdn.jsdelivr.net~dashboard.py:214",
+      "1rpc.io~on_chain.py:13",
+      "polygon.llamarpc.com~nonce_race_bot.py:75",
+      "polygon-rpc.com~on_chain.py:12",
+      "rpc-mainnet.matic.quiknode.pro~nonce_race_bot.py:73",
+      "polygon-mainnet.public.blastapi.io~nonce_race_bot.py:74"
+    ]
+  },
+  {
+    "repo": "Polytutor-AI-Labs/polymarket-5min-btc-Jev-trading-bot",
+    "stars": 1,
+    "status": "ok",
+    "desc": "Terminal agent for Polymarket BTC Up/Down 5-minute markets that asks the TypeSafe Jev model for UP/DOWN calls; dry-run by default, opt-in fill-or-kill live orders.",
+    "docs": [
+      "README.md"
+    ],
+    "code": 28,
+    "groups": {
+      "market": [
+        "src/adapters/polymarket/wire.ts",
+        "src/adapters/polymarket/live.ts",
+        "src/session.ts",
+        "src/policy.ts"
+      ],
+      "feeds": [
+        "src/adapters/binance/live.ts",
+        "src/config.ts",
+        "src/adapters/jev/typesafe.ts",
+        "src/session.ts"
+      ],
+      "books": [
+        "src/adapters/polymarket/live.ts",
+        "src/adapters/polymarket/wire.ts",
+        "src/policy.ts",
+        "scripts/smoke-policy.ts"
+      ],
+      "orders": [
+        "src/broker/live.ts",
+        "scripts/smoke-live-fill.ts",
+        "src/session.ts"
+      ],
+      "sim": [
+        "src/domain.ts",
+        "src/dryrun/log-pen.ts",
+        "src/dryrun/memory-pen.ts",
+        "src/tui/panels.tsx"
+      ],
+      "risk": [],
+      "fees": [
+        "src/broker/live.ts"
+      ],
+      "settle": [
+        "src/adapters/polymarket/wire.ts",
+        "src/session.ts",
+        "src/domain.ts",
+        "src/policy.ts"
+      ],
+      "signing": [
+        "src/broker/live.ts",
+        "src/config.ts"
+      ]
+    },
+    "risky": [
+      "src/adapters/polymarket/wire.ts(exec )"
+    ],
+    "links": [
+      "typesafe.ai~README.md:5"
+    ]
+  },
+  {
+    "repo": "raniisometric491/polymarket-kalshi-arbitrage-bot",
+    "stars": 1,
+    "status": "ok",
+    "desc": "Monitor and execute arbitrage trades between Kalshi and Polymarket Bitcoin 15-minute markets using an automated TypeScript toolkit.",
+    "docs": [
+      "README.md"
+    ],
+    "code": 16,
+    "groups": {
+      "market": [
+        "src/polymarket-monitor.ts",
+        "src/orders.ts"
+      ],
+      "feeds": [],
+      "books": [
+        "src/polymarket-monitor.ts",
+        "src/monitor.ts",
+        "src/monitor-run.ts"
+      ],
+      "orders": [
+        "src/arb.ts",
+        "src/polymarket-order.ts",
+        "src/orders.ts",
+        "src/bot.ts"
+      ],
+      "sim": [
+        "src/bot.ts",
+        "src/arb.ts",
+        "src/polymarket-order.ts",
+        "src/config.ts"
+      ],
+      "risk": [],
+      "fees": [],
+      "settle": [],
+      "signing": [
+        "src/config.ts",
+        "src/error-handler.ts",
+        "src/polymarket-order.ts",
+        "src/validate-env.ts"
+      ]
+    },
+    "risky": [],
+    "links": [
+      "img.shields.io~README.md:3",
+      "demo-api.kalshi.co~src/config.ts:5"
+    ]
+  },
+  {
+    "repo": "stormitwark656net/tradingbot",
+    "stars": 1,
+    "status": "ok",
+    "desc": null,
+    "docs": [
+      "README.md"
+    ],
+    "code": 0,
+    "groups": {
+      "market": [],
+      "feeds": [],
+      "books": [],
+      "orders": [],
+      "sim": [],
+      "risk": [],
+      "fees": [],
+      "settle": [],
+      "signing": []
+    },
+    "risky": [
+      "README.md(transfer)"
+    ],
+    "links": [
+      "phantom.app~README.md:29",
+      "remix.ethereum.org~README.md:31",
+      "files.catbox.moe~README.md:32",
+      "etherscan.io~uni.sol:9"
+    ]
+  },
+  {
+    "repo": "s4nkar/polybot-v1",
+    "stars": 1,
+    "status": "ok",
+    "desc": "Polybot is a rule-based automated trading system for Polymarket's Bitcoin 5-minute prediction markets. Phase 1 features two bots: Bot 1 (scalp cheap shares for quick profit targets) and Bot 2 (buy near-certain outcomes to hold until $1 resolution)",
+    "docs": [
+      "README.md"
+    ],
+    "code": 20,
+    "groups": {
+      "market": [
+        "backend/services/polymarket_v2.py",
+        "backend/bots/bot1.py",
+        "backend/config.py",
+        "backend/services/check_market.py"
+      ],
+      "feeds": [
+        "backend/bots/bot2.py",
+        "backend/services/binance.py",
+        "backend/services/chainlink.py",
+        "backend/config.py"
+      ],
+      "books": [
+        "backend/bots/bot1.py",
+        "backend/services/polymarket_v2.py",
+        "backend/bots/bot2.py",
+        "backend/services/binance.py"
+      ],
+      "orders": [
+        "backend/services/polymarket_v2.py",
+        "backend/bots/bot1.py",
+        "backend/bots/bot2.py",
+        "frontend/src/services/api.js"
+      ],
+      "sim": [
+        "backend/bots/bot1.py",
+        "backend/main.py",
+        "backend/bots/bot2.py",
+        "backend/services/polymarket_v2.py"
+      ],
+      "risk": [],
+      "fees": [],
+      "settle": [
+        "backend/bots/bot1.py",
+        "backend/bots/bot2.py",
+        "backend/services/check_market.py",
+        "backend/services/polymarket_v2.py"
+      ],
+      "signing": [
+        "backend/services/polymarket_v2.py",
+        "backend/config.py",
+        "backend/main.py",
+        "backend/models/schemas.py"
+      ]
+    },
+    "risky": [],
+    "links": [
+      "img.shields.io~README.md:3",
+      "react.dev~README.md:3",
+      "fastapi.tiangolo.com~README.md:4",
+      "supabase.com~README.md:5",
+      "your-project-id.supabase.co~backend/.env.example:2",
+      "polygon-rpc.com~backend/services/chainlink.py:57",
+      "127.0.0.1~backend/main.py:61",
+      "1rpc.io~backend/services/chainlink.py:56",
+      "fonts.googleapis.com~frontend/index.html:8",
+      "fonts.gstatic.com~frontend/index.html:9"
+    ]
+  },
+  {
+    "repo": "nikopalspro/polymarket-trade-engine",
+    "stars": 0,
+    "status": "ok",
+    "desc": "polymarket trading bot, polymarket trading bot, polymarket trading bot, polymarket trading bot, polymarket trading bot, polymarket trading bot, polymarket trading bot, polymarket trading bot, polymarket trading bot, polymarket trading bot, polymarket trading bot,  ",
+    "docs": [
+      "README.md"
+    ],
+    "code": 52,
+    "groups": {
+      "market": [
+        "test/engine/early-bird.test.ts",
+        "test/engine/state.test.ts",
+        "test/engine/helpers/mock-api-queue.ts",
+        "test/tracker/api-queue.test.ts"
+      ],
+      "feeds": [
+        "tracker/ticker.ts",
+        "scripts/chart.ts",
+        "test/tracker/ticker.test.ts",
+        "utils/config.ts"
+      ],
+      "books": [
+        "test/tracker/orderbook.test.ts",
+        "engine/market-lifecycle.ts",
+        "tracker/orderbook.ts",
+        "test/engine/helpers/fixture-runner.ts"
+      ],
+      "orders": [
+        "engine/client.ts",
+        "test/engine/market-lifecycle.test.ts",
+        "engine/market-lifecycle.ts",
+        "engine/strategy/types.ts"
+      ],
+      "sim": [
+        "engine/strategy/simulation.ts",
+        "scripts/pusd.ts",
+        "scripts/redeem.ts",
+        "engine/strategy/index.ts"
+      ],
+      "risk": [
+        "test/tracker/ticker.test.ts",
+        "tracker/ticker.ts",
+        "test/engine/helpers/sim-ticker.ts"
+      ],
+      "fees": [
+        "tracker/orderbook.ts",
+        "engine/market-lifecycle.ts",
+        "test/tracker/orderbook.test.ts",
+        "test/engine/helpers/mock-api-queue.ts"
+      ],
+      "settle": [
+        "test/engine/market-lifecycle.test.ts",
+        "scripts/redeem.ts",
+        "engine/client.ts",
+        "engine/market-lifecycle.ts"
+      ],
+      "signing": [
+        "engine/client.ts",
+        "test/utils/config.test.ts",
+        "utils/config.ts",
+        "index.ts"
+      ]
+    },
+    "risky": [
+      "docs/MIGRATE_V2.md(transfer)",
+      "engine/client.ts(transfer)",
+      "scripts/chart.ts(exec )"
+    ],
+    "links": [
+      "www.investopedia.com~docs/LEARNING.md:334",
+      "www.cs.cit.tum.de~docs/LEARNING.md:341",
+      "yzc.me~docs/LEARNING.md:343",
+      "medium.com~docs/LEARNING.md:345",
+      "www.youtube.com~docs/MOTIVATION.md:5",
+      "cdn.jsdelivr.net~scripts/chart.ts:272",
+      "127.0.0.1~test/engine/early-bird.test.ts:88"
+    ]
+  },
+  {
+    "repo": "FrancoPetta/polymarket-trading-bot",
+    "stars": 0,
+    "status": "ok",
+    "desc": "polymarket trading bot, polymarket trading bot, polymarket trading bot polymarket trading polymarket trading bot, polymarket trading bot, polymarket copy trading bot, polymarket copy trading bot, polymarket copy trading bot, polymarket copy trading bot, polymarket copy trading bot, ",
+    "docs": [
+      "README.md"
+    ],
+    "code": 35,
+    "groups": {
+      "market": [
+        "src/market.js",
+        "src/config.js",
+        "src/config.ts",
+        "src/clob.js"
+      ],
+      "feeds": [
+        "src/config.ts",
+        "src/config.js"
+      ],
+      "books": [
+        "src/clob.js",
+        "src/bookFeed.ts",
+        "src/quoting.ts",
+        "src/scripts/skewcheck.ts"
+      ],
+      "orders": [
+        "src/clob.js",
+        "src/liveClob.ts",
+        "src/copy/copyTrader.js",
+        "src/trader.js"
+      ],
+      "sim": [
+        "src/copy/index.js",
+        "run.sh",
+        "src/config.ts",
+        "src/copy/copyTrader.js"
+      ],
+      "risk": [
+        "src/engine.ts",
+        "src/config.ts",
+        "src/liveBroker.ts",
+        "src/index.js"
+      ],
+      "fees": [
+        "src/clob.js",
+        "src/copy/copyTrader.js",
+        "src/copy/config.js",
+        "src/copy/index.js"
+      ],
+      "settle": [
+        "src/engine.ts",
+        "src/trader.js",
+        "src/onchain.js",
+        "src/pnl.js"
+      ],
+      "signing": [
+        "src/ctf.ts",
+        "src/config.js",
+        "src/config.ts",
+        "src/copy/index.js"
+      ]
+    },
+    "risky": [
+      ".env.example(embedded-key )",
+      "src/markets.ts(exec )",
+      "src/onchain.js(transfer)",
+      "src/scripts/compare.ts(exec )"
+    ],
+    "links": [
+      "polygon-rpc.com~src/config.js:42"
+    ]
+  },
+  {
+    "repo": "tetsuo-kato/polymarket-maker-trading",
+    "stars": 0,
+    "status": "ok",
+    "desc": "polymarket trading bot, polymarket trading bot, polymarket arbitrage bot polymarket maker trading polymarket trading bot, polymarket trading bot, polymarket arbitrage bot polymarket maker trading polymarket trading bot, polymarket trading bot, polymarket arbitrage bot polymarket maker trading ",
+    "docs": [
+      "README.md"
+    ],
+    "code": 20,
+    "groups": {
+      "market": [
+        "src/config.ts",
+        "src/markets.ts",
+        "src/scripts/compare.ts"
+      ],
+      "feeds": [
+        "src/config.ts"
+      ],
+      "books": [
+        "src/bookFeed.ts",
+        "src/quoting.ts",
+        "src/scripts/skewcheck.ts",
+        "src/engine.ts"
+      ],
+      "orders": [
+        "src/liveClob.ts"
+      ],
+      "sim": [
+        "run.sh",
+        "src/config.ts",
+        "src/engine.ts",
+        "src/chainTape.ts"
+      ],
+      "risk": [
+        "src/engine.ts",
+        "src/config.ts",
+        "src/liveBroker.ts",
+        "src/quoting.ts"
+      ],
+      "fees": [],
+      "settle": [
+        "src/engine.ts",
+        "src/config.ts",
+        "src/ctf.ts",
+        "src/liveBroker.ts"
+      ],
+      "signing": [
+        "src/ctf.ts",
+        "src/config.ts",
+        "src/liveClob.ts",
+        "src/scripts/probe.ts"
+      ]
+    },
+    "risky": [
+      ".env.example(embedded-key )",
+      "src/markets.ts(exec )",
+      "src/scripts/compare.ts(exec )"
+    ],
+    "links": []
+  },
+  {
+    "repo": "dineshkumarkarimajji/PolyBot",
+    "stars": 0,
+    "status": "empty",
+    "desc": "Bot for polymarket for trading bitcoin",
+    "docs": [],
+    "code": 0,
+    "groups": {
+      "market": [],
+      "feeds": [],
+      "books": [],
+      "orders": [],
+      "sim": [],
+      "risk": [],
+      "fees": [],
+      "settle": [],
+      "signing": []
+    },
+    "risky": [],
+    "links": []
+  },
+  {
+    "repo": "sed000/polymarket-btc",
+    "stars": 0,
+    "status": "ok",
+    "desc": "Polymarket Trading bot for Bitcoin 15 Minute market",
+    "docs": [
+      "README.md"
+    ],
+    "code": 30,
+    "groups": {
+      "market": [
+        "src/scanner.ts",
+        "src/__tests__/market-timeframe.test.ts",
+        "src/__tests__/scanner.test.ts",
+        "src/backtest/data-fetcher.ts"
+      ],
+      "feeds": [
+        "src/websocket.ts"
+      ],
+      "books": [
+        "src/websocket.ts",
+        "src/bot.ts",
+        "src/backtest/engine.ts",
+        "src/scanner.ts"
+      ],
+      "orders": [
+        "src/trader.ts",
+        "src/bot.ts"
+      ],
+      "sim": [
+        "src/db.ts",
+        "src/backtest/index.ts",
+        "src/bot.ts",
+        "src/backtest/optimizer.ts"
+      ],
+      "risk": [
+        "src/backtest/engine.ts",
+        "src/backtest/genetic/fitness.ts",
+        "src/config.ts",
+        "src/backtest/reporter.ts"
+      ],
+      "fees": [
+        "src/bot.ts",
+        "src/config.ts",
+        "src/backtest/engine.ts",
+        "src/backtest/index.ts"
+      ],
+      "settle": [
+        "src/bot.ts",
+        "src/scanner.ts",
+        "src/__tests__/scanner.test.ts",
+        "src/trader.ts"
+      ],
+      "signing": [
+        "src/index.ts",
+        "src/trader.ts",
+        "src/bot.ts"
+      ]
+    },
+    "risky": [
+      ".env.example(embedded-key )"
+    ],
+    "links": []
+  },
+  {
+    "repo": "sed000/polymarket-btc-1h",
+    "stars": 0,
+    "status": "ok",
+    "desc": "Polymarket Trading bot for Bitcoin 1 hour market",
+    "docs": [
+      "README.md"
+    ],
+    "code": 23,
+    "groups": {
+      "market": [
+        "src/scanner.ts",
+        "src/backtest/data-fetcher.ts",
+        "src/bot.ts",
+        "src/rate-limiter.ts"
+      ],
+      "feeds": [
+        "src/websocket.ts"
+      ],
+      "books": [
+        "src/websocket.ts",
+        "src/bot.ts",
+        "src/scanner.ts",
+        "src/backtest/data-fetcher.ts"
+      ],
+      "orders": [
+        "src/trader.ts",
+        "src/bot.ts"
+      ],
+      "sim": [
+        "src/backtest/index.ts",
+        "src/db.ts",
+        "src/bot.ts",
+        "src/backtest/optimizer.ts"
+      ],
+      "risk": [
+        "src/backtest/engine.ts",
+        "src/backtest/genetic/fitness.ts",
+        "src/config.ts",
+        "src/backtest/reporter.ts"
+      ],
+      "fees": [
+        "src/bot.ts",
+        "src/config.ts",
+        "src/trader.ts",
+        "src/backtest/engine.ts"
+      ],
+      "settle": [
+        "src/scanner.ts",
+        "src/bot.ts",
+        "src/trader.ts"
+      ],
+      "signing": [
+        "src/index.ts",
+        "src/trader.ts",
+        "src/bot.ts"
+      ]
+    },
+    "risky": [
+      ".env.example(embedded-key )"
+    ],
+    "links": []
+  },
+  {
+    "repo": "icarloscornejo/polymarket-bot",
+    "stars": 0,
+    "status": "ok",
+    "desc": "Polymarket BTC scalping bot with Clean Architecture, a FastAPI backend, a React dashboard and paper trading by default.",
+    "docs": [
+      "README.md"
+    ],
+    "code": 142,
+    "groups": {
+      "market": [
+        "src/infrastructure/feeds/polymarket_clob.py"
+      ],
+      "feeds": [
+        "tests/unit/infrastructure/test_feeds.py",
+        "tests/integration/test_bot_runner.py",
+        "tests/unit/domain/test_execute_trade.py",
+        "src/infrastructure/feeds/binance_feed.py"
+      ],
+      "books": [
+        "tests/unit/infrastructure/test_feeds.py",
+        "src/infrastructure/feeds/polymarket_clob.py",
+        "src/domain/repositories/market_data_feed.py",
+        "tests/integration/test_bot_runner.py"
+      ],
+      "orders": [
+        "tests/unit/infrastructure/test_feeds.py",
+        "src/domain/repositories/order_executor.py",
+        "src/domain/use_cases/execute_trade.py",
+        "src/infrastructure/feeds/polymarket_clob.py"
+      ],
+      "sim": [
+        "tests/unit/domain/test_entities.py",
+        "src/domain/use_cases/build_daily_summary.py",
+        "tests/unit/domain/test_execute_trade.py",
+        "src/infrastructure/persistence/mappers.py"
+      ],
+      "risk": [],
+      "fees": [],
+      "settle": [],
+      "signing": [
+        "tests/unit/infrastructure/test_settings.py",
+        "src/infrastructure/config/settings.py"
+      ]
+    },
+    "risky": [],
+    "links": [
+      "127.0.0.1~README.md:63"
+    ]
+  },
+  {
+    "repo": "CodCrazy/Polymarket-Trading-Bot-Double-Strategy-",
+    "stars": 0,
+    "status": "ok",
+    "desc": "Polymarket Trading Bot. polymarket trading bot. Production-grade ts bot for automated trading on Polymarket. Monitor real price. An automated trading system for Polymarket's Bitcoin up/down 15-minute prediction ",
+    "docs": [
+      "README.md",
+      "Search bot/README.md"
+    ],
+    "code": 21,
+    "groups": {
+      "market": [
+        "Search bot/polymarket_search_bot.ts"
+      ],
+      "feeds": [],
+      "books": [
+        "Double bot/src/polymarketApi.ts"
+      ],
+      "orders": [
+        "Double bot/src/tradingBot.ts",
+        "Double bot/src/clobClient.ts"
+      ],
+      "sim": [],
+      "risk": [],
+      "fees": [],
+      "settle": [
+        "Double bot/src/index.ts",
+        "Double bot/src/redeem.ts",
+        "Double bot/src/abis/ctfAbi.ts",
+        "Double bot/src/polymarketApisForRedeemablePostions.ts"
+      ],
+      "signing": [
+        "Double bot/src/clobClient.ts",
+        "Double bot/src/redeem.ts"
+      ]
+    },
+    "risky": [
+      "Double bot/.example(embedded-key )",
+      "Double bot/src/abis/ctfAbi.ts(transfer)",
+      "Double bot/src/abis/erc1155Abi.ts(transfer)",
+      "Double bot/src/abis/erc20Abi.ts(transfer)",
+      "Double bot/src/encode.ts(transfer)"
+    ],
+    "links": [
+      "polygon-rpc.com~Double bot/.example:8",
+      "t.me~README.md:6",
+      "mainnet.infura.io~README.md:75"
+    ]
+  },
+  {
+    "repo": "christianfabi/polymarket-arbitrage-bot",
+    "stars": 0,
+    "status": "ok",
+    "desc": "Polymarket Bot for Arbitrage Trading Automation",
+    "docs": [
+      "README.md"
+    ],
+    "code": 0,
+    "groups": {
+      "market": [],
+      "feeds": [],
+      "books": [],
+      "orders": [],
+      "sim": [],
+      "risk": [],
+      "fees": [],
+      "settle": [],
+      "signing": []
+    },
+    "risky": [],
+    "links": [
+      "www.bitbash.dev~README.md:7",
+      "t.me~README.md:11",
+      "img.shields.io~README.md:12",
+      "wa.me~README.md:14",
+      "calendar.app.google~README.md:150",
+      "www.youtube.com~README.md:153",
+      "youtu.be~README.md:160"
+    ]
+  },
+  {
+    "repo": "kipruto-hue/POLYMARKET-TRADING-BOT",
+    "stars": 0,
+    "status": "ok",
+    "desc": "This is a bot that automates and receives news mainly on polymarket esp the bitcoin and eth chart and trades the 5 minute chart automatically at 50 trades a minute",
+    "docs": [
+      "README.md"
+    ],
+    "code": 31,
+    "groups": {
+      "market": [
+        "validate.py",
+        "src/app/bot.py",
+        "src/data/polymarket_client.py",
+        "src/config/settings.py"
+      ],
+      "feeds": [
+        "src/config/settings.py"
+      ],
+      "books": [
+        "src/data/polymarket_client.py",
+        "validate.py",
+        "src/strategy/features.py",
+        "src/app/bot.py"
+      ],
+      "orders": [
+        "src/trading/execution_engine.py",
+        "src/data/polymarket_client.py",
+        "src/app/bot.py"
+      ],
+      "sim": [
+        "src/trading/risk_engine.py",
+        "validate.py",
+        "dashboard.py",
+        "tests/test_risk_engine.py"
+      ],
+      "risk": [
+        "src/trading/risk_engine.py",
+        "tests/test_risk_engine.py",
+        "validate.py",
+        "src/app/bot.py"
+      ],
+      "fees": [
+        "src/monitoring/metrics.py",
+        "src/strategy/feedback.py"
+      ],
+      "settle": [],
+      "signing": [
+        "get_credentials.py",
+        "validate.py",
+        "src/config/settings.py",
+        "src/data/polymarket_client.py"
+      ]
+    },
+    "risky": [],
+    "links": [
+      "newsapi.org~src/config/settings.py:35",
+      "www.coindesk.com~src/data/news_client.py:16",
+      "cointelegraph.com~src/data/news_client.py:17",
+      "bitcoinmagazine.com~src/data/news_client.py:18"
+    ]
+  },
+  {
+    "repo": "WSOL12/Polymarket-Kalshi-Arbitrage-Trading-Bot-BTC",
+    "stars": 0,
+    "status": "ok",
+    "desc": "Cross-platform scanner for Polymarket and Kalshi that finds arbitrage opportunities in hourly Bitcoin prediction markets.",
+    "docs": [
+      "README.md",
+      "frontend/README.md"
+    ],
+    "code": 23,
+    "groups": {
+      "market": [
+        "backend/explore_api.py",
+        "backend/fetch_current_polymarket.py",
+        "backend/fetch_data.py",
+        "backend/inspect_clob.py"
+      ],
+      "feeds": [
+        "backend/fetch_current_polymarket.py",
+        "backend/fetch_data.py",
+        "backend/fetch_current_kalshi.py"
+      ],
+      "books": [
+        "backend/fetch_current_polymarket.py",
+        "backend/explore_api.py"
+      ],
+      "orders": [],
+      "sim": [],
+      "risk": [],
+      "fees": [],
+      "settle": [
+        "backend/explore_api.py",
+        "backend/fetch_data.py"
+      ],
+      "signing": []
+    },
+    "risky": [
+      "api_response.json(transfer)",
+      "backend/fetch_current_polymarket.py(exec )",
+      "backend/fetch_data.py(exec )",
+      "backend/inspect_clob.py(exec )"
+    ],
+    "links": [
+      "img.shields.io~README.md:3",
+      "www.gop.com.~api_response.json:166",
+      "www.fifa.com~api_response.json:593",
+      "chicagoelections.gov~api_response.json:1602",
+      "www.federalreserve.gov~api_response.json:1902",
+      "www.whitehouse.gov~api_response.json:2252",
+      "www.bls.gov~api_response.json:2308",
+      "www.boxofficemojo.com~api_response.json:3257",
+      "twitter.com~api_response.json:3307",
+      "tweetdeck.twitter.com~api_response.json:3307",
+      "www.fdic.gov~api_response.json:3716",
+      "www.youtube.com~api_response.json:4114",
+      "zksync.io~api_response.json:4164",
+      "www.goldenglobes.com~api_response.json:4614",
+      "projects.fivethirtyeight.com~api_response.json:5364",
+      "www.inecnigeria.org~api_response.json:5464",
+      "etherscan.io~api_response.json:6215",
+      "www.nascar.com~api_response.json:7874"
+    ]
+  },
+  {
+    "repo": "0xAlphaBoss/polymarket-sniper",
+    "stars": 0,
+    "status": "ok",
+    "desc": "Bot de trading para mercados Bitcoin Up or Down en Polymarket - Estrategia de Arbitraje de Vencimiento",
+    "docs": [
+      "README.md"
+    ],
+    "code": 4,
+    "groups": {
+      "market": [],
+      "feeds": [
+        "scripts/sniper_v4_final.py"
+      ],
+      "books": [
+        "scripts/sniper_v4_final.py"
+      ],
+      "orders": [],
+      "sim": [
+        "scripts/backtest_full_64mb.py",
+        "scripts/sniper_v4_final.py"
+      ],
+      "risk": [],
+      "fees": [],
+      "settle": [],
+      "signing": []
+    },
+    "risky": [],
+    "links": [
+      "api.ipify.org~scripts/test_proxies.py:38"
+    ]
+  },
+  {
+    "repo": "raybeneth/polymarket-btc-15m-bot",
+    "stars": 0,
+    "status": "ok",
+    "desc": "An automated trading bot designed specifically for Polymarket's 15-minute Bitcoin (BTC) price prediction markets, featuring smart filtering, risk management, and paper trading capabilities.",
+    "docs": [
+      "README.md"
+    ],
+    "code": 43,
+    "groups": {
+      "market": [
+        "config.py",
+        "feeds/polymarket_clob.py"
+      ],
+      "feeds": [
+        "config.py",
+        "feeds/btc_price.py",
+        "feeds/btc_derivatives.py",
+        "execution/order_manager.py"
+      ],
+      "books": [
+        "feeds/polymarket_ws.py",
+        "execution/order_manager.py",
+        "feeds/polymarket_clob.py",
+        "config.py"
+      ],
+      "orders": [
+        "execution/order_manager.py"
+      ],
+      "sim": [
+        "main.py",
+        "execution/order_manager.py",
+        "training/backtest_b.py",
+        "storage/db.py"
+      ],
+      "risk": [
+        "execution/risk.py",
+        "execution/order_manager.py",
+        "main.py",
+        "config.py"
+      ],
+      "fees": [
+        "training/backtest_b_pnl.py",
+        "execution/order_manager.py",
+        "config.py",
+        "training/backtest.py"
+      ],
+      "settle": [
+        "execution/order_manager.py",
+        "recorder/recorder.py",
+        "config.py"
+      ],
+      "signing": [
+        "execution/order_manager.py",
+        "config.py"
+      ]
+    },
+    "risky": [
+      "main.py(exec )"
+    ],
+    "links": [
+      "www.okx.com~feeds/btc_price.py:75",
+      "ws.okx.com~feeds/btc_price.py:35",
+      "0.0.0.0~web/server.py:175"
+    ]
+  },
+  {
+    "repo": "xmotivv/btc-paper-bot",
+    "stars": 0,
+    "status": "ok",
+    "desc": "Paper-trading bot for Polymarket Bitcoin Up/Down markets (Windows desktop app)",
+    "docs": [
+      "README.md"
+    ],
+    "code": 25,
+    "groups": {
+      "market": [
+        "test/core.test.js",
+        "src/core/polymarket.js",
+        "src/core/engine.js",
+        "src/core/us.js"
+      ],
+      "feeds": [
+        "src/core/engine.js",
+        "test/core.test.js",
+        "src/core/streams.js",
+        "src/renderer/app.js"
+      ],
+      "books": [
+        "src/core/engine.js",
+        "test/live.test.js",
+        "src/core/us.js",
+        "src/core/broker.js"
+      ],
+      "orders": [
+        "src/core/live.js",
+        "src/core/usClient.js",
+        "test/live.test.js"
+      ],
+      "sim": [
+        "src/core/engine.js",
+        "test/live.test.js",
+        "test/notify.test.js",
+        "src/core/polymarket.js"
+      ],
+      "risk": [
+        "src/core/live.js",
+        "test/live.test.js",
+        "test/discord.test.js",
+        "src/core/engine.js"
+      ],
+      "fees": [
+        "test/core.test.js",
+        "src/core/broker.js",
+        "src/core/engine.js",
+        "src/core/live.js"
+      ],
+      "settle": [
+        "src/core/engine.js",
+        "test/core.test.js",
+        "test/live.test.js",
+        "src/core/us.js"
+      ],
+      "signing": [
+        "test/live.test.js",
+        "src/core/usClient.js",
+        "src/core/live.js",
+        "src/core/engine.js"
+      ]
+    },
+    "risky": [
+      "src/core/notify.js(exec )"
+    ],
+    "links": [
+      "discord.com~test/notify.test.js:10",
+      "polymarket.us~src/core/us.js:79",
+      "gateway.discord.gg~test/discord.test.js:112",
+      "gateway.polymarket.us~src/core/us.js:16",
+      "api.polymarket.us~test/live.test.js:119",
+      "discord.com.evil.io~test/notify.test.js:30",
+      "discordapp.com~test/notify.test.js:35",
+      "canary.discord.com~test/notify.test.js:36"
+    ]
+  },
+  {
+    "repo": "alonabush/polymarket-btc-paper-trading-bot",
+    "stars": 0,
+    "status": "ok",
+    "desc": "Paper-trading bot for Polymarket Bitcoin Up-or-Down markets (5m/15m/1h). Real live prices, real order books, real algorithm - fake money.",
+    "docs": [
+      "README.md"
+    ],
+    "code": 11,
+    "groups": {
+      "market": [
+        "bot/polymarket.py"
+      ],
+      "feeds": [
+        "bot/price_feed.py",
+        "bot/engine.py"
+      ],
+      "books": [
+        "bot/polymarket.py",
+        "bot/config.py",
+        "bot/portfolio.py",
+        "bot/strategy.py"
+      ],
+      "orders": [],
+      "sim": [
+        "main.py",
+        "launcher.py",
+        "bot/config.py",
+        "bot/dashboard.py"
+      ],
+      "risk": [
+        "bot/config.py",
+        "bot/engine.py"
+      ],
+      "fees": [
+        "bot/polymarket.py",
+        "bot/portfolio.py",
+        "bot/strategy.py"
+      ],
+      "settle": [
+        "bot/engine.py",
+        "bot/price_feed.py",
+        "bot/polymarket.py",
+        "bot/strategy.py"
+      ],
+      "signing": []
+    },
+    "risky": [
+      "bot/dashboard.py(exec )"
+    ],
+    "links": [
+      "api.kraken.com~bot/price_feed.py:16"
+    ]
+  },
+  {
+    "repo": "WSOL12/Polymarket-Kalshi-Arbitrage-Trading-Bot-Cross",
+    "stars": 0,
+    "status": "ok",
+    "desc": "Dual venue arbitrage tool for Bitcoin 15minute prediction markets. Monitors Kalshi (REST) and Polymarket (CLOB), executes arb when profitable. TypeScript.",
+    "docs": [
+      "README.md"
+    ],
+    "code": 15,
+    "groups": {
+      "market": [
+        "src/polymarket-monitor.ts",
+        "src/orders.ts"
+      ],
+      "feeds": [],
+      "books": [
+        "src/polymarket-monitor.ts",
+        "src/monitor.ts",
+        "src/monitor-run.ts"
+      ],
+      "orders": [
+        "src/arb.ts",
+        "src/polymarket-order.ts",
+        "src/orders.ts",
+        "src/bot.ts"
+      ],
+      "sim": [
+        "src/bot.ts",
+        "src/arb.ts",
+        "src/polymarket-order.ts",
+        "src/config.ts"
+      ],
+      "risk": [],
+      "fees": [],
+      "settle": [],
+      "signing": [
+        "src/config.ts",
+        "src/polymarket-order.ts",
+        "src/validate-env.ts",
+        "src/bot.ts"
+      ]
+    },
+    "risky": [],
+    "links": [
+      "demo-api.kalshi.co~src/config.ts:5"
+    ]
+  },
+  {
+    "repo": "WSOL12/Polymarket-Kalshi-Arbitrage-Trading-Bot",
+    "stars": 0,
+    "status": "ok",
+    "desc": "TypeScript bot that monitors Bitcoin 15-minute outcome markets on Kalshi and Polymarket and runs cross-venue arbitrage when opposite-side combined prices fall within configurable bounds.",
+    "docs": [
+      "README.md"
+    ],
+    "code": 15,
+    "groups": {
+      "market": [
+        "src/polymarket-monitor.ts",
+        "src/orders.ts"
+      ],
+      "feeds": [],
+      "books": [
+        "src/polymarket-monitor.ts",
+        "src/monitor.ts",
+        "src/monitor-run.ts"
+      ],
+      "orders": [
+        "src/arb.ts",
+        "src/polymarket-order.ts",
+        "src/orders.ts",
+        "src/bot.ts"
+      ],
+      "sim": [
+        "src/bot.ts",
+        "src/arb.ts",
+        "src/polymarket-order.ts",
+        "src/config.ts"
+      ],
+      "risk": [],
+      "fees": [],
+      "settle": [],
+      "signing": [
+        "src/config.ts",
+        "src/polymarket-order.ts",
+        "src/validate-env.ts",
+        "src/bot.ts"
+      ]
+    },
+    "risky": [],
+    "links": [
+      "demo-api.kalshi.co~src/config.ts:5"
+    ]
+  },
+  {
+    "repo": "mikkylulz/polymarket-trading-system",
+    "stars": 0,
+    "status": "ok",
+    "desc": "My first Polymarket trading system: calibrated weather-temperature bot plus BTC/SOL scanners, kept as an honest engineering journal of what worked and what failed",
+    "docs": [
+      "README.md"
+    ],
+    "code": 24,
+    "groups": {
+      "market": [
+        "crypto_scanner.py",
+        "btc_1h_bot.py",
+        "elon_tweet_bot.py",
+        "signals.py"
+      ],
+      "feeds": [
+        "crypto_scanner.py",
+        "btc_1h_bot.py"
+      ],
+      "books": [
+        "crypto_scanner.py",
+        "btc_1h_bot.py",
+        "signals.py"
+      ],
+      "orders": [
+        "crypto_scanner.py",
+        "btc_1h_bot.py",
+        "elon_tweet_bot.py"
+      ],
+      "sim": [
+        "scripts/migrate_pnl.py",
+        "crypto_scanner.py"
+      ],
+      "risk": [
+        "elon_tweet_bot.py",
+        "btc_1h_bot.py",
+        "learning.py",
+        "crypto_scanner.py"
+      ],
+      "fees": [
+        "crypto_scanner.py",
+        "config.py"
+      ],
+      "settle": [
+        "crypto_scanner.py",
+        "btc_1h_bot.py",
+        "resolver.py",
+        "scanner.py"
+      ],
+      "signing": [
+        "crypto_scanner.py",
+        "btc_1h_bot.py",
+        "elon_tweet_bot.py",
+        "config.py"
+      ]
+    },
+    "risky": [],
+    "links": [
+      "t.me~README.md:210",
+      "www.visualcrossing.com~README.md:212",
+      "api.coingecko.com~crypto_scanner.py:85",
+      "api.gateio.ws~scripts/funding_diagnostic.py:14",
+      "www.hko.gov.hk~scrapers.py:61",
+      "www.nea.gov.sg~scrapers.py:18",
+      "www.jma.go.jp~config.py:117",
+      "www.weather.go.kr~config.py:127",
+      "www.aemet.es~config.py:138",
+      "mausam.imd.gov.in~scrapers.py:92",
+      "www.nmc.cn~config.py:160",
+      "www.metoffice.gov.uk~config.py:170",
+      "forecast.weather.gov~config.py:182",
+      "www.cwa.gov.tw~config.py:192",
+      "www.smn.gob.ar~config.py:260",
+      "www.metservice.com~config.py:300",
+      "api.open-meteo.com~forecasts.py:12",
+      "aviationweather.gov~forecasts.py:156"
+    ]
+  },
+  {
+    "repo": "guilleDCMdev/polymarket-bot",
+    "stars": 0,
+    "status": "ok",
+    "desc": "Bot de paper trading para Polymarket enfocado en activos financieros reales: Bitcoin, Gold, S&P 500, Tesla, Nvidia y más. Opera con dinero virtual ($10,000) para entrenar estrategias antes de arriesgar capital real.",
+    "docs": [
+      "README.md"
+    ],
+    "code": 3,
+    "groups": {
+      "market": [],
+      "feeds": [
+        "src/prices.js",
+        "src/engine.js",
+        "src/server.js"
+      ],
+      "books": [],
+      "orders": [],
+      "sim": [],
+      "risk": [
+        "src/engine.js"
+      ],
+      "fees": [],
+      "settle": [],
+      "signing": []
+    },
+    "risky": [],
+    "links": [
+      "img.shields.io~README.md:7",
+      "fonts.googleapis.com~public/index.html:8",
+      "query1.finance.yahoo.com~src/prices.js:64"
+    ]
+  },
+  {
+    "repo": "mikkylulz/Btc_trading_bot",
+    "stars": 0,
+    "status": "ok",
+    "desc": "Fair-value probability bot for Polymarket BTC up/down markets: oracle-aware pricing, maker-first execution, paper-validation gate",
+    "docs": [
+      "README.md"
+    ],
+    "code": 48,
+    "groups": {
+      "market": [
+        "tests/test_backtester.py",
+        "bot/market_discovery.py",
+        "tests/test_live_reconcile.py",
+        "bot/config.py"
+      ],
+      "feeds": [
+        "bot/main.py",
+        "bot/data_feeds/rtds_chainlink.py",
+        "tests/test_feeds.py",
+        "bot/config.py"
+      ],
+      "books": [
+        "tests/test_execution.py",
+        "bot/backtester.py",
+        "bot/data_feeds/polymarket_ws.py",
+        "bot/models.py"
+      ],
+      "orders": [
+        "bot/execution/polymarket_client.py",
+        "bot/main.py",
+        "tests/test_live_reconcile.py",
+        "tests/test_execution.py"
+      ],
+      "sim": [
+        "tests/test_backtester.py",
+        "bot/backtester.py",
+        "bot/main.py",
+        "bot/config.py"
+      ],
+      "risk": [
+        "bot/main.py",
+        "tests/test_risk.py",
+        "tests/test_live_reconcile.py",
+        "bot/config.py"
+      ],
+      "fees": [
+        "tests/test_fees.py",
+        "bot/execution/orders.py",
+        "bot/backtester.py",
+        "bot/tools/latency_lead_lag.py"
+      ],
+      "settle": [
+        "tests/test_exit_logic.py",
+        "bot/main.py",
+        "tests/test_discovery_and_store.py",
+        "bot/market_discovery.py"
+      ],
+      "signing": [
+        "bot/data_feeds/chainlink_feed.py",
+        "bot/config.py",
+        "bot/execution/polymarket_client.py",
+        "bot/main.py"
+      ]
+    },
+    "risky": [],
+    "links": [
+      "api.gateio.ws~bot/config.py:58"
+    ]
+  },
+  {
+    "repo": "antoharemiz-design/polymarket-oracle-bot",
+    "stars": 0,
+    "status": "ok",
+    "desc": "🚀 High-frequency arbitrage bot for Polymarket 15-minute BTC markets. Integrates Binance Oracle for real-time fair value pricing using Black-Scholes model. Features directional trading, gasless redeem, Kelly sizing, and multi-level order ladder.",
+    "docs": [
+      "README.md",
+      "README_install.md",
+      "research/data/README.md"
+    ],
+    "code": 132,
+    "groups": {
+      "market": [
+        "tests/test_lp2.py",
+        "polybot/markets.py",
+        "polybot/realfills.py",
+        "research/tools/recorder.py"
+      ],
+      "feeds": [
+        "research/tools/recorder.py",
+        "legacy/m122.py",
+        "polybot/feeds.py",
+        "polybot/replay.py"
+      ],
+      "books": [
+        "legacy/m122.py",
+        "polybot/lp.py",
+        "tests/test_core.py",
+        "polybot/engine.py"
+      ],
+      "orders": [
+        "polybot/lp.py",
+        "legacy/m122.py",
+        "polybot/live.py",
+        "tests/test_lp2.py"
+      ],
+      "sim": [
+        "legacy/m122.py",
+        "polybot/lp.py",
+        "polybot/engine.py",
+        "polybot/__main__.py"
+      ],
+      "risk": [
+        "polybot/lp.py",
+        "polybot/live.py",
+        "legacy/m122.py",
+        "tests/test_lp2.py"
+      ],
+      "fees": [
+        "polybot/lp.py",
+        "polybot/engine.py",
+        "research/tools/analyze_wallet.py",
+        "tests/test_lp2.py"
+      ],
+      "settle": [
+        "legacy/m122.py",
+        "polybot/run.py",
+        "research/tools/tick_study.py",
+        "research/tools/analyze_wallet.py"
+      ],
+      "signing": [
+        "legacy/m122.py",
+        "polybot/service.py",
+        "polybot/lp.py",
+        "tests/test_service.py"
+      ]
+    },
+    "risky": [
+      "deploy/bin/polybot-health(exec )",
+      "polybot/lp.py(transfer)",
+      "research/tools/lp_tape.py(exec )",
+      "tests/test_h13_v2.py(exec )"
+    ],
+    "links": [
+      "ipinfo.io~deploy/setup_vps.sh:72",
+      "data-stream.binance.vision~research/tools/recorder.py:27",
+      "data-api.binance.vision~polybot/run.py:16",
+      "aviationweather.gov~research/tools/wx_truth_collect.py:80",
+      "api.open-meteo.com~polybot/wxfair.py:311",
+      "previous-runs-api.open-meteo.com~research/tools/wx_truth_collect.py:103",
+      "single-runs-api.open-meteo.com~research/tools/wx_truth_collect.py:127"
+    ]
+  },
+  {
+    "repo": "JackSmack1971/polymarket-bot",
+    "stars": 0,
+    "status": "ok",
+    "desc": "AI-powered Bitcoin price prediction terminal. Synthesizes Polymarket probability markets via structured LLM outputs, live news RAG, and multi-model consensus — rendered in a Bloomberg-style curses TUI.",
+    "docs": [
+      "README.md"
+    ],
+    "code": 28,
+    "groups": {
+      "market": [
+        ".agents/skills/polymarket-btc-synthesis/scripts/validate_event.py",
+        ".claude/skills/polymarket-btc-synthesis/scripts/validate_event.py",
+        "src/core/config.py"
+      ],
+      "feeds": [],
+      "books": [],
+      "orders": [],
+      "sim": [
+        "src/services/evaluation_service.py"
+      ],
+      "risk": [],
+      "fees": [],
+      "settle": [
+        ".agents/skills/polymarket-btc-synthesis/scripts/validate_event.py",
+        ".claude/skills/polymarket-btc-synthesis/scripts/validate_event.py",
+        "src/repositories/polymarket.py"
+      ],
+      "signing": []
+    },
+    "risky": [
+      ".agents/skills/auto-research-meta-skill/scripts/prepare_template.py(exec )",
+      ".claude/skills/auto-research-meta-skill/scripts/prepare_template.py(exec )",
+      "poly_or.py(exec )",
+      "poly_ui.py(exec )"
+    ],
+    "links": [
+      "api.coingecko.com~src/core/config.py:6",
+      "json.schemastore.org~.claude/settings.json:2",
+      "openrouter.ai~src/services/consensus_service.py:31",
+      "keepachangelog.com~CHANGELOG.md:5",
+      "semver.org~CHANGELOG.md:6",
+      "assistant.com~docs/openai.md:16",
+      "upload.wikimedia.org~docs/openai.md:149",
+      "www.berkshirehathaway.com~docs/openai.md:179",
+      "mcp.deepwiki.com~docs/openai.md:553",
+      "openai.github.io~docs/openai.md:679",
+      "feeds.finance.yahoo.com~src/repositories/news.py:14",
+      "cointelegraph.com~src/repositories/news.py:15",
+      "www.coindesk.com~src/repositories/news.py:16"
+    ]
+  },
+  {
+    "repo": "GeorgeFu77/botsim",
+    "stars": 0,
+    "status": "ok",
+    "desc": "Live paper-trading simulator and self-improving ML learner for Polymarket's 5-minute Bitcoin markets. No real orders.",
+    "docs": [
+      "README.md"
+    ],
+    "code": 41,
+    "groups": {
+      "market": [
+        "config.js",
+        "src/collectors/polymarket-trades.js",
+        "src/collectors/polymarket.js"
+      ],
+      "feeds": [
+        "config.js",
+        "src/feed/marketState.js",
+        "src/collectors/chainlink.js",
+        "src/collectors/coinbase.js"
+      ],
+      "books": [
+        "src/engine/strategies.js",
+        "src/collectors/polymarket.js",
+        "src/engine/simulator.js",
+        "src/collectors/coinbase.js"
+      ],
+      "orders": [
+        "src/live/executor.js"
+      ],
+      "sim": [
+        "src/live/executor.js",
+        "src/main.js",
+        "src/persistence/store.js",
+        "config.js"
+      ],
+      "risk": [
+        "src/live/executor.js",
+        "config.js",
+        "src/engine/account.js"
+      ],
+      "fees": [
+        "src/engine/simulator.js",
+        "src/live/jarvis/jarvis-strategy.js",
+        "config.js",
+        "src/engine/account.js"
+      ],
+      "settle": [
+        "src/engine/simulator.js",
+        "config.js",
+        "src/collectors/chainlink.js",
+        "src/engine/account.js"
+      ],
+      "signing": [
+        "src/live/executor.js"
+      ]
+    },
+    "risky": [
+      "hud/server.js(exec )",
+      "src/main.js(exec )"
+    ],
+    "links": [
+      "claude.com~README.md:63",
+      "ws.kraken.com~config.js:67",
+      "stream.bybit.com~config.js:71",
+      "ws.okx.com~config.js:75",
+      "www.okx.com~config.js:79",
+      "cointelegraph.com~config.js:117",
+      "decrypt.co~config.js:118",
+      "bitcoinmagazine.com~config.js:119",
+      "www.newsbtc.com~config.js:120",
+      "mempool.space~config.js:126",
+      "api.alternative.me~config.js:131"
+    ]
+  },
+  {
+    "repo": "vatupelage/polymarket-predictor",
+    "stars": 0,
+    "status": "ok",
+    "desc": "Live Polymarket trading bot for 5m/15m Chainlink-settled crypto markets — dollar-bar \"price-to-beat\" contrarian model, order execution, and the full backtest/research suite behind it.",
+    "docs": [
+      "README.md"
+    ],
+    "code": 122,
+    "groups": {
+      "market": [
+        "test_arb_unwind_halt.py",
+        "run_baseline.py",
+        "check_pending_today.py",
+        "live_trader/arb_executor.py"
+      ],
+      "feeds": [
+        "test_edgelab_parse.py",
+        "run_baseline.py",
+        "run_live_bot.py",
+        "test_edgelab_collect.py"
+      ],
+      "books": [
+        "run_baseline.py",
+        "live_trader/polymarket.py",
+        "run_dashboard.py",
+        "test_edgelab_parse.py"
+      ],
+      "orders": [
+        "live_trader/polymarket.py",
+        "live_trader/arb_executor.py",
+        "test_arb_unwind_halt.py",
+        "run_live_bot.py"
+      ],
+      "sim": [
+        "run_live_bot.py",
+        "live_trader/bot.py",
+        "test_arb_unwind_halt.py",
+        "live_trader/polymarket.py"
+      ],
+      "risk": [
+        "run_live_bot.py",
+        "live_trader/arb_executor.py",
+        "live_trader/config.py",
+        "test_arb_unwind_halt.py"
+      ],
+      "fees": [
+        "sim_bankroll_allocation.py",
+        "flip_agree_backtest.py",
+        "live_trader/config.py",
+        "tests/test_sim_bankroll_allocation.py"
+      ],
+      "settle": [
+        "live_trader/polymarket.py",
+        "test_arb_unwind_halt.py",
+        "live_trader/arb_executor.py",
+        "redeemer_daemon.py"
+      ],
+      "signing": [
+        "live_trader/config.py",
+        "live_trader/polymarket.py",
+        "setup_v2_collateral.py",
+        "approve_v2.py"
+      ]
+    },
+    "risky": [
+      "approve_v2.py(transfer)",
+      "docs/superpowers/plans/2026-06-21-latency-harness-collector.md(exec )",
+      "live_trader/approve.py(transfer)",
+      "live_trader/polymarket.py(transfer)",
+      "live_trader/redeem.py(transfer)",
+      "setup_v2_collateral.py(transfer)"
+    ],
+    "links": [
+      "codepen.io~Dashboard.ipynb:799",
+      "lh3.googleusercontent.com~RealTimeTradingSignalsDemo.ipynb:26",
+      "polygon.drpc.org~setup_v2_collateral.py:36",
+      "polygon.llamarpc.com~setup_v2_collateral.py:37",
+      "polygon-rpc.com~setup_v2_collateral.py:38",
+      "1rpc.io~setup_v2_collateral.py:39",
+      "www.bitstamp.net.~datastore/btcstock.py:16",
+      "www.bitstamp.net~run_dashboard.py:48",
+      "stackoverflow.com~models/oracle.py:774",
+      "docs.python-guide.org~datastore/tweety.py:1100",
+      "data.binance.vision~tools/fetch_binance_aggtrades.py:17",
+      "unused~test_edgelab_probes.py:29",
+      "127.0.0.1~run_dashboard.py:10",
+      "www.investopedia.com~sti/sti.py:26"
+    ]
+  },
+  {
+    "repo": "DeanTerrizzi/poly-btc-research-bot",
+    "stars": 0,
+    "status": "ok",
+    "desc": "Research and paper-trading system for Polymarket US's 5- and 15-minute Bitcoin markets: second-by-second recording, model calibration, strategy research and a desktop app. Paper trading only.",
+    "docs": [
+      "README.md"
+    ],
+    "code": 79,
+    "groups": {
+      "market": [
+        "tests/test_tape.py",
+        "tests/test_app.py",
+        "tests/samples.py",
+        "tests/test_recorder.py"
+      ],
+      "feeds": [
+        "src/polybtc/btc.py",
+        "tests/test_spot.py",
+        "tests/test_btc.py",
+        "src/polybtc/spot.py"
+      ],
+      "books": [
+        "src/polybtc/making.py",
+        "src/polybtc/recorder.py",
+        "src/polybtc/api.py",
+        "src/polybtc/app/static/js/views/research.js"
+      ],
+      "orders": [],
+      "sim": [
+        "src/polybtc/app/static/js/views/research.js",
+        "src/polybtc/publish.py",
+        "src/polybtc/recorder.py",
+        "src/polybtc/app/static/js/views/paper.js"
+      ],
+      "risk": [
+        "src/polybtc/making.py",
+        "src/polybtc/app/static/js/views/paper.js",
+        "tests/test_making.py"
+      ],
+      "fees": [
+        "src/polybtc/recorded.py",
+        "src/polybtc/app/static/js/views/research.js",
+        "src/polybtc/kalshi.py",
+        "src/polybtc/tape.py"
+      ],
+      "settle": [
+        "src/polybtc/app/static/js/views/research.js",
+        "src/polybtc/recorder.py",
+        "src/polybtc/making.py",
+        "src/polybtc/app/static/js/views/paper.js"
+      ],
+      "signing": [
+        "src/polybtc/auth.py",
+        "src/polybtc/publish.py",
+        "tests/test_auth.py",
+        "tests/test_publish.py"
+      ]
+    },
+    "risky": [
+      "src/polybtc/app/__init__.py(exec )",
+      "src/polybtc/app/icon.py(exec )",
+      "src/polybtc/auth.py(exec )",
+      "src/polybtc/publish.py(exec )",
+      "src/polybtc/service.py(exec )",
+      "tests/test_account.py(exec )",
+      "tests/test_app.py(exec )",
+      "tests/test_auth.py(exec )",
+      "tests/test_publish.py(exec )",
+      "tests/test_stream.py(exec )"
+    ],
+    "links": [
+      "docs.astral.sh~USAGE.md:47",
+      "claude.com~README.md:211",
+      "dev.to~docs/STRATEGIES.md:642",
+      "predictionmarketspicks.com~docs/STRATEGIES.md:647",
+      "www.karlwhelan.com~docs/STRATEGIES.md:651",
+      "polbots.com~docs/STRATEGIES.md:654",
+      "www.indiehackers.com~docs/STRATEGIES.md:668",
+      "www.kucoin.com~docs/STRATEGIES.md:673",
+      "app.blockworksresearch.com~docs/STRATEGIES.md:676",
+      "clawd-7k1.pages.dev~docs/STRATEGIES.md:680",
+      "api.polymarket.us~src/polybtc/stream.py:3",
+      "docs.polymarket.us~tests/test_fees.py:8",
+      "gateway.polymarket.us~src/polybtc/api.py:26",
+      "127.0.0.1~src/polybtc/app/__init__.py:136",
+      "www.tradingview.com~src/polybtc/app/static/js/views/system.js:28",
+      "ws.kraken.com~src/polybtc/spot.py:101",
+      "stream.crypto.com~src/polybtc/spot.py:107",
+      "www.bitstamp.net~src/polybtc/spot.py:112"
+    ]
+  },
+  {
+    "repo": "nalimmm/polymarket-arbitrage",
+    "stars": 0,
+    "status": "ok",
+    "desc": "Trading bot for Polymarket's hourly Bitcoin Up/Down markets. Prices each market as a digital option (Merton jump-diffusion, EWMA vol with MLE-fitted λ), trades edges vs the ask that survive a ±20% vol stress, sized with quarter Kelly. Paper trading, 21 unit tests.",
+    "docs": [
+      "README.md"
+    ],
+    "code": 24,
+    "groups": {
+      "market": [
+        "polymarket_bot_v2/backtest/data.py",
+        "polymarket_bot_v2/bot/data/polymarket.py"
+      ],
+      "feeds": [
+        "polymarket_bot_v2/bot/engine.py",
+        "polymarket_bot_v2/backtest/simulator.py",
+        "polymarket_bot_v2/backtest/data.py",
+        "polymarket_bot_v2/bot/data/binance.py"
+      ],
+      "books": [
+        "polymarket_bot_v2/bot/data/types.py",
+        "polymarket_bot_v2/bot/data/polymarket.py",
+        "polymarket_bot_v2/backtest/simulator.py",
+        "polymarket_bot_v2/bot/execution/broker.py"
+      ],
+      "orders": [],
+      "sim": [
+        "polymarket_bot_v2/run_backtest.py",
+        "polymarket_bot_v2/tests/test_backtest.py",
+        "polymarket_bot_v2/backtest/simulator.py",
+        "polymarket_bot_v2/backtest/data.py"
+      ],
+      "risk": [
+        "polymarket_bot_v2/backtest/analysis.py"
+      ],
+      "fees": [
+        "polymarket_bot_v2/bot/execution/broker.py"
+      ],
+      "settle": [
+        "polymarket_bot_v2/bot/execution/portfolio.py",
+        "polymarket_bot_v2/backtest/data.py",
+        "polymarket_bot_v2/backtest/simulator.py",
+        "polymarket_bot_v2/tests/test_backtest.py"
+      ],
+      "signing": []
+    },
+    "risky": [],
+    "links": []
+  },
+  {
+    "repo": "reeceway/kalshi-hourly-btc-signal-generator",
+    "stars": 0,
+    "status": "ok",
+    "desc": "Kalshi KXBTCD hourly Bitcoin signal generator - adapted from Polymarket 15m bot. Generates trading signals in JSON format for moltbot integration.",
+    "docs": [
+      "README-MOLTBOT.md",
+      "README.md"
+    ],
+    "code": 22,
+    "groups": {
+      "market": [
+        "src/data/polymarket.js"
+      ],
+      "feeds": [
+        "src/index.js",
+        "src/data/coinbase.js",
+        "src/data/coinbaseWs.js",
+        "src/data/chainlink.js"
+      ],
+      "books": [
+        "src/data/kalshi.js",
+        "src/index.js",
+        "src/data/polymarket.js",
+        "src/data/coinbaseWs.js"
+      ],
+      "orders": [
+        "src/index-kalshi.js",
+        "src/data/kalshi.js"
+      ],
+      "sim": [],
+      "risk": [
+        "src/index-kalshi.js",
+        "src/config.js"
+      ],
+      "fees": [],
+      "settle": [
+        "src/index.js"
+      ],
+      "signing": [
+        "src/data/kalshi.js",
+        "src/config.js"
+      ]
+    },
+    "risky": [],
+    "links": [
+      "polygon-rpc.com~src/data/chainlink.js:23",
+      "127.0.0.1~README.md:125",
+      "username~README.md:145",
+      "user~README.md:171",
+      "polygon.llamarpc.com~src/data/chainlink.js:25"
+    ]
+  },
+  {
+    "repo": "quickya/LockForge-Polymarket-BTC-Dump-and-Hedge-Lock-Profit-Trading-Bot-5m-15m-1h",
+    "stars": 0,
+    "status": "ok",
+    "desc": "Trade Polymarket BTC Up/Down markets with an automated dump-and-hedge bot that locks in profits across 5m, 15m, and 1h windows.",
+    "docs": [
+      "README.md"
+    ],
+    "code": 0,
+    "groups": {
+      "market": [],
+      "feeds": [],
+      "books": [],
+      "orders": [],
+      "sim": [],
+      "risk": [],
+      "fees": [],
+      "settle": [],
+      "signing": []
+    },
+    "risky": [],
+    "links": [
+      "img.shields.io~README.md:3",
+      "quickya.github.io~README.md:3"
+    ]
+  }
+]

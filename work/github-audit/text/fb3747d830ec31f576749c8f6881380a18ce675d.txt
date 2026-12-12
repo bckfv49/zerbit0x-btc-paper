@@ -1,0 +1,88 @@
+import asyncio
+import json
+import logging
+import time
+from collections import deque
+
+import numpy as np
+import websockets
+
+from config import (
+    BINANCE_WS,
+    VOL_SAMPLE_INTERVAL,
+    VOL_BUFFER_SIZE,
+    VOL_MIN_OBSERVATIONS,
+    VOL_EWMA_HALFLIFE,
+)
+
+logger = logging.getLogger(__name__)
+
+
+class BinanceFeed:
+    def __init__(self):
+        self.current_price: float | None = None
+        self.last_update: float = 0
+        self._price_buffer: deque[float] = deque(maxlen=VOL_BUFFER_SIZE)
+        self._last_sample: float = 0
+        self._ws = None
+        self._running = False
+
+    async def start(self):
+        self._running = True
+        while self._running:
+            try:
+                async with websockets.connect(BINANCE_WS) as ws:
+                    self._ws = ws
+                    logger.info("Binance BTC/USDT websocket connected")
+                    async for msg in ws:
+                        if not self._running:
+                            break
+                        self._handle_message(msg)
+            except websockets.ConnectionClosed:
+                if self._running:
+                    logger.warning("Binance ws disconnected, reconnecting in 2s")
+                    await asyncio.sleep(2)
+            except Exception as e:
+                if self._running:
+                    logger.error(f"Binance ws error: {e}, reconnecting in 5s")
+                    await asyncio.sleep(5)
+
+    def stop(self):
+        self._running = False
+
+    def _handle_message(self, raw: str):
+        try:
+            data = json.loads(raw)
+            price = float(data["p"])
+            self.current_price = price
+            self.last_update = time.time()
+            now = self.last_update
+            if now - self._last_sample >= VOL_SAMPLE_INTERVAL:
+                self._price_buffer.append(price)
+                self._last_sample = now
+        except (json.JSONDecodeError, KeyError, ValueError):
+            pass
+
+    def get_price(self) -> float | None:
+        if self.current_price and time.time() - self.last_update < 10:
+            return self.current_price
+        return None
+
+    def get_sigma(self) -> float | None:
+        if len(self._price_buffer) < VOL_MIN_OBSERVATIONS:
+            return None
+        prices = np.array(self._price_buffer)
+        log_returns = np.diff(np.log(prices))
+        n = len(log_returns)
+        if n < 2:
+            return None
+        weights = np.exp(-np.log(2) * np.arange(n)[::-1] / VOL_EWMA_HALFLIFE)
+        weights /= weights.sum()
+        wmean = np.average(log_returns, weights=weights)
+        wvar = np.average((log_returns - wmean) ** 2, weights=weights)
+        sigma_per_interval = np.sqrt(wvar)
+        sigma_per_second = sigma_per_interval / np.sqrt(VOL_SAMPLE_INTERVAL)
+        return float(sigma_per_second) if sigma_per_second > 0 else None
+
+    def snapshot_price(self) -> float | None:
+        return self.get_price()

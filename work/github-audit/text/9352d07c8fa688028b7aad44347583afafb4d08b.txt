@@ -1,0 +1,106 @@
+"""
+Module 9 — Continuous-learning DATA RECORDER (Phase 1: collect only).
+
+This is the single most important Phase-1 deliverable for the ML roadmap: it
+accumulates the (features → future outcome) training set that the Phase 2
+LightGBM fair-probability model will learn from. Without it, Phase 2 has
+nothing to train on and the whole ML plan stalls at a cold start.
+
+How it works:
+  - While a market is live, `snapshot()` is called at most once per
+    RECORDER_SNAPSHOT_INTERVAL seconds per market. It stores the full feature
+    vector, the market's implied prob at that instant, the model's fair prob,
+    the reference BTC price, and the market's resolution time — UNLABELED.
+  - After a market resolves, `label_resolved()` fills in the outcome
+    (did BTC finish up over the window? → target=1/0) plus the realised
+    15-min forward return, turning each stored snapshot into a training row.
+
+The label uses the market's own [end-900, end] window (Binance spot proxy for
+the Chainlink settlement source — see README caveat), matching how paper
+settlement judges wins, so features and labels are consistent.
+
+Rows live in the `ml_samples` MySQL table. Everything runs off the hot path via
+run_in_executor, same pattern as the rest of the bot.
+"""
+import asyncio
+import logging
+import time
+from typing import Optional
+
+from config import RECORDER_ENABLED, RECORDER_SNAPSHOT_INTERVAL, MARKET_DURATION_SECONDS
+from features.engine import FeatureVector
+from storage import db
+
+log = logging.getLogger(__name__)
+
+# market_id → last snapshot unix ts (throttle to one per interval per market)
+_last_snapshot: dict[str, float] = {}
+
+
+async def snapshot(market, fv: FeatureVector, prob_up: float, market_prob_up: Optional[float]) -> None:
+    """Persist one unlabeled feature snapshot for a live market (throttled)."""
+    if not RECORDER_ENABLED:
+        return
+    now = time.time()
+    last = _last_snapshot.get(market.market_id, 0.0)
+    if now - last < RECORDER_SNAPSHOT_INTERVAL:
+        return
+    _last_snapshot[market.market_id] = now
+
+    from feeds import btc_price
+    ref_price = btc_price.get_latest()
+    row = {
+        "ts": now,
+        "market_id": market.market_id,
+        "market_end_ts": market.end_timestamp,
+        "window_start_ts": market.end_timestamp - MARKET_DURATION_SECONDS,
+        "seconds_to_resolution": max(0.0, market.remaining_seconds),
+        "ref_price": ref_price,
+        "model_prob_up": prob_up,
+        "market_prob_up": market_prob_up,
+        "features": fv.to_dict(),
+    }
+    try:
+        await asyncio.get_event_loop().run_in_executor(None, lambda: db.insert_ml_sample(row))
+    except Exception as exc:
+        log.debug(f"ML样本写入失败: {exc}")
+
+
+async def label_resolved() -> None:
+    """Label any unlabeled snapshots whose market has resolved. Determines the
+    UP/DOWN outcome from the BTC move over the market's own window and writes
+    target + forward return into the row."""
+    if not RECORDER_ENABLED:
+        return
+    from feeds import btc_price
+    loop = asyncio.get_event_loop()
+    try:
+        pending = await loop.run_in_executor(None, db.get_unlabeled_resolved_samples)
+    except Exception as exc:
+        log.debug(f"读取待标注样本失败: {exc}")
+        return
+    if not pending:
+        return
+
+    labeled = 0
+    for row in pending:
+        end_ts = row["market_end_ts"]
+        win_start = row["window_start_ts"]
+        btc_open = btc_price.get_price_at(win_start)
+        btc_close = btc_price.get_price_at(end_ts)
+        if btc_open is None or btc_close is None:
+            # Price history no longer covers this window (buffer rolled over) —
+            # mark as unlabelable so we stop retrying it.
+            await loop.run_in_executor(None, lambda r=row: db.mark_ml_sample_unlabelable(r["id"]))
+            continue
+        went_up = 1 if btc_close >= btc_open else 0
+        fwd_ret = (btc_close - btc_open) / btc_open if btc_open else 0.0
+        await loop.run_in_executor(
+            None, lambda r=row, u=went_up, f=fwd_ret: db.label_ml_sample(r["id"], u, f))
+        labeled += 1
+    if labeled:
+        log.info(f"[记录器] 已标注 {labeled} 条ML训练样本")
+
+
+def cleanup_market(market_id: str) -> None:
+    _last_snapshot.pop(market_id, None)

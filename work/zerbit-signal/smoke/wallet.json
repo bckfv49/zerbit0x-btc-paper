@@ -1,0 +1,22 @@
+{
+  "mode": "paper_only",
+  "version": "cheap-bounce-15-v1+maker",
+  "startCash": 4114000000,
+  "cash": 4114000000,
+  "realized": 0,
+  "peak": 4114000000,
+  "drawdown": 0,
+  "fees": 0,
+  "spend": 0,
+  "fillCount": 0,
+  "marketsSettled": 0,
+  "wins": 0,
+  "attempts": 0,
+  "kindFills": {},
+  "positions": {},
+  "startedAt": 1796926651956,
+  "endsAt": 1796926699956,
+  "lastMarket": "btc-updown-5m-1796926500",
+  "serial": 0,
+  "phase": "complete"
+}

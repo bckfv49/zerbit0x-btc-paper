@@ -1,0 +1,307 @@
+"""
+BTC spot feed: raw trade WebSocket + multi-timeframe REST klines + derived
+trade-flow aggregates. Feeds Module 1 (data collection) and Module 2 (features).
+
+Extends the 5m bot's single-interval design to the full timeframe set the
+15m strategy needs (1m/3m/5m/15m/30m/1h), and additionally tracks a rolling
+window of aggressor-tagged trades so the feature layer can compute buy/sell
+pressure without re-parsing the raw stream.
+"""
+import asyncio
+import json
+import logging
+import time
+import urllib.request
+from collections import deque
+from typing import Optional
+
+import aiohttp
+import websockets
+from websockets_proxy import Proxy, proxy_connect
+
+from config import (
+    BTC_PRICE_SOURCE,
+    PROXY_ENABLED,
+    KLINE_INTERVALS,
+    KLINE_LIMIT,
+    KLINE_REFRESH_SECONDS,
+    PRICE_HISTORY_SECONDS,
+    TRADE_FLOW_WINDOW_SECONDS,
+)
+
+log = logging.getLogger(__name__)
+
+_BINANCE_WS_URL = "wss://stream.binance.com:9443/ws/btcusdt@aggTrade"
+_OKX_WS_URL = "wss://ws.okx.com:8443/ws/v5/public"
+_OKX_SUBSCRIBE_MSG = json.dumps({
+    "op": "subscribe",
+    "args": [{"channel": "trades", "instId": "BTC-USDT"}],
+})
+
+
+def _parse_binance(msg: dict) -> list[tuple[float, float, bool]]:
+    """aggTrade → [(ts, price, is_buyer_maker)]. `m`=True means the buyer is the
+    maker, i.e. the aggressor was a SELL. We invert to `aggressor_is_buy`."""
+    if "p" not in msg or "T" not in msg:
+        return []
+    aggressor_is_buy = not bool(msg.get("m", False))
+    return [(msg["T"] / 1000.0, float(msg["p"]), aggressor_is_buy)]
+
+
+def _parse_okx(msg: dict) -> list[tuple[float, float, bool]]:
+    out = []
+    for trade in msg.get("data") or []:
+        try:
+            aggressor_is_buy = trade.get("side") == "buy"
+            out.append((float(trade["ts"]) / 1000.0, float(trade["px"]), aggressor_is_buy))
+        except (KeyError, ValueError):
+            continue
+    return out
+
+
+_SOURCES = {
+    "binance": (_BINANCE_WS_URL, None, _parse_binance, "币安"),
+    "okx": (_OKX_WS_URL, _OKX_SUBSCRIBE_MSG, _parse_okx, "OKX"),
+}
+
+
+def _binance_kline_url(interval: str) -> str:
+    return (f"https://api.binance.com/api/v3/klines"
+            f"?symbol=BTCUSDT&interval={interval}&limit={KLINE_LIMIT}")
+
+
+def _okx_kline_url(interval: str) -> str:
+    bar = {"1m": "1m", "3m": "3m", "5m": "5m", "15m": "15m", "30m": "30m", "1h": "1H"}.get(interval, interval)
+    return (f"https://www.okx.com/api/v5/market/candles"
+            f"?instId=BTC-USDT&bar={bar}&limit={min(KLINE_LIMIT, 300)}")
+
+
+def _parse_binance_klines(data) -> list[dict]:
+    out = []
+    for k in data or []:
+        try:
+            out.append({"time": int(k[0]) // 1000, "open": float(k[1]), "high": float(k[2]),
+                        "low": float(k[3]), "close": float(k[4]), "volume": float(k[5])})
+        except (KeyError, IndexError, ValueError):
+            continue
+    return out
+
+
+def _parse_okx_klines(data) -> list[dict]:
+    rows = (data or {}).get("data") or []
+    out = []
+    for k in rows:
+        try:
+            out.append({"time": int(k[0]) // 1000, "open": float(k[1]), "high": float(k[2]),
+                        "low": float(k[3]), "close": float(k[4]), "volume": float(k[5])})
+        except (KeyError, IndexError, ValueError):
+            continue
+    out.sort(key=lambda c: c["time"])
+    return out
+
+
+# ── Module state ──
+# raw ticks: (ts, price, aggressor_is_buy)
+_price_history: deque[tuple[float, float, bool]] = deque()
+_latest_price: Optional[float] = None
+_connected: bool = False
+# interval → list[{time,open,high,low,close,volume}] oldest first
+_klines: dict[str, list[dict]] = {iv: [] for iv in KLINE_INTERVALS}
+# spot L2 book imbalance ∈ [-1,+1], refreshed by _run_spot_depth (Module 1
+# "Order Book Imbalance"). + = bid-heavy.
+_spot_ob_imbalance: Optional[float] = None
+
+
+def get_latest() -> Optional[float]:
+    return _latest_price
+
+
+def is_connected() -> bool:
+    return _connected
+
+
+def get_klines(interval: str = "5m") -> list[dict]:
+    return list(_klines.get(interval, []))
+
+
+def get_all_klines() -> dict[str, list[dict]]:
+    return {iv: list(v) for iv, v in _klines.items()}
+
+
+def get_prices_since(since_ts: float) -> list[tuple[float, float]]:
+    return [(t, p) for t, p, _ in _price_history if t >= since_ts]
+
+
+def get_price_n_seconds_ago(seconds: int) -> Optional[float]:
+    target = time.time() - seconds
+    candidates = [(t, p) for t, p, _ in _price_history if t <= target]
+    return candidates[-1][1] if candidates else None
+
+
+def get_price_at(target_ts: float, tolerance: float = 45.0) -> Optional[float]:
+    best, best_dist = None, tolerance
+    for t, p, _ in _price_history:
+        d = abs(t - target_ts)
+        if d <= best_dist:
+            best_dist, best = d, p
+    return best
+
+
+def get_spot_ob_imbalance() -> Optional[float]:
+    return _spot_ob_imbalance
+
+
+def get_trade_flow(window: float = TRADE_FLOW_WINDOW_SECONDS) -> dict:
+    """Aggressor buy/sell pressure over the last `window` seconds.
+    Returns buy_vol, sell_vol, imbalance∈[-1,1], trade_count, speed(trades/s)."""
+    cutoff = time.time() - window
+    buy = sell = 0.0
+    n = 0
+    for t, p, is_buy in _price_history:
+        if t < cutoff:
+            continue
+        n += 1
+        if is_buy:
+            buy += p
+        else:
+            sell += p
+    total = buy + sell
+    imbalance = (buy - sell) / total if total > 0 else 0.0
+    return {"buy_vol": buy, "sell_vol": sell, "imbalance": imbalance,
+            "trade_count": n, "speed": n / window if window else 0.0}
+
+
+def get_chart_series(seconds: float = 600, bucket: float = 2.0) -> list[tuple[float, float]]:
+    cutoff = time.time() - seconds
+    out: list = []
+    last_bucket = None
+    for t, p, _ in _price_history:
+        if t < cutoff:
+            continue
+        b = int(t // bucket)
+        if b != last_bucket:
+            out.append((t, p)); last_bucket = b
+        else:
+            out[-1] = (t, p)
+    return out
+
+
+async def _run_feed() -> None:
+    global _latest_price, _connected
+    backoff = 1.0
+    ws_url, subscribe_msg, parse_fn, label = _SOURCES.get(BTC_PRICE_SOURCE, _SOURCES["binance"])
+    proxy_url = None
+    if PROXY_ENABLED:
+        proxies = urllib.request.getproxies()
+        proxy_url = proxies.get("https") or proxies.get("http")
+
+    while True:
+        try:
+            log.info(f"正在连接 {label} BTC/USDT 逐笔成交流 …")
+            if proxy_url:
+                ws_ctx = proxy_connect(ws_url, proxy=Proxy.from_url(proxy_url), ping_interval=20, ping_timeout=10)
+            else:
+                ws_ctx = websockets.connect(ws_url, ping_interval=20, ping_timeout=10)
+            async with ws_ctx as ws:
+                if subscribe_msg:
+                    await ws.send(subscribe_msg)
+                _connected = True
+                backoff = 1.0
+                log.info(f"{label} WebSocket 已连接。")
+                async for raw in ws:
+                    msg = json.loads(raw)
+                    for ts, price, is_buy in parse_fn(msg):
+                        _latest_price = price
+                        _price_history.append((ts, price, is_buy))
+                    cutoff = time.time() - PRICE_HISTORY_SECONDS
+                    while _price_history and _price_history[0][0] < cutoff:
+                        _price_history.popleft()
+        except Exception as exc:
+            _connected = False
+            log.warning(f"{label} WebSocket 错误: {exc}。将在 {backoff}s 后重连 …")
+            await asyncio.sleep(backoff)
+            backoff = min(backoff * 2, 30)
+
+
+async def _run_klines() -> None:
+    """Refresh every configured interval's klines periodically."""
+    global _klines
+    url_fn, parse_fn = (
+        (_binance_kline_url, _parse_binance_klines) if BTC_PRICE_SOURCE != "okx"
+        else (_okx_kline_url, _parse_okx_klines)
+    )
+    proxy_url = None
+    if PROXY_ENABLED:
+        proxies = urllib.request.getproxies()
+        proxy_url = proxies.get("https") or proxies.get("http")
+    timeout = aiohttp.ClientTimeout(total=10)
+    warned = False
+    while True:
+        got_any = False
+        try:
+            async with aiohttp.ClientSession(timeout=timeout) as session:
+                for interval in KLINE_INTERVALS:
+                    try:
+                        async with session.get(url_fn(interval), proxy=proxy_url) as resp:
+                            resp.raise_for_status()
+                            data = await resp.json()
+                        parsed = parse_fn(data)
+                        if parsed:
+                            _klines[interval] = parsed
+                            got_any = True
+                    except Exception as exc:
+                        log.debug(f"K线获取失败 {interval}: {exc}")
+            if got_any and warned:
+                log.info(f"K线数据已恢复 ({BTC_PRICE_SOURCE})")
+                warned = False
+            elif not got_any and not warned:
+                hint = "" if PROXY_ENABLED else " — PROXY_ENABLED=false 且交易所REST可能被墙"
+                log.warning(f"K线全部获取失败 ({BTC_PRICE_SOURCE}){hint}")
+                warned = True
+        except Exception as exc:
+            log.debug(f"K线刷新循环异常: {exc}")
+        await asyncio.sleep(KLINE_REFRESH_SECONDS if got_any else 5)
+
+
+async def _run_spot_depth() -> None:
+    """Poll the spot L2 book for order-book imbalance (Module 1 feature)."""
+    global _spot_ob_imbalance
+    proxy_url = None
+    if PROXY_ENABLED:
+        proxies = urllib.request.getproxies()
+        proxy_url = proxies.get("https") or proxies.get("http")
+    is_okx = BTC_PRICE_SOURCE == "okx"
+    url = ("https://www.okx.com/api/v5/market/books?instId=BTC-USDT&sz=20" if is_okx
+           else "https://api.binance.com/api/v3/depth?symbol=BTCUSDT&limit=20")
+    timeout = aiohttp.ClientTimeout(total=8)
+    while True:
+        try:
+            async with aiohttp.ClientSession(timeout=timeout) as session:
+                async with session.get(url, proxy=proxy_url) as resp:
+                    resp.raise_for_status()
+                    d = await resp.json()
+            if is_okx:
+                book = (d.get("data") or [{}])[0]
+                bids, asks = book.get("bids", []), book.get("asks", [])
+                bid_vol = sum(float(b[1]) for b in bids)
+                ask_vol = sum(float(a[1]) for a in asks)
+            else:
+                bid_vol = sum(float(b[1]) for b in d.get("bids", []))
+                ask_vol = sum(float(a[1]) for a in d.get("asks", []))
+            total = bid_vol + ask_vol
+            _spot_ob_imbalance = (bid_vol - ask_vol) / total if total > 0 else 0.0
+        except Exception as exc:
+            log.debug(f"现货深度获取失败: {exc}")
+        await asyncio.sleep(KLINE_REFRESH_SECONDS)
+
+
+async def start_feed() -> None:
+    asyncio.create_task(_run_feed(), name="btc_price_feed")
+    asyncio.create_task(_run_klines(), name="btc_klines")
+    asyncio.create_task(_run_spot_depth(), name="btc_spot_depth")
+    for _ in range(100):
+        if _latest_price is not None:
+            log.info(f"已收到初始BTC价格: ${_latest_price:,.2f}")
+            return
+        await asyncio.sleep(0.1)
+    log.warning("BTC价格流连接超时 — 继续运行。")

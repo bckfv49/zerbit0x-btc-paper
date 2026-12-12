@@ -1,0 +1,210 @@
+"""
+Pure-Python technical indicators operating on kline lists
+(`[{time,open,high,low,close,volume}, ...]`, oldest first).
+
+Kept dependency-free (no numpy/pandas) for Phase 1 so the bot stays lean; the
+Phase 2 training pipeline can recompute these with vectorised libs offline. All
+functions return None when there isn't enough history, and callers must handle
+None (the feature engine substitutes a neutral default + flags completeness).
+"""
+import math
+from typing import Optional
+
+
+def _closes(klines: list[dict]) -> list[float]:
+    return [k["close"] for k in klines]
+
+
+def ema(values: list[float], period: int) -> Optional[float]:
+    if len(values) < period:
+        return None
+    k = 2 / (period + 1)
+    e = sum(values[:period]) / period          # seed with SMA
+    for v in values[period:]:
+        e = v * k + e * (1 - k)
+    return e
+
+
+def ema_series(values: list[float], period: int) -> list[float]:
+    if len(values) < period:
+        return []
+    k = 2 / (period + 1)
+    e = sum(values[:period]) / period
+    out = [e]
+    for v in values[period:]:
+        e = v * k + e * (1 - k)
+        out.append(e)
+    return out
+
+
+def ema_slope(klines: list[dict], period: int, lookback: int = 5) -> Optional[float]:
+    """Normalised slope of the EMA over the last `lookback` points: the EMA's
+    change as a fraction of its own level (so it's price-scale-independent)."""
+    series = ema_series(_closes(klines), period)
+    if len(series) <= lookback:
+        return None
+    old, new = series[-1 - lookback], series[-1]
+    return (new - old) / old if old else None
+
+
+def rsi(klines: list[dict], period: int = 14) -> Optional[float]:
+    closes = _closes(klines)
+    if len(closes) < period + 1:
+        return None
+    gains = losses = 0.0
+    for i in range(-period, 0):
+        change = closes[i] - closes[i - 1]
+        if change >= 0:
+            gains += change
+        else:
+            losses -= change
+    avg_gain, avg_loss = gains / period, losses / period
+    if avg_loss == 0:
+        return 100.0
+    rs = avg_gain / avg_loss
+    return 100 - 100 / (1 + rs)
+
+
+def macd_histogram(klines: list[dict], fast: int = 12, slow: int = 26, signal: int = 9) -> Optional[float]:
+    closes = _closes(klines)
+    if len(closes) < slow + signal:
+        return None
+    fast_s = ema_series(closes, fast)
+    slow_s = ema_series(closes, slow)
+    n = min(len(fast_s), len(slow_s))
+    macd_line = [fast_s[-n + i] - slow_s[-n + i] for i in range(n)]
+    sig = ema(macd_line, signal)
+    if sig is None:
+        return None
+    return macd_line[-1] - sig
+
+
+def bollinger_position(klines: list[dict], period: int = 20, stddev: float = 2.0) -> Optional[float]:
+    """Where price sits in the Bollinger band: -1 = lower band, +1 = upper."""
+    closes = _closes(klines)
+    if len(closes) < period:
+        return None
+    window = closes[-period:]
+    mean = sum(window) / period
+    var = sum((c - mean) ** 2 for c in window) / period
+    sd = math.sqrt(var)
+    if sd == 0:
+        return 0.0
+    return (closes[-1] - mean) / (stddev * sd)
+
+
+def zscore(klines: list[dict], period: int = 20) -> Optional[float]:
+    closes = _closes(klines)
+    if len(closes) < period:
+        return None
+    window = closes[-period:]
+    mean = sum(window) / period
+    var = sum((c - mean) ** 2 for c in window) / period
+    sd = math.sqrt(var)
+    return (closes[-1] - mean) / sd if sd else 0.0
+
+
+def atr(klines: list[dict], period: int = 14) -> Optional[float]:
+    if len(klines) < period + 1:
+        return None
+    trs = []
+    for i in range(-period, 0):
+        h, l, pc = klines[i]["high"], klines[i]["low"], klines[i - 1]["close"]
+        trs.append(max(h - l, abs(h - pc), abs(l - pc)))
+    return sum(trs) / period
+
+
+def atr_pct(klines: list[dict], period: int = 14) -> Optional[float]:
+    a = atr(klines, period)
+    if a is None or not klines or klines[-1]["close"] == 0:
+        return None
+    return a / klines[-1]["close"] * 100.0
+
+
+def realized_vol(klines: list[dict], window: int = 20) -> Optional[float]:
+    closes = _closes(klines)
+    if len(closes) < window + 1:
+        return None
+    rets = [math.log(closes[i] / closes[i - 1]) for i in range(-window, 0) if closes[i - 1] > 0]
+    if len(rets) < 2:
+        return None
+    mean = sum(rets) / len(rets)
+    var = sum((r - mean) ** 2 for r in rets) / len(rets)
+    return math.sqrt(var) * math.sqrt(len(rets)) * 100.0
+
+
+def parkinson_vol(klines: list[dict], window: int = 20) -> Optional[float]:
+    """Parkinson high-low range volatility estimator (%)."""
+    if len(klines) < window:
+        return None
+    acc = 0.0
+    n = 0
+    for k in klines[-window:]:
+        if k["low"] > 0 and k["high"] > 0:
+            acc += math.log(k["high"] / k["low"]) ** 2
+            n += 1
+    if n == 0:
+        return None
+    return math.sqrt(acc / (4 * n * math.log(2))) * 100.0
+
+
+def adx(klines: list[dict], period: int = 14) -> Optional[float]:
+    if len(klines) < period * 2:
+        return None
+    plus_dm, minus_dm, trs = [], [], []
+    for i in range(1, len(klines)):
+        up = klines[i]["high"] - klines[i - 1]["high"]
+        down = klines[i - 1]["low"] - klines[i]["low"]
+        plus_dm.append(up if (up > down and up > 0) else 0.0)
+        minus_dm.append(down if (down > up and down > 0) else 0.0)
+        h, l, pc = klines[i]["high"], klines[i]["low"], klines[i - 1]["close"]
+        trs.append(max(h - l, abs(h - pc), abs(l - pc)))
+
+    def smooth(vals):
+        out = [sum(vals[:period])]
+        for v in vals[period:]:
+            out.append(out[-1] - out[-1] / period + v)
+        return out
+
+    if len(trs) < period:
+        return None
+    str_ = smooth(trs)
+    sp = smooth(plus_dm)
+    sm = smooth(minus_dm)
+    dxs = []
+    for i in range(len(str_)):
+        if str_[i] == 0:
+            continue
+        pdi = 100 * sp[i] / str_[i]
+        mdi = 100 * sm[i] / str_[i]
+        denom = pdi + mdi
+        if denom == 0:
+            continue
+        dxs.append(100 * abs(pdi - mdi) / denom)
+    if len(dxs) < period:
+        return sum(dxs) / len(dxs) if dxs else None
+    return sum(dxs[-period:]) / period
+
+
+def vwap_distance(klines: list[dict], window: int = 20) -> Optional[float]:
+    """Fractional distance of last close from the volume-weighted average price
+    over `window` candles. + = price above VWAP."""
+    if len(klines) < window:
+        return None
+    win = klines[-window:]
+    num = sum(((k["high"] + k["low"] + k["close"]) / 3) * k["volume"] for k in win)
+    den = sum(k["volume"] for k in win)
+    if den == 0:
+        return None
+    vwap = num / den
+    last = klines[-1]["close"]
+    return (last - vwap) / vwap if vwap else None
+
+
+def relative_volume(klines: list[dict], window: int = 20) -> Optional[float]:
+    if len(klines) < window + 1:
+        return None
+    baseline = sum(k["volume"] for k in klines[-window - 1:-1]) / window
+    if baseline == 0:
+        return None
+    return klines[-1]["volume"] / baseline

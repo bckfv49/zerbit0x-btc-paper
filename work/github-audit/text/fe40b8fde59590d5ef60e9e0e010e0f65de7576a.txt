@@ -1,0 +1,8 @@
+node_modules/
+dist/
+.tmp/
+.env
+trades.db
+bun.lockb
+*.db
+.DS_Store

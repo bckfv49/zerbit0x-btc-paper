@@ -1,0 +1,118 @@
+"""
+Model B DATA RECORDER (Phase 3, market flow) — the analogue of
+recorder/recorder.py for the microstructure model.
+
+  - While a market is live, `snapshot_b()` logs the order-book feature vector
+    for EACH outcome token at most once per MODELB_SNAPSHOT_INTERVAL seconds
+    (denser than Model A's 30s — a 60s horizon needs dense sampling), recording
+    the token's mid at snapshot — UNLABELED.
+  - `label_b_matured()` fills the outcome once MODELB_HORIZON_SECONDS has
+    elapsed: did the token's mid rise over the horizon? It reads the forward mid
+    from the WS feed's per-token mid-history buffer (feeds.polymarket_ws).
+
+Rows live in the `model_b_samples` MySQL table. Everything runs off the hot
+path via run_in_executor, same pattern as recorder.py.
+"""
+import asyncio
+import logging
+import time
+from typing import Optional
+
+from config import (
+    MODELB_ENABLED, MODELB_SNAPSHOT_INTERVAL, MODELB_HORIZON_SECONDS,
+    MARKET_DURATION_SECONDS,
+)
+from model.feature_spec_b import live_features
+from storage import db
+
+log = logging.getLogger(__name__)
+
+# token_id → last snapshot unix ts (throttle to one per interval per token)
+_last_snapshot: dict[str, float] = {}
+
+
+def _time_progress(remaining: float) -> float:
+    prog = (MARKET_DURATION_SECONDS - remaining) / MARKET_DURATION_SECONDS
+    return max(0.0, min(1.0, prog))
+
+
+async def _snapshot_token(market, side: str, token_id: str, book,
+                          model_prob_up: Optional[float], market_prob_up: Optional[float]) -> None:
+    if book is None or book.mid is None:
+        return
+    now = time.time()
+    last = _last_snapshot.get(token_id, 0.0)
+    if now - last < MODELB_SNAPSHOT_INTERVAL:
+        return
+    _last_snapshot[token_id] = now
+
+    remaining = market.remaining_seconds
+    feats, _completeness = live_features(
+        token_id, book, seconds_to_resolution=remaining,
+        time_progress=_time_progress(remaining),
+        model_prob_up=model_prob_up, market_prob_up=market_prob_up)
+
+    row = {
+        "ts": now,
+        "market_id": market.market_id,
+        "token_id": token_id,
+        "side": side,
+        "market_end_ts": market.end_timestamp,
+        "seconds_to_resolution": max(0.0, remaining),
+        "horizon_seconds": MODELB_HORIZON_SECONDS,
+        "mid_at_snapshot": book.mid,
+        "model_prob_up": model_prob_up,
+        "market_prob_up": market_prob_up,
+        "features": feats,
+    }
+    try:
+        await asyncio.get_event_loop().run_in_executor(None, lambda: db.insert_model_b_sample(row))
+    except Exception as exc:
+        log.debug(f"Model B 样本写入失败: {exc}")
+
+
+async def snapshot_b(market, yes_book, no_book, model_prob_up: Optional[float],
+                     market_prob_up: Optional[float]) -> None:
+    """Persist one unlabeled Model B snapshot per outcome token (throttled)."""
+    if not MODELB_ENABLED:
+        return
+    await _snapshot_token(market, "YES", market.yes_token_id, yes_book, model_prob_up, market_prob_up)
+    await _snapshot_token(market, "NO", market.no_token_id, no_book, model_prob_up, market_prob_up)
+
+
+async def label_b_matured() -> None:
+    """Label Model B snapshots whose horizon has elapsed, using the forward
+    token mid from the WS mid-history buffer."""
+    if not MODELB_ENABLED:
+        return
+    from feeds import polymarket_ws
+    loop = asyncio.get_event_loop()
+    try:
+        pending = await loop.run_in_executor(None, db.get_unlabeled_matured_b_samples)
+    except Exception as exc:
+        log.debug(f"读取待标注 Model B 样本失败: {exc}")
+        return
+    if not pending:
+        return
+
+    labeled = 0
+    for row in pending:
+        mid0 = row["mid_at_snapshot"]
+        target_ts = row["ts"] + row["horizon_seconds"]
+        fwd_mid = polymarket_ws.get_mid_at(row["token_id"], target_ts, tolerance=8.0)
+        if mid0 is None or fwd_mid is None or mid0 <= 0:
+            # WS mid buffer no longer covers the horizon (rolled over / restart)
+            # — mark unlabelable so we stop retrying.
+            await loop.run_in_executor(None, lambda r=row: db.mark_model_b_unlabelable(r["id"]))
+            continue
+        up_move = 1 if fwd_mid >= mid0 else 0
+        fwd_ret = (fwd_mid - mid0) / mid0
+        await loop.run_in_executor(
+            None, lambda r=row, u=up_move, f=fwd_ret: db.label_model_b_sample(r["id"], u, f))
+        labeled += 1
+    if labeled:
+        log.info(f"[Model B] 已标注 {labeled} 条 market-flow 训练样本")
+
+
+def cleanup_token(token_id: str) -> None:
+    _last_snapshot.pop(token_id, None)

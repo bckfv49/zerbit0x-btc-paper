@@ -1,0 +1,140 @@
+"""
+Phase-2 edge backtester — does the model's edge actually translate into
+positive expectancy OUT OF SAMPLE?
+
+    python -m training.backtest [--valid-frac 0.2] [--stake 1.0]
+
+Replays the validation tail (the chronological last `valid_frac`, which the
+trainer did NOT fit on), and for each snapshot:
+  - model prob_up   = trained LightGBM calibrated prediction
+  - market prob(UP) = stored market_prob_up (the YES ask at snapshot time)
+    market prob(DOWN) ≈ 1 - market_prob_up   [approximation, see caveat]
+  - edge(side) = model_prob(side) - market_price(side)
+  - if best edge ≥ threshold → simulate buying that side at its price:
+        win  → profit = stake · (1/price − 1)   [binary $1 payout]
+        loss → profit = −stake
+    outcome from label_up (1 = BTC up over window).
+
+Sweeps a range of edge thresholds and prints n_trades / hit-rate / ROI / PnL
+for each, plus an edge-bucket calibration table (higher predicted edge should
+realise a higher win rate — if it doesn't, the "edge" is noise).
+
+⚠️ Caveats — this is a first-order sanity check, not a faithful P&L sim:
+  • NO price is approximated as 1−YES_ask (ignores the real NO-book spread).
+  • No slippage / fill / fees / order-flow gate / timing gate modelled.
+  • Uses the market price AT SNAPSHOT, not the (better/worse) price you'd get
+    executing. Treat the numbers as relative signal quality, not expected return.
+"""
+import argparse
+import logging
+
+import numpy as np
+
+from training import dataset as ds_mod
+from model.lgbm_model import LightGBMModel
+from utils.logger import setup_logging
+
+log = logging.getLogger(__name__)
+
+_THRESHOLDS = [0.02, 0.04, 0.06, 0.08, 0.10, 0.15, 0.20]
+_MIN_PRICE, _MAX_PRICE = 0.10, 0.90
+
+
+def _simulate(rows, model: LightGBMModel, threshold: float, stake: float) -> dict:
+    n = wins = 0
+    pnl = 0.0
+    edges = []
+    for feats, label, mkt_up in rows:
+        if mkt_up is None or np.isnan(mkt_up):
+            continue
+        prob_up = model.predict_prob_up(feats, market_prob=mkt_up)
+        # candidate sides
+        yes_edge = prob_up - mkt_up
+        no_price = 1.0 - mkt_up
+        no_edge = (1.0 - prob_up) - no_price
+        if yes_edge >= no_edge:
+            side, price, edge, win = "YES", mkt_up, yes_edge, (label == 1)
+        else:
+            side, price, edge, win = "NO", no_price, no_edge, (label == 0)
+        if edge < threshold or price < _MIN_PRICE or price > _MAX_PRICE:
+            continue
+        n += 1
+        edges.append(edge)
+        if win:
+            wins += 1
+            pnl += stake * (1.0 / price - 1.0)
+        else:
+            pnl -= stake
+    return {"threshold": threshold, "n": n, "wins": wins,
+            "hit_rate": (wins / n) if n else 0.0,
+            "pnl": pnl, "roi": (pnl / (n * stake)) if n else 0.0,
+            "avg_edge": (float(np.mean(edges)) if edges else 0.0)}
+
+
+def _edge_buckets(rows, model: LightGBMModel) -> list[dict]:
+    """Predicted-edge decile-ish buckets vs realised win rate (calibration of
+    the edge itself)."""
+    recs = []
+    for feats, label, mkt_up in rows:
+        if mkt_up is None or np.isnan(mkt_up):
+            continue
+        prob_up = model.predict_prob_up(feats, market_prob=mkt_up)
+        yes_edge = prob_up - mkt_up
+        no_edge = (1.0 - prob_up) - (1.0 - mkt_up)
+        if yes_edge >= no_edge:
+            recs.append((yes_edge, label == 1))
+        else:
+            recs.append((no_edge, label == 0))
+    if not recs:
+        return []
+    recs.sort(key=lambda r: r[0])
+    buckets = np.array_split(np.array(recs, dtype=float), 5)
+    out = []
+    for b in buckets:
+        if len(b) == 0:
+            continue
+        out.append({"edge_lo": float(b[:, 0].min()), "edge_hi": float(b[:, 0].max()),
+                    "n": len(b), "win_rate": float(b[:, 1].mean())})
+    return out
+
+
+def run(valid_frac: float = 0.2, stake: float = 1.0) -> None:
+    full = ds_mod.load()
+    _, valid = ds_mod.time_split(full, valid_frac)
+
+    model = LightGBMModel()   # loads the trained artifact (must exist)
+
+    rows = list(zip(
+        [valid.X.iloc[i].to_dict() for i in range(len(valid))],
+        valid.y.tolist(),
+        valid.meta["market_prob_up"].tolist(),
+    ))
+    log.info(f"回测样本(样本外): {len(rows)}")
+
+    log.info("=" * 64)
+    log.info(f"{'阈值':>6} {'笔数':>6} {'胜率':>8} {'平均edge':>10} {'PnL':>10} {'ROI':>8}")
+    for th in _THRESHOLDS:
+        r = _simulate(rows, model, th, stake)
+        log.info(f"{r['threshold']:>6.2f} {r['n']:>6d} {r['hit_rate']:>7.1%} "
+                 f"{r['avg_edge']:>10.3f} {r['pnl']:>10.2f} {r['roi']:>7.1%}")
+    log.info("=" * 64)
+
+    log.info("预测edge分桶 vs 实际胜率 (edge越大胜率应越高，否则edge是噪声):")
+    for b in _edge_buckets(rows, model):
+        log.info(f"  edge[{b['edge_lo']:+.3f},{b['edge_hi']:+.3f}] n={b['n']:>5d} 胜率={b['win_rate']:.1%}")
+    log.info("=" * 64)
+    log.info("提示: 若各阈值 ROI 普遍≤0 或分桶胜率不随edge单调上升，说明当前模型没有真实"
+             "edge — 不要上实盘，继续积累数据/迭代特征/复核label参考源(Chainlink)。")
+
+
+def main() -> None:
+    setup_logging()
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--valid-frac", type=float, default=0.2)
+    ap.add_argument("--stake", type=float, default=1.0)
+    args = ap.parse_args()
+    run(valid_frac=args.valid_frac, stake=args.stake)
+
+
+if __name__ == "__main__":
+    main()

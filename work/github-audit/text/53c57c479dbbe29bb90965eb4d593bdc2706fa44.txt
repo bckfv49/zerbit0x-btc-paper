@@ -1,0 +1,196 @@
+"""
+Phase-2 trainer — fit the LightGBM fair-probability model on recorded samples.
+
+    python -m training.train [--valid-frac 0.2] [--min-samples 2000]
+
+Pipeline:
+  1. Load LABELED samples (chronological) from ml_samples.
+  2. Time-split into train / out-of-sample validation.
+  3. Fit LightGBM binary classifier (objective=binary, metric=logloss) with
+     early stopping on the validation fold.
+  4. Isotonic-calibrate the probabilities on the validation fold — edge trading
+     needs *calibrated* probabilities (a model that says 0.70 must actually win
+     ~70% of the time), which raw GBDT scores aren't guaranteed to be.
+  5. Report logloss / AUC / Brier / calibration vs the market baseline.
+  6. Serialize booster + calibration + metadata to models/.
+
+The saved artifact is picked up automatically by model.fair_probability.get_model()
+on the next bot restart (no code change) — see model/lgbm_model.py.
+
+⚠️ Do NOT ship a model trained on a few hundred samples. Wait until you have a
+few thousand LABELED rows spanning varied regimes; the --min-samples guard is a
+floor, not a recommendation.
+"""
+import argparse
+import json
+import logging
+import os
+from datetime import datetime, timezone
+
+import numpy as np
+from sklearn.isotonic import IsotonicRegression
+from sklearn.metrics import log_loss, roc_auc_score, brier_score_loss
+
+from training import dataset as ds_mod
+from model.feature_spec import FEATURE_COLUMNS
+from utils.logger import setup_logging
+
+log = logging.getLogger(__name__)
+
+_MODELS_DIR = os.path.join(os.path.dirname(os.path.dirname(__file__)), "models")
+BOOSTER_PATH = os.path.join(_MODELS_DIR, "fair_prob_lgbm.txt")
+META_PATH = os.path.join(_MODELS_DIR, "fair_prob_lgbm.meta.json")
+
+_DEFAULT_PARAMS = {
+    "objective": "binary",
+    "metric": "binary_logloss",
+    "boosting_type": "gbdt",
+    "num_leaves": 31,
+    "learning_rate": 0.03,
+    "feature_fraction": 0.8,
+    "bagging_fraction": 0.8,
+    "bagging_freq": 1,
+    "min_data_in_leaf": 50,
+    "lambda_l1": 0.5,
+    "lambda_l2": 0.5,
+    "verbose": -1,
+}
+
+
+def _baseline_logloss(meta, y) -> float | None:
+    """Logloss of the market's own implied prob — the bar the model must beat."""
+    mkt = meta["market_prob_up"].to_numpy(dtype=float)
+    mask = ~np.isnan(mkt)
+    if mask.sum() < 10:
+        return None
+    p = np.clip(mkt[mask], 1e-6, 1 - 1e-6)
+    return float(log_loss(y.to_numpy()[mask], p, labels=[0, 1]))
+
+
+def _three_way_split(full, frac: float):
+    """Chronological train / calib / test split (calib and test each ≈`frac` of
+    the whole). The trees fit on train + early-stop on calib, the isotonic
+    calibrator is fit on calib, and ALL reported metrics are computed on test —
+    data neither the trees nor the calibrator ever touched.
+
+    This closes the calibration leak: previously isotonic was fit on the same
+    validation rows it was then scored on, so its flexible fit could bend
+    through those exact points and report a logloss far better than the model's
+    true out-of-sample skill. Held-out test → honest numbers."""
+    head, test = ds_mod.time_split(full, frac)
+    inner = frac / (1.0 - frac)         # size calib to ≈`frac` of the original
+    train, calib = ds_mod.time_split(head, inner)
+    return train, calib, test
+
+
+def _market_logit(market_prob) -> np.ndarray:
+    """Market implied prob → logit, used as LightGBM init_score so the trees only
+    learn the residual correction on top of the market price. Missing/NaN prices
+    map to a neutral logit 0 (prob 0.5)."""
+    p = np.asarray(market_prob, dtype=float)
+    p = np.where(np.isnan(p), 0.5, p)
+    p = np.clip(p, 1e-6, 1 - 1e-6)
+    return np.log(p / (1.0 - p))
+
+
+def train(valid_frac: float = 0.2, min_samples: int = 2000, num_rounds: int = 2000) -> dict:
+    import lightgbm as lgb  # imported here so the rest of the repo doesn't need it installed
+
+    full = ds_mod.load()
+    if len(full) < min_samples:
+        raise RuntimeError(f"样本量 {len(full)} < 最小要求 {min_samples} — 继续积累数据后再训练")
+
+    train_ds, calib_ds, test_ds = _three_way_split(full, valid_frac)
+
+    # Residual boosting: anchor to the market price. The trees fit on top of the
+    # market's logit (init_score), so they only learn "where is the market wrong".
+    # LightGBM folds init_score into the early-stopping metric, so a model with no
+    # real edge stops near iteration 0 and matches the baseline instead of losing.
+    init_train = _market_logit(train_ds.meta["market_prob_up"].to_numpy(dtype=float))
+    init_calib = _market_logit(calib_ds.meta["market_prob_up"].to_numpy(dtype=float))
+    init_test = _market_logit(test_ds.meta["market_prob_up"].to_numpy(dtype=float))
+
+    lgb_train = lgb.Dataset(train_ds.X, label=train_ds.y, feature_name=FEATURE_COLUMNS,
+                            init_score=init_train)
+    lgb_calib = lgb.Dataset(calib_ds.X, label=calib_ds.y, reference=lgb_train,
+                            init_score=init_calib)
+
+    booster = lgb.train(
+        _DEFAULT_PARAMS, lgb_train, num_boost_round=num_rounds,
+        valid_sets=[lgb_calib], valid_names=["calib"],
+        callbacks=[lgb.early_stopping(100), lgb.log_evaluation(50)],
+    )
+
+    def _combined(X, init):
+        margin = booster.predict(X, num_iteration=booster.best_iteration, raw_score=True)
+        return 1.0 / (1.0 + np.exp(-(init + margin)))
+
+    # Fit the isotonic calibrator on calib, then evaluate everything on the
+    # held-out test fold (unseen by both trees and calibrator) — honest numbers.
+    iso = IsotonicRegression(out_of_bounds="clip")
+    iso.fit(_combined(calib_ds.X, init_calib), calib_ds.y)
+
+    combined_test = _combined(test_ds.X, init_test)
+    cal_test = iso.predict(combined_test)
+
+    metrics = {
+        "n_total": len(full), "n_train": len(train_ds),
+        "n_calib": len(calib_ds), "n_test": len(test_ds),
+        "up_rate": float(full.y.mean()),
+        "logloss_raw": float(log_loss(test_ds.y, np.clip(combined_test, 1e-6, 1 - 1e-6), labels=[0, 1])),
+        "logloss_calibrated": float(log_loss(test_ds.y, np.clip(cal_test, 1e-6, 1 - 1e-6), labels=[0, 1])),
+        "auc": float(roc_auc_score(test_ds.y, combined_test)) if test_ds.y.nunique() > 1 else None,
+        "brier": float(brier_score_loss(test_ds.y, cal_test)),
+        "logloss_market_baseline": _baseline_logloss(test_ds.meta, test_ds.y),
+        "best_iteration": booster.best_iteration,
+    }
+
+    os.makedirs(_MODELS_DIR, exist_ok=True)
+    booster.save_model(BOOSTER_PATH, num_iteration=booster.best_iteration)
+    # Store isotonic calibration as (x,y) knots so inference needs no sklearn.
+    cal_x = [float(v) for v in iso.X_thresholds_]
+    cal_y = [float(v) for v in iso.y_thresholds_]
+    meta = {
+        "kind": "lgbm-v1",
+        "trained_at": datetime.now(timezone.utc).isoformat(),
+        "feature_columns": FEATURE_COLUMNS,
+        "market_offset": True,
+        "calibration": {"type": "isotonic", "x": cal_x, "y": cal_y},
+        "metrics": metrics,
+        "params": _DEFAULT_PARAMS,
+    }
+    with open(META_PATH, "w", encoding="utf-8") as f:
+        json.dump(meta, f, indent=2, ensure_ascii=False)
+
+    log.info("=" * 60)
+    log.info(f"训练完成 → {BOOSTER_PATH}")
+    log.info(f"  [指标均在留出 test 段计算, n_test={metrics['n_test']} — 树和校准器都没见过]")
+    log.info(f"  raw logloss = {metrics['logloss_raw']:.4f}  "
+             f"校准后 logloss = {metrics['logloss_calibrated']:.4f}  "
+             f"(市场基线 = {metrics['logloss_market_baseline']})")
+    log.info(f"  AUC = {metrics['auc']}  Brier = {metrics['brier']:.4f}")
+    if metrics["logloss_market_baseline"] is not None and \
+       metrics["logloss_calibrated"] >= metrics["logloss_market_baseline"]:
+        log.warning("  ⚠️ 模型 logloss 未跑赢市场基线 — 说明当前特征/数据还没有真实 edge，"
+                    "不要用它上实盘，继续积累数据/迭代特征。")
+    log.info("  特征重要度 (top10):")
+    imp = sorted(zip(FEATURE_COLUMNS, booster.feature_importance(importance_type="gain")),
+                 key=lambda x: -x[1])
+    for name, gain in imp[:10]:
+        log.info(f"    {name:24s} {gain:.0f}")
+    log.info("=" * 60)
+    return meta
+
+
+def main() -> None:
+    setup_logging()
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--valid-frac", type=float, default=0.2)
+    ap.add_argument("--min-samples", type=int, default=2000)
+    ap.add_argument("--rounds", type=int, default=2000)
+    args = ap.parse_args()
+    train(valid_frac=args.valid_frac, min_samples=args.min_samples, num_rounds=args.rounds)
+
+
+if __name__ == "__main__":
+    main()

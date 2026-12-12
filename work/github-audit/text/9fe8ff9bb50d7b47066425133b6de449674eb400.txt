@@ -1,0 +1,125 @@
+# BTC 5-Min Bot -- Full Audit
+
+Date: 2026-02-22 (updated)
+On-chain balance: $85.07 (started ~$77.36)
+
+## Version Timeline
+
+The 240 trades in live_trades.csv span 4 days and at least 5 different bot configurations. The CSV also mixes live_trader.py and counter_exploiter.py trades. Aggregate stats across the full dataset are meaningless.
+
+| Period | Config | Trades (live_trader) | PnL | Notes |
+|---|---|---|---|---|
+| Feb 19 full day | v1: no SL, no fees, large sizing | 55 | +$20.70 | Clean run, 84% WR |
+| Feb 20 00:00-15:30 | v1 continued | 68 | +$39.11 | Still profitable |
+| Feb 20 15:30-20:26 | v2: SL tightened to 15%, 5 review passes, buy-at-ask reverted | 5 | +$12.20 | Vol filter broken (100x too high), killed most trades |
+| Feb 20 20:26+ | v3: vol filter fixed | 6 | -$21.33 | 5/6 trades SL'd out |
+| Feb 21 full day | v3 continued | 55 | -$254.75 | 87% SL rate, catastrophic |
+| Feb 22 00:00-01:39 | v4: audit fixes (edge calc, partial PnL, on-chain verify) | 3 | +$3.83 | Too few trades to judge |
+
+Counter_exploiter.py trades (FAILED_REDEEM, sizes $10-99): 48 on Feb 20-21, logged as -$1,051 but actually redeemed by sweeper.
+
+Key finding: **The SL tightening on Feb 20 destroyed profitability.** Pre-SL era (123 trades): +$0.49/trade. Post-SL era (61 trades): -$4.53/trade. The SL fires on 87% of post-tightening trades.
+
+## Profitability Analysis
+
+Only the pre-SL era (Feb 19 + Feb 20 pre-15:30) represents a consistent bot config with enough trades:
+
+| Metric | Value |
+|---|---|
+| Trades | 123 |
+| Wins | 104 (84.6%) |
+| Losses | 10 (8.1%) |
+| SL exits | 9 (7.3%) |
+| Total PnL | +$59.81 |
+| Per trade | +$0.49 |
+| Avg bet size | ~12 shares |
+
+This era had no fee accounting in edge calc, no SL to speak of, and large unprotected sizing. It was profitable but fragile.
+
+## Model Calibration (RESOLVED)
+
+Calibrated via `calibrate_model.py` against 433K BTC ticks across 1768 windows, testing dampening values 0.70-1.00 with 33K+ evaluations.
+
+**MEAN_REVERSION_DAMPEN = 0.85** (was 0.95). Per-bucket calibration at 0.85:
+
+| Predicted | Actual | Gap |
+|---|---|---|
+| 85% | 84.3% | +0.7pp |
+| 90% | 90.1% | -0.1pp |
+| 95% | 94.7% | +0.3pp |
+
+At 0.95 (old): P=85% -> actual 81.7% (+3.3pp overconfident), P=90% -> actual 87.2% (+2.8pp).
+
+## Stop-Loss Analysis (RESOLVED)
+
+Backtest v6 (dampening=0.85, bias-corrected, realistic sell prices, 1265 trades across 1774 windows):
+
+Initial run used `sell_price = buy_price * 0.97` for SL exits — fantasy pricing that ignored how far the bid drops when P_win collapses. Fixed to use model-derived sell price (`p_win - 0.05` for proxy trades, real depth data where available).
+
+| Strategy | Avg PnL | Avg Loss | MC Drawdown | MC Median |
+|---|---|---|---|---|
+| HOLD | $0.270 | -$5.00 | 20.0% | $221 |
+| **SL<0.50** | **$0.379** | **-$2.94** | **11.3%** | **$276** |
+| SL<0.45 | $0.366 | -$3.19 | 12.2% | $270 |
+| SL<0.40 | $0.362 | -$3.48 | 12.9% | $268 |
+| SL<0.35 | $0.342 | -$3.69 | 14.0% | $258 |
+
+**Model exit at P_win < 0.50 is optimal.** 1.4x improvement over HOLD. Earlier exit wins because the bid is still closer to entry price — waiting until P<0.40 just means a worse sell.
+
+EV EXIT (trailing profit lock) was the destructive trigger causing the 87% SL rate in live trading — it fired on bid noise in thin orderbooks. Removed entirely.
+
+Caveats: in-sample (same data as calibration), 85% proxy trades (fabricated buy/sell prices).
+
+## Bugs Fixed (this session)
+
+| Bug | Fix | Impact |
+|---|---|---|
+| Edge calc excluded fees | `edge = p_win - effective_cost` | 2.1% of trades entered with negative true edge |
+| sl_exhausted not set on balance fetch failure | Set in except branch | Stopped infinite retry loop |
+| Partial SL PnL not tracked | `realized_pnl` field on position dict, included at expiry | Expiry PnL now reflects prior SL losses |
+| Backtest look-ahead bias | Ticks fed incrementally, not pre-fed | Vol estimate no longer uses future prices |
+| No on-chain fill verification | OnChainVerifier after every buy | Detects ghost fills before committing position |
+| Config scattered across files | All constants moved to config.py | Single source of truth |
+| 17 dead files in project root | Moved to _archive/ | Clean project structure |
+| No dependency management | pyproject.toml created | Reproducible installs |
+| MEAN_REVERSION_DAMPEN=0.95 overconfident | Calibrated to 0.85 via 433K ticks | +2-3pp gap eliminated, Kelly sizing now accurate |
+| EV EXIT fires on bid noise (87% SL rate) | Removed EV EXIT, model-only exit at P<0.50 | Avg PnL $0.270->$0.379/trade in backtest |
+| SL backtest sell price = buy_price * 0.97 | Model-derived sell price (p_win - 0.05) | SL advantage was overstated 3.3x -> 1.4x |
+
+## Open Issues (priority order)
+
+### 1. Bet cap at $15
+MAX_BET_VERIFIED = $15 is a safety cap. Model is now calibrated. Can be raised once live performance confirms backtest.
+
+### 2. STARTING_BANKROLL stale
+Hardcoded at $77.36 (Feb 19). Used in kelly_frac_scaled() sigmoid. Should auto-detect or update periodically.
+
+### 3. Ghost fill rate unknown at higher sizes
+On-chain verification is in place but untested at sizes above $15. Monitor GHOST_FILL entries in CSV.
+
+## Files Reference
+
+| File | Status | Purpose |
+|---|---|---|
+| live_trader.py | ACTIVE | Production trading loop |
+| config.py | ACTIVE | All trading parameters |
+| model.py | ACTIVE | Probability model (log-normal CDF) |
+| price_feed.py | ACTIVE | Binance BTC/USDT websocket |
+| market.py | ACTIVE | Polymarket CLOB client |
+| on_chain.py | ACTIVE | On-chain fill verification (multi-RPC) |
+| backtest_v6.py | ACTIVE | Methodology-compliant backtest (bias fixed) |
+| sl_backtest.py | ACTIVE | Real trade analysis |
+| mean_revert.py | ACTIVE | Separate scalper strategy |
+| blacklist.py | ACTIVE | Exploiter blacklist |
+| blacklist_watchdog.py | ACTIVE | Blacklist guardian (standalone) |
+| counter_exploiter.py | ACTIVE | Nonce exploit counter-strategy |
+| nonce_monitor.py | ACTIVE | incrementNonce detector (standalone) |
+| counterparty_checker.py | SUPPORT | On-chain counterparty extraction |
+| manipulation_detector.py | SUPPORT | Market manipulation detection |
+| nonce_race_bot.py | SUPPORT | Nonce race detection |
+| edge_monitor.py | SUPPORT | Edge decay analysis |
+| edge_monitor_live.py | SUPPORT | Live edge monitoring |
+| paper_multi.py | SUPPORT | Paper trading multi-strategy |
+| paper_revert.py | SUPPORT | Paper trading revert |
+| debug_windows.py | SUPPORT | Window debugging |
+| pyproject.toml | CONFIG | Dependency management |

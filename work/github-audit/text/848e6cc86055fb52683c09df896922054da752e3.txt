@@ -1,0 +1,178 @@
+"""Per-timeframe trading engine.
+
+Each engine runs its own thread through a simple lifecycle:
+  DISCOVER -> find the live Polymarket market for the current window
+  TRADE    -> poll real books + live BTC price, run the strategy, manage risk
+  SETTLE   -> at window end, resolve via Polymarket (fallback: Binance kline)
+then rolls to the next window. All money is fake; all data is real.
+"""
+import threading
+import time
+
+from . import polymarket
+from .config import TIMEFRAMES
+from .strategy import compute_signals, evaluate_entry, evaluate_exit
+
+
+class Engine(threading.Thread):
+    def __init__(self, timeframe, feed, portfolio, cfg, log_fn):
+        super().__init__(daemon=True, name=f"engine-{timeframe}")
+        self.timeframe = timeframe
+        self.window_seconds = TIMEFRAMES[timeframe]
+        self.feed = feed
+        self.portfolio = portfolio
+        self.cfg = cfg
+        self.log = lambda msg: log_fn(f"[{timeframe}] {msg}")
+        self._stop = threading.Event()
+        self._next_market = None   # prefetched market for the next window
+        self._last_prefetch = 0.0
+        # live snapshot for the dashboard
+        self.status = {"phase": "starting", "market": None, "signals": None,
+                       "book_up": None, "book_down": None}
+
+    def stop(self):
+        self._stop.set()
+
+    def run(self):
+        while not self._stop.is_set():
+            try:
+                self._run_window()
+            except Exception as e:
+                self.log(f"error: {e!r} — retrying in 10s")
+                self._stop.wait(10)
+
+    # ----------------------------------------------------------- lifecycle
+    def _run_window(self):
+        # use the market prefetched during the previous window (instant rollover)
+        market, self._next_market = self._next_market, None
+        if market is not None and market.window_end <= time.time():
+            market = None  # stale prefetch (e.g. laptop slept)
+        if market is None:
+            self.status["phase"] = "discovering"
+            market = polymarket.discover(self.timeframe)
+        if market is None:
+            self.status["market"] = None
+            self._stop.wait(2)
+            return
+
+        # opening price of the window ("price to beat")
+        for _ in range(5):
+            if self._stop.is_set():
+                return
+            ptb = self.feed.price_to_beat(self.window_seconds, int(market.window_start))
+            if ptb is not None:
+                market.price_to_beat = ptb
+                break
+            self._stop.wait(3)
+        if market.price_to_beat is None:
+            self.log(f"no price-to-beat for {market.slug}, skipping window")
+            self._stop.wait(15)
+            return
+
+        self.status["market"] = market
+        self.log(f"trading {market.title} | price to beat ${market.price_to_beat:,.2f}")
+        self._trade_loop(market)
+        if self._stop.is_set():
+            return
+        # settle in the background so the next window starts immediately —
+        # Polymarket's official resolution can take a minute or two to post
+        if self.portfolio.open_positions(market.slug):
+            threading.Thread(target=self._settle, args=(market,), daemon=True,
+                             name=f"settle-{market.slug}").start()
+        self._wait_for_next_window(market)
+
+    def _trade_loop(self, market):
+        self.status["phase"] = "trading"
+        entries = 0
+        stopped_out = False  # after a stop, sit out the rest of the window
+        while not self._stop.is_set() and time.time() < market.window_end:
+            book_up = polymarket.get_book(market.token_up)
+            book_down = polymarket.get_book(market.token_down)
+            self.status["book_up"] = book_up
+            self.status["book_down"] = book_down
+            self.status["signals"] = compute_signals(market, self.feed, self.cfg)
+
+            open_pos = self.portfolio.open_positions(market.slug)
+
+            # manage risk on open positions
+            for pos in open_pos:
+                book = book_up if pos.side == "Up" else book_down
+                if book and book["bid"] is not None:
+                    pos.mark_bid = book["bid"]
+                exit_reason = evaluate_exit(pos, market, self.feed, book, self.cfg)
+                if exit_reason:
+                    self.portfolio.sell_position(pos, book, exit_reason)
+                    self.log(f"SELL {pos.side} x{pos.shares:.1f} @ "
+                             f"{pos.close_price:.2f} -> {exit_reason} "
+                             f"(P&L {pos.pnl:+.2f})")
+                    if "stop" in exit_reason:
+                        stopped_out = True
+
+            # look for a new entry (anti-churn: capped entries, no re-entry
+            # after a stop-loss/flip-stop in this window)
+            if (not stopped_out
+                    and entries < self.cfg.max_entries_per_market
+                    and len(self.portfolio.open_positions(market.slug)) < self.cfg.max_positions_per_market):
+                decision = evaluate_entry(market, self.feed, book_up, book_down, self.cfg)
+                if decision:
+                    book = book_up if decision.side == "Up" else book_down
+                    # size the stake by how safe the setup is ($5 risky .. $15 safest)
+                    stake = round(self.cfg.stake_min + (self.cfg.stake_max - self.cfg.stake_min)
+                                  * decision.safety, 2)
+                    pos = self.portfolio.open_position(
+                        market, decision.side, book, stake, decision.reason)
+                    if pos:
+                        entries += 1
+                        self.log(f"BUY {decision.side} x{pos.shares:.1f} @ "
+                                 f"{pos.entry_price:.2f} (${pos.cost:.2f}) — {decision.reason}")
+
+            # prefetch the next window's market (Polymarket creates them in
+            # advance) so the rollover at window end is instant
+            now = time.time()
+            if (self._next_market is None
+                    and market.window_end - now < min(600, market.window_seconds / 2)
+                    and now - self._last_prefetch > 8):
+                self._last_prefetch = now
+                nxt = polymarket.discover(self.timeframe, market.window_end + 2)
+                if nxt and nxt.slug != market.slug:
+                    self._next_market = nxt
+
+            self._stop.wait(self.cfg.poll_seconds)
+
+    def _settle(self, market):
+        """Runs in its own thread; the engine is already on the next window."""
+        open_pos = self.portfolio.open_positions(market.slug)
+        if not open_pos:
+            return
+
+        # prefer Polymarket's official resolution; fall back to Binance kline
+        outcome, how = None, ""
+        deadline = time.time() + 150
+        while time.time() < deadline and not self._stop.is_set():
+            outcome = polymarket.resolution(market.slug)
+            if outcome:
+                how = "polymarket resolution"
+                break
+            self._stop.wait(10)
+        if outcome is None:
+            k = self.feed.kline(self.window_seconds, int(market.window_start))
+            if k and k[2]:  # candle closed
+                outcome = "Up" if k[1] >= k[0] else "Down"
+                how = f"binance kline (open {k[0]:,.2f} -> close {k[1]:,.2f})"
+        if outcome is None:
+            # last resort: our recorded prices
+            end_p = self.feed.price_at(market.window_end) or self.feed.price
+            outcome = "Up" if (end_p or 0) >= market.price_to_beat else "Down"
+            how = "local price history"
+
+        for pos in open_pos:
+            won = pos.side == outcome
+            self.portfolio.settle_position(pos, won, how)
+            self.log(f"SETTLED {pos.side}: market resolved {outcome} via {how} "
+                     f"-> {'WIN' if won else 'LOSS'} (P&L {pos.pnl:+.2f})")
+
+    def _wait_for_next_window(self, market):
+        # the next market is already prefetched — just cross the boundary
+        wake = market.window_end + 0.3
+        while not self._stop.is_set() and time.time() < wake:
+            self._stop.wait(0.2)

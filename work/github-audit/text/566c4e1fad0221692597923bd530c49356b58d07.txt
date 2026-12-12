@@ -1,0 +1,104 @@
+# Dependencies
+node_modules/
+# Track app lockfiles for reproducible installs; keep nested ad-hoc locks ignored.
+package-lock.json
+!package-lock.json
+!bot/package-lock.json
+
+# Build output
+dist/
+study-dist/
+build/
+
+# Environment variables (any real env file; only the *.example templates are tracked)
+.env
+.env.*
+!.env.example
+!.env.*.example
+
+# IDE
+.vscode/
+.idea/
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Logs
+*.log
+logs/
+backups/
+
+# Python
+__pycache__/
+*.pyc
+venv/
+
+backtest/*
+!backtest/*.mts
+!backtest/ml_training/
+backtest/ml_training/*
+!backtest/ml_training/*.py
+!backtest/ml_training/*.mts
+!backtest/ml_training/mltrain/
+!backtest/ml_training/mltrain/*.py
+!backtest/ml_training/tests/
+!backtest/ml_training/tests/*.py
+!backtest/ml_training/pytest.ini
+!backtest/ml_training/pyproject.toml
+.backtest_cache/
+.backtest/
+
+# Personal notes / temp analysis scripts (root level)
+*.txt
+_*.cjs
+_*.cts
+_*.py
+_*.mjs
+_*.mts
+_*.json
+tmp_*.json
+PREDICTION_BOT.md
+
+# Screenshots / images (personal)
+image/
+ss/
+
+# Claude Code / agent internals
+.claude/
+.agents/
+
+# ML model backups (large binary files)
+public/ml/*.bak
+public/ml/backups/
+public/ml/v16_locked/
+public/ml_v19_staging/
+
+# Bot runtime data (private trade data, .env backups)
+bot/data/
+bot/data-*/
+bot/fetch-trades.ts
+bot/_*.cjs
+bot/_*.cts
+bot/_*.mjs
+bot/_*.mts
+# Research notes / screenshots (local only)
+insight polymarket/
+monte carlo/
+.claude/settings.local.json
+
+# Training pipeline dependency manifests (the blanket *.txt rule above is for notes)
+!backtest/ml_training/requirements*.txt
+
+# Local Railway data export (private trade data + archives)
+/data/railway-export/
+/data/railway-export-2026-10-18.tar.gz
+
+# VPS runtime artifacts & auto-deploy state
+.auto-deploy/
+.tunnel-url
+auth.env
+auth.env*
+dashboard-password.hash
+scripts/study/.mc-accel
+scripts/study/mc_accel.exe

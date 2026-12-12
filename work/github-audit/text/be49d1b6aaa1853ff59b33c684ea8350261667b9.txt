@@ -1,0 +1,332 @@
+#!/usr/bin/env python3
+import csv
+import json
+import os
+import webbrowser
+from collections import defaultdict
+from datetime import datetime
+
+DATA_DIR = os.path.join(os.path.dirname(__file__), "data")
+
+
+def load_trades():
+    path = os.path.join(DATA_DIR, "live_trades.csv")
+    rows = []
+    with open(path) as f:
+        for row in csv.DictReader(f):
+            rows.append(row)
+    return rows
+
+
+def load_orderbooks():
+    path = os.path.join(DATA_DIR, "orderbooks.csv")
+    per_window = defaultdict(list)
+    with open(path) as f:
+        for row in csv.DictReader(f):
+            win = row["window"]
+            per_window[win].append(row)
+    agg = []
+    for win, snaps in sorted(per_window.items()):
+        ts = snaps[0]["timestamp"]
+        bid_depths = []
+        ask_depths = []
+        spreads = []
+        for s in snaps:
+            try:
+                bd = float(s["bids_up_depth"]) + float(s["bids_down_depth"])
+                ad = float(s["asks_up_depth"]) + float(s["asks_down_depth"])
+                bid_depths.append(bd)
+                ask_depths.append(ad)
+                bu = float(s["bid_up"])
+                au = float(s["ask_up"])
+                if au > bu > 0:
+                    spreads.append(au - bu)
+            except (ValueError, KeyError):
+                continue
+        if bid_depths:
+            agg.append({
+                "ts": ts,
+                "avg_bid_depth": sum(bid_depths) / len(bid_depths),
+                "avg_ask_depth": sum(ask_depths) / len(ask_depths),
+                "avg_spread": sum(spreads) / len(spreads) if spreads else 0,
+            })
+    return agg
+
+
+def load_sigma():
+    path = os.path.join(DATA_DIR, "sigma.csv")
+    rows = []
+    with open(path) as f:
+        for row in csv.DictReader(f):
+            rows.append({"ts": row["timestamp"], "sigma": float(row["sigma"])})
+    step = max(1, len(rows) // 3000)
+    return rows[::step]
+
+
+def build_trade_data(trades):
+    bankroll = []
+    pnls = []
+    results = []
+    timestamps = []
+    p_models = []
+    sides = []
+    buy_prices = []
+    buy_sizes = []
+    for t in trades:
+        res = t.get("result", "")
+        if res in ("FAILED_REDEEM",):
+            continue
+        timestamps.append(t["timestamp"])
+        try:
+            bankroll.append(float(t["bankroll_after"]))
+        except (ValueError, KeyError):
+            bankroll.append(bankroll[-1] if bankroll else 0)
+        try:
+            pnls.append(float(t["pnl"]))
+        except (ValueError, KeyError):
+            pnls.append(0)
+        results.append(res)
+        try:
+            p_models.append(float(t["p_model"]))
+        except (ValueError, KeyError):
+            p_models.append(0)
+        sides.append(t.get("side", ""))
+        try:
+            buy_prices.append(float(t.get("buy_price", 0)))
+        except ValueError:
+            buy_prices.append(0)
+        try:
+            buy_sizes.append(float(t.get("buy_size", 0)))
+        except ValueError:
+            buy_sizes.append(0)
+    return timestamps, bankroll, pnls, results, p_models, sides, buy_prices, buy_sizes
+
+
+def build_calibration(trades):
+    buckets = defaultdict(lambda: {"total": 0, "wins": 0})
+    for t in trades:
+        res = t.get("result", "")
+        if res in ("FAILED_REDEEM", "GHOST_FILL"):
+            continue
+        try:
+            p = float(t["p_model"])
+        except (ValueError, KeyError):
+            continue
+        bucket = round(p * 20) / 20
+        buckets[bucket]["total"] += 1
+        if res in ("WIN", "WIN_UNVERIFIED"):
+            buckets[bucket]["wins"] += 1
+    labels = []
+    predicted = []
+    actual = []
+    counts = []
+    for b in sorted(buckets.keys()):
+        if buckets[b]["total"] < 3:
+            continue
+        labels.append(f"{b:.0%}")
+        predicted.append(round(b * 100, 1))
+        actual.append(round(buckets[b]["wins"] / buckets[b]["total"] * 100, 1))
+        counts.append(buckets[b]["total"])
+    return labels, predicted, actual, counts
+
+
+def summary_stats(trades):
+    valid = [t for t in trades if t.get("result") not in ("FAILED_REDEEM",)]
+    wins = sum(1 for t in valid if t.get("result") in ("WIN", "WIN_UNVERIFIED"))
+    losses = sum(1 for t in valid if t.get("result") == "LOSS")
+    sl = sum(1 for t in valid if t.get("result") == "SL")
+    ghost = sum(1 for t in valid if t.get("result") == "GHOST_FILL")
+    total_pnl = sum(float(t.get("pnl", 0)) for t in valid)
+    bankroll = float(valid[-1]["bankroll_after"]) if valid else 0
+    return {
+        "trades": len(valid),
+        "wins": wins,
+        "losses": losses,
+        "sl": sl,
+        "ghost": ghost,
+        "wr": round(wins / max(1, wins + losses + sl) * 100, 1),
+        "total_pnl": round(total_pnl, 2),
+        "bankroll": round(bankroll, 2),
+    }
+
+
+def generate_html(trades, orderbook_agg, sigma_data):
+    timestamps, bankroll, pnls, results, p_models, sides, buy_prices, buy_sizes = build_trade_data(trades)
+    cal_labels, cal_predicted, cal_actual, cal_counts = build_calibration(trades)
+    stats = summary_stats(trades)
+
+    ob_ts = [o["ts"] for o in orderbook_agg]
+    ob_bid = [round(o["avg_bid_depth"], 1) for o in orderbook_agg]
+    ob_ask = [round(o["avg_ask_depth"], 1) for o in orderbook_agg]
+    ob_spread = [round(o["avg_spread"], 4) for o in orderbook_agg]
+
+    sig_ts = [s["ts"] for s in sigma_data]
+    sig_val = [round(s["sigma"] * 100, 4) for s in sigma_data]
+
+    result_colors = []
+    for r in results:
+        if r in ("WIN", "WIN_UNVERIFIED"):
+            result_colors.append("#22c55e")
+        elif r == "LOSS":
+            result_colors.append("#ef4444")
+        elif r == "SL":
+            result_colors.append("#f59e0b")
+        elif r == "GHOST_FILL":
+            result_colors.append("#a855f7")
+        else:
+            result_colors.append("#6b7280")
+
+    hover_texts = []
+    for i in range(len(timestamps)):
+        hover_texts.append(
+            f"{results[i]} | {sides[i]}<br>"
+            f"PnL: ${pnls[i]:+.2f}<br>"
+            f"P_model: {p_models[i]:.3f}<br>"
+            f"Buy: {buy_prices[i]:.2f} x {buy_sizes[i]:.1f}<br>"
+            f"Bankroll: ${bankroll[i]:.2f}"
+        )
+
+    data = json.dumps({
+        "timestamps": timestamps,
+        "bankroll": bankroll,
+        "pnls": pnls,
+        "resultColors": result_colors,
+        "results": results,
+        "hoverTexts": hover_texts,
+        "calLabels": cal_labels,
+        "calPredicted": cal_predicted,
+        "calActual": cal_actual,
+        "calCounts": cal_counts,
+        "obTs": ob_ts,
+        "obBid": ob_bid,
+        "obAsk": ob_ask,
+        "obSpread": ob_spread,
+        "sigTs": sig_ts,
+        "sigVal": sig_val,
+    })
+
+    pnl_color = "green" if stats["total_pnl"] >= 0 else "red"
+    pnl_sign = "+" if stats["total_pnl"] >= 0 else ""
+
+    html = f"""<!DOCTYPE html>
+<html><head><meta charset="utf-8">
+<title>BTC 5-Min Bot Dashboard</title>
+<script src="https://cdn.jsdelivr.net/npm/plotly.js-dist-min@2.35.2/plotly.min.js"></script>
+<style>
+* {{ margin:0; padding:0; box-sizing:border-box; }}
+body {{ background:#0f1117; color:#e2e8f0; font-family:system-ui,-apple-system,sans-serif; padding:16px; }}
+.header {{ display:flex; gap:12px; margin-bottom:16px; flex-wrap:wrap; }}
+.stat {{ background:#1a1d29; border-radius:8px; padding:10px 18px; }}
+.stat .label {{ font-size:11px; color:#94a3b8; text-transform:uppercase; letter-spacing:0.5px; }}
+.stat .value {{ font-size:22px; font-weight:700; margin-top:2px; }}
+.green {{ color:#22c55e; }}
+.red {{ color:#ef4444; }}
+.blue {{ color:#60a5fa; }}
+.orange {{ color:#f59e0b; }}
+.purple {{ color:#a855f7; }}
+.grid {{ display:grid; grid-template-columns:1fr 1fr; gap:12px; }}
+.panel {{ background:#1a1d29; border-radius:8px; padding:12px; }}
+</style>
+</head><body>
+<div class="header">
+  <div class="stat"><div class="label">Bankroll</div><div class="value blue">${stats["bankroll"]}</div></div>
+  <div class="stat"><div class="label">Total PnL</div><div class="value {pnl_color}">{pnl_sign}{stats["total_pnl"]}</div></div>
+  <div class="stat"><div class="label">Trades</div><div class="value">{stats["trades"]}</div></div>
+  <div class="stat"><div class="label">Win Rate</div><div class="value">{stats["wr"]}%</div></div>
+  <div class="stat"><div class="label">Wins</div><div class="value green">{stats["wins"]}</div></div>
+  <div class="stat"><div class="label">Losses</div><div class="value red">{stats["losses"]}</div></div>
+  <div class="stat"><div class="label">SL Exits</div><div class="value orange">{stats["sl"]}</div></div>
+  <div class="stat"><div class="label">Ghost Fills</div><div class="value purple">{stats["ghost"]}</div></div>
+</div>
+<div class="grid">
+  <div class="panel"><div id="c1"></div></div>
+  <div class="panel"><div id="c2"></div></div>
+  <div class="panel"><div id="c3"></div></div>
+  <div class="panel"><div id="c4"></div></div>
+  <div class="panel"><div id="c5"></div></div>
+  <div class="panel"><div id="c6"></div></div>
+</div>
+<script>
+const D = {data};
+const layout = (title, extra) => ({{
+  title:{{text:title,font:{{color:'#94a3b8',size:13}},x:0.01}},
+  paper_bgcolor:'transparent', plot_bgcolor:'transparent',
+  font:{{color:'#94a3b8',size:10}},
+  margin:{{l:50,r:20,t:35,b:40}},
+  height:320,
+  xaxis:{{gridcolor:'#1e293b',linecolor:'#1e293b',tickfont:{{size:9}}}},
+  yaxis:{{gridcolor:'#1e293b',linecolor:'#1e293b',tickfont:{{size:9}}}},
+  hovermode:'x unified',
+  dragmode:'zoom',
+  ...extra
+}});
+const cfg = {{responsive:true,displayModeBar:true,modeBarButtonsToRemove:['lasso2d','select2d'],displaylogo:false}};
+
+Plotly.newPlot('c1',[{{
+  x:D.timestamps,y:D.bankroll,type:'scatter',mode:'lines+markers',
+  line:{{color:'#60a5fa',width:2}},
+  marker:{{color:D.resultColors,size:6}},
+  text:D.hoverTexts,hoverinfo:'text+x',
+  fill:'tozeroy',fillcolor:'rgba(96,165,250,0.05)'
+}}],layout('Bankroll Over Time'),cfg);
+
+Plotly.newPlot('c2',[{{
+  x:D.timestamps,y:D.pnls,type:'bar',
+  marker:{{color:D.resultColors}},
+  text:D.hoverTexts,hoverinfo:'text+x'
+}}],layout('Per-Trade PnL'),cfg);
+
+Plotly.newPlot('c3',[
+  {{x:D.obTs,y:D.obBid,type:'scatter',mode:'lines',name:'Bid Depth',line:{{color:'#22c55e',width:1}}}},
+  {{x:D.obTs,y:D.obAsk,type:'scatter',mode:'lines',name:'Ask Depth',line:{{color:'#ef4444',width:1}}}}
+],layout('Market Liquidity (Depth per Window)',{{legend:{{x:0.01,y:0.99,font:{{size:9}}}},yaxis:{{gridcolor:'#1e293b',title:'Shares'}}}}),cfg);
+
+Plotly.newPlot('c4',[{{
+  x:D.obTs,y:D.obSpread,type:'scatter',mode:'lines',
+  line:{{color:'#f59e0b',width:1}},fill:'tozeroy',fillcolor:'rgba(245,158,11,0.08)'
+}}],layout('Spread Over Time (ask - bid)',{{yaxis:{{gridcolor:'#1e293b',title:'Spread ($)'}}}}),cfg);
+
+Plotly.newPlot('c5',[
+  {{x:D.calLabels,y:D.calPredicted,type:'bar',name:'Predicted',marker:{{color:'rgba(96,165,250,0.7)'}},
+    text:D.calPredicted.map(v=>v+'%'),textposition:'outside',textfont:{{size:9,color:'#60a5fa'}}}},
+  {{x:D.calLabels,y:D.calActual,type:'bar',name:'Actual WR',marker:{{color:'rgba(34,197,94,0.7)'}},
+    text:D.calActual.map(v=>v+'%'),textposition:'outside',textfont:{{size:9,color:'#22c55e'}}}},
+  {{x:D.calLabels,y:D.calCounts.map(()=>0),type:'bar',name:'',marker:{{color:'transparent'}},
+    text:D.calCounts.map(n=>'n='+n),textposition:'outside',textfont:{{size:8,color:'#64748b'}},showlegend:false}}
+],layout('Model Calibration',{{
+  barmode:'group',legend:{{x:0.01,y:0.99,font:{{size:9}}}},
+  yaxis:{{gridcolor:'#1e293b',range:[0,110],ticksuffix:'%'}}
+}}),cfg);
+
+const volKillH = Array(D.sigTs.length).fill(0.0173);
+const volKillL = Array(D.sigTs.length).fill(0.0029);
+Plotly.newPlot('c6',[
+  {{x:D.sigTs,y:D.sigVal,type:'scatter',mode:'lines',name:'Sigma %',line:{{color:'#a78bfa',width:1}},
+    fill:'tozeroy',fillcolor:'rgba(167,139,250,0.05)'}},
+  {{x:D.sigTs,y:volKillH,type:'scatter',mode:'lines',name:'VOL_KILL High',line:{{color:'#ef4444',width:1,dash:'dash'}}}},
+  {{x:D.sigTs,y:volKillL,type:'scatter',mode:'lines',name:'VOL_KILL Low',line:{{color:'#22c55e',width:1,dash:'dash'}}}}
+],layout('Volatility (sigma %)',{{legend:{{x:0.01,y:0.99,font:{{size:9}}}},yaxis:{{gridcolor:'#1e293b',title:'sigma %'}}}}),cfg);
+</script>
+</body></html>"""
+    return html
+
+
+def main():
+    print("Loading data...")
+    trades = load_trades()
+    print(f"  {len(trades)} trades")
+    orderbook_agg = load_orderbooks()
+    print(f"  {len(orderbook_agg)} windows with orderbook data")
+    sigma_data = load_sigma()
+    print(f"  {len(sigma_data)} sigma samples")
+
+    html = generate_html(trades, orderbook_agg, sigma_data)
+    out_path = os.path.join(DATA_DIR, "dashboard.html")
+    with open(out_path, "w") as f:
+        f.write(html)
+    print(f"Dashboard written to {out_path}")
+    webbrowser.open(f"file://{os.path.abspath(out_path)}")
+
+
+if __name__ == "__main__":
+    main()

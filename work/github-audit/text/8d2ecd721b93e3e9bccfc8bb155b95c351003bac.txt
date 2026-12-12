@@ -1,0 +1,197 @@
+#!/usr/bin/env python3
+"""
+Polymarket Trading Script — 5-Minute Bitcoin Market
+Places a buy order at a target price, monitors until filled,
+then places a sell order at a higher target price.
+"""
+
+import os
+import sys
+import time
+
+import requests
+from py_clob_client.client import ClobClient
+from py_clob_client.clob_types import OrderArgs, OrderType
+from py_clob_client.order_builder.constants import BUY, SELL
+
+
+# ── Credentials (set via environment variables) ───────────────────────────────
+PRIVATE_KEY = os.environ.get("POLYMARKET_PRIVATE_KEY", "")
+FUNDER_ADDRESS = os.environ.get("POLYMARKET_FUNDER_ADDRESS", "")
+
+# ── Polymarket CLOB Config ────────────────────────────────────────────────────
+HOST = "https://clob.polymarket.com"
+CHAIN_ID = 137  # Polygon mainnet
+
+# ── Market Config ─────────────────────────────────────────────────────────────
+# Search tag used to find the active 5-minute Bitcoin market via the Gamma API
+MARKET_SEARCH_TAG = "Bitcoin 5 minute"
+GAMMA_API = "https://gamma-api.polymarket.com"
+
+# ── Trading Parameters ────────────────────────────────────────────────────────
+BUY_PRICE = 0.05      # Limit buy price (0.01–0.99)
+SELL_PRICE = 0.06     # Limit sell price (0.01–0.99)
+ORDER_SIZE = 1.0     # Number of shares
+POLL_INTERVAL = 1     # Seconds between status checks
+
+
+def create_client() -> ClobClient:
+    """Initialize and authenticate the Polymarket CLOB client."""
+    if not PRIVATE_KEY:
+        print("[ERROR] PRIVATE_KEY is not set")
+        sys.exit(1)
+    if not FUNDER_ADDRESS:
+        print("[ERROR] FUNDER_ADDRESS is not set")
+        sys.exit(1)
+
+    # Derive API credentials (L1 → L2 auth)
+    temp_client = ClobClient(HOST, key=PRIVATE_KEY, chain_id=CHAIN_ID)
+    api_creds = temp_client.create_or_derive_api_creds()
+
+    # Initialize trading client
+    client = ClobClient(
+        HOST,
+        key=PRIVATE_KEY,
+        chain_id=CHAIN_ID,
+        creds=api_creds,
+        signature_type=0,  # EOA wallet
+        funder=FUNDER_ADDRESS,
+    )
+    return client
+
+
+def fetch_active_market() -> dict:
+    """Query the Gamma API for the current active 5-minute Bitcoin market.
+
+    Returns a dict with keys: condition_id, token_id, question, tick_size, neg_risk.
+    """
+    resp = requests.get(
+        f"{GAMMA_API}/markets",
+        params={
+            "active": "true",
+            "closed": "false",
+            "tag": MARKET_SEARCH_TAG,
+            "limit": 10,
+        },
+        timeout=15,
+    )
+    resp.raise_for_status()
+    markets = resp.json()
+
+    if not markets:
+        print("[ERROR] No active 5-minute Bitcoin markets found")
+        sys.exit(1)
+
+    # Pick the first active market
+    market = markets[0]
+    condition_id = market["condition_id"]
+    clob_token_ids = market.get("clobTokenIds", [])
+    if not clob_token_ids:
+        print(f"[ERROR] Market has no clobTokenIds: {market.get('question')}")
+        sys.exit(1)
+
+    # First token ID is the YES outcome
+    token_id = clob_token_ids[0]
+
+    print(f"[MARKET] {market.get('question', 'Unknown')}")
+    print(f"  Condition ID: {condition_id}")
+    print(f"  Token ID:     {token_id}")
+
+    return {
+        "condition_id": condition_id,
+        "token_id": token_id,
+        "question": market.get("question", ""),
+    }
+
+
+def place_order(client: ClobClient, side: str, price: float, token_id: str, tick_size: str, neg_risk: bool) -> str:
+    """Place a limit order and return the order ID."""
+    response = client.create_and_post_order(
+        OrderArgs(
+            token_id=token_id,
+            price=price,
+            size=ORDER_SIZE,
+            side=side,
+            order_type=OrderType.GTC,
+        ),
+        options={
+            "tick_size": tick_size,
+            "neg_risk": neg_risk,
+        },
+    )
+
+    order_id = response.get("orderID")
+    if not order_id:
+        print(f"[ERROR] Failed to place {side} order: {response}")
+        sys.exit(1)
+
+    print(f"[OK] {side} order placed — ID: {order_id} | Price: {price} | Size: {ORDER_SIZE}")
+    return order_id
+
+
+def wait_for_fill(client: ClobClient, order_id: str, label: str) -> None:
+    """Poll until the order is fully filled or cancelled."""
+    print(f"[...] Waiting for {label} order {order_id} to fill...")
+    while True:
+        order = client.get_order(order_id)
+        status = order.get("status", "unknown")
+
+        if status == "FILLED":
+            print(f"[OK] {label} order FILLED")
+            return
+
+        if status in ("CANCELLED", "EXPIRED"):
+            print(f"[ERROR] {label} order {status} — aborting")
+            sys.exit(1)
+
+        size_matched = order.get("size_matched", "0")
+        print(f"  status={status}  filled={size_matched}/{ORDER_SIZE}")
+        time.sleep(POLL_INTERVAL)
+
+
+def run() -> None:
+    print("=" * 60)
+    print("  Polymarket BTC 5m Trader")
+    print("=" * 60)
+    print(f"  Buy price:  {BUY_PRICE}")
+    print(f"  Sell price: {SELL_PRICE}")
+    print(f"  Size:       {ORDER_SIZE} shares")
+    print(f"  Search tag: {MARKET_SEARCH_TAG}")
+    print("=" * 60)
+    print("  Press Ctrl+C at any time to stop.")
+    print("=" * 60)
+
+    client = create_client()
+    cycle = 0
+
+    try:
+        while True:
+            cycle += 1
+            print(f"\n── Cycle {cycle} ──────────────────────────────────────")
+
+            # Fetch the current active market (rotates every 5 minutes)
+            active = fetch_active_market()
+            token_id = active["token_id"]
+            condition_id = active["condition_id"]
+
+            # Fetch market details to get tick size and neg risk
+            market = client.get_market(condition_id)
+            tick_size = str(market["minimum_tick_size"])
+            neg_risk = market["neg_risk"]
+            print(f"  Tick size:  {tick_size}  |  Neg risk: {neg_risk}")
+
+            # 1. Place buy order
+            buy_id = place_order(client, BUY, BUY_PRICE, token_id, tick_size, neg_risk)
+            wait_for_fill(client, buy_id, "BUY")
+
+            # 2. Place sell order at target price
+            sell_id = place_order(client, SELL, SELL_PRICE, token_id, tick_size, neg_risk)
+            wait_for_fill(client, sell_id, "SELL")
+
+            print(f"[DONE] Cycle {cycle} complete. Starting next cycle...")
+    except KeyboardInterrupt:
+        print(f"\n[STOPPED] Bot stopped after {cycle} cycle(s).")
+
+
+if __name__ == "__main__":
+    run()

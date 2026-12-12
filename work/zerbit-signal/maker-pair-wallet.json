@@ -1,0 +1,701 @@
+{
+  "baseline": {
+    "period": [
+      "2026-11-23",
+      "2026-12-03"
+    ],
+    "dataStats": {
+      "activeMarkets": 1847,
+      "expectedMarkets": 2880,
+      "availableWithMaker": 336,
+      "availableWithoutMaker": 1250
+    },
+    "coverage": {
+      "clipWindows": 991,
+      "makerWindows": 384,
+      "makerSeenBefore150": 324,
+      "clipWindowsWithoutMaker": 798,
+      "clipWindowsWithEarlierMaker": 184,
+      "hasLate5": 991,
+      "early50Windows": 963,
+      "exactMakerMatches": 0,
+      "matchedLateControls": 405,
+      "matchedCasesWithEarlierMaker": 66
+    },
+    "comparison": {
+      "early50": {
+        "byMaker": {
+          "n": 2,
+          "late": 1
+        },
+        "withoutMaker": {
+          "n": 961,
+          "late": 421
+        }
+      },
+      "allActive": {
+        "byMaker": {
+          "n": 324,
+          "late": 151
+        },
+        "withoutMaker": {
+          "n": 1523,
+          "late": 840
+        }
+      },
+      "noEarly50": {
+        "byMaker": {
+          "n": 322,
+          "late": 150
+        },
+        "withoutMaker": {
+          "n": 562,
+          "late": 419
+        }
+      }
+    },
+    "pair": {
+      "coOccurrence": 193,
+      "firstMakerBeforeFirst5": 161,
+      "first5BeforeFirstMaker": 32,
+      "first5Tie": 0,
+      "postMakerClips": 408,
+      "sameSideAsMaker": 220,
+      "oppositeMaker": 188,
+      "ambiguousMakerSide": 0,
+      "positiveWorstCase": 27,
+      "improveWorstCase": 174,
+      "smallerPosition": 181,
+      "noPosition": 0,
+      "samePosition": 0,
+      "largerPosition": 227,
+      "bothMakerSides": 0,
+      "pairedMarketFirstOpposite": 70
+    },
+    "groups": {
+      "withoutEarlierMaker": {
+        "fills": 1794,
+        "price": {
+          "n": 1794,
+          "p10": 0.18,
+          "median": 0.46,
+          "p90": 0.74
+        },
+        "atSeconds": {
+          "n": 1794,
+          "p10": 163,
+          "median": 206,
+          "p90": 255
+        },
+        "oppPrices": {
+          "n": 0,
+          "p10": null,
+          "median": null,
+          "p90": null
+        }
+      },
+      "withEarlierMaker": {
+        "fills": 408,
+        "price": {
+          "n": 408,
+          "p10": 0.19,
+          "median": 0.5,
+          "p90": 0.73
+        },
+        "atSeconds": {
+          "n": 408,
+          "p10": 165,
+          "median": 209,
+          "p90": 258
+        },
+        "oppPrices": {
+          "n": 188,
+          "p10": 0.22,
+          "median": 0.5,
+          "p90": 0.74
+        }
+      }
+    },
+    "matched": {
+      "withoutEarlierMaker": {
+        "impulse": {
+          "n": 339,
+          "case": 105,
+          "control": 18
+        },
+        "cheaper": {
+          "n": 339,
+          "case": 306,
+          "control": 303
+        },
+        "belowComplement": {
+          "n": 339,
+          "case": 309,
+          "control": 312
+        }
+      },
+      "withEarlierMaker": {
+        "impulse": {
+          "n": 66,
+          "case": 12,
+          "control": 2
+        },
+        "cheaper": {
+          "n": 66,
+          "case": 62,
+          "control": 62
+        },
+        "stockLock": {
+          "n": 66,
+          "case": 28,
+          "control": 28
+        },
+        "belowComplement": {
+          "n": 66,
+          "case": 62,
+          "control": 63
+        }
+      }
+    },
+    "pnl": {
+      "withEarlierMaker": {
+        "net": -8.5,
+        "n": 408
+      },
+      "withoutEarlierMaker": {
+        "net": 681.91,
+        "n": 1794
+      },
+      "maker": {
+        "net": 98.93,
+        "n": 996
+      },
+      "withEarlierMakerSameSide": {
+        "net": 11.07,
+        "n": 220
+      },
+      "withEarlierMakerOppositeSide": {
+        "net": -19.56,
+        "n": 188
+      }
+    },
+    "distribution": {
+      "firstMakerSec": {
+        "n": 384,
+        "p10": 18,
+        "median": 55,
+        "p90": 185
+      },
+      "lastMakerSec": {
+        "n": 384,
+        "p10": 19,
+        "median": 57,
+        "p90": 185
+      },
+      "makerFillQty": {
+        "n": 996,
+        "p10": 1.85,
+        "median": 7.94,
+        "p90": 34
+      },
+      "makerQtyPerMarketSide": {
+        "n": 384,
+        "p10": 7.41,
+        "median": 45,
+        "p90": 50
+      },
+      "makerMarketSideNear50": 167,
+      "makerMarketSideOver50": 0,
+      "firstClipSec": {
+        "n": 991,
+        "p10": 157,
+        "median": 185,
+        "p90": 241
+      },
+      "gapMakerToLaterClipSec": {
+        "n": 408,
+        "p10": 27,
+        "median": 145,
+        "p90": 210
+      },
+      "worstCaseIncrement": {
+        "n": 408,
+        "p10": -5.19,
+        "median": -5.07,
+        "p90": 8.73
+      },
+      "makerOnlyPrePositionIncrement": {
+        "n": 119,
+        "p10": -5.19,
+        "median": -5.06,
+        "p90": 8.18
+      }
+    }
+  },
+  "week": {
+    "period": [
+      "2026-12-03",
+      "2026-12-10"
+    ],
+    "dataStats": {
+      "activeMarkets": 1418,
+      "expectedMarkets": 2016,
+      "availableWithMaker": 361,
+      "availableWithoutMaker": 893
+    },
+    "coverage": {
+      "clipWindows": 269,
+      "makerWindows": 411,
+      "makerSeenBefore150": 363,
+      "clipWindowsWithoutMaker": 206,
+      "clipWindowsWithEarlierMaker": 61,
+      "hasLate5": 268,
+      "early50Windows": 793,
+      "exactMakerMatches": 147,
+      "matchedLateControls": 129,
+      "matchedCasesWithEarlierMaker": 30
+    },
+    "comparison": {
+      "noEarly50": {
+        "byMaker": {
+          "n": 361,
+          "late": 50
+        },
+        "withoutMaker": {
+          "n": 264,
+          "late": 78
+        }
+      },
+      "allActive": {
+        "byMaker": {
+          "n": 363,
+          "late": 51
+        },
+        "withoutMaker": {
+          "n": 1055,
+          "late": 217
+        }
+      },
+      "early50": {
+        "byMaker": {
+          "n": 2,
+          "late": 1
+        },
+        "withoutMaker": {
+          "n": 791,
+          "late": 139
+        }
+      }
+    },
+    "pair": {
+      "coOccurrence": 63,
+      "firstMakerBeforeFirst5": 55,
+      "first5BeforeFirstMaker": 7,
+      "first5Tie": 1,
+      "postMakerClips": 184,
+      "sameSideAsMaker": 98,
+      "oppositeMaker": 86,
+      "ambiguousMakerSide": 0,
+      "positiveWorstCase": 15,
+      "improveWorstCase": 81,
+      "smallerPosition": 82,
+      "noPosition": 0,
+      "samePosition": 0,
+      "largerPosition": 102,
+      "bothMakerSides": 0,
+      "pairedMarketFirstOpposite": 26
+    },
+    "groups": {
+      "withoutEarlierMaker": {
+        "fills": 599,
+        "price": {
+          "n": 599,
+          "p10": 0.23,
+          "median": 0.49,
+          "p90": 0.7
+        },
+        "atSeconds": {
+          "n": 599,
+          "p10": 162.8,
+          "median": 206,
+          "p90": 257
+        },
+        "oppPrices": {
+          "n": 0,
+          "p10": null,
+          "median": null,
+          "p90": null
+        }
+      },
+      "withEarlierMaker": {
+        "fills": 184,
+        "price": {
+          "n": 184,
+          "p10": 0.24,
+          "median": 0.48,
+          "p90": 0.72
+        },
+        "atSeconds": {
+          "n": 184,
+          "p10": 169,
+          "median": 217,
+          "p90": 261.12
+        },
+        "oppPrices": {
+          "n": 86,
+          "p10": 0.23,
+          "median": 0.49,
+          "p90": 0.71
+        }
+      }
+    },
+    "matched": {
+      "withoutEarlierMaker": {
+        "impulse": {
+          "n": 99,
+          "case": 38,
+          "control": 16
+        },
+        "cheaper": {
+          "n": 99,
+          "case": 89,
+          "control": 89
+        },
+        "belowComplement": {
+          "n": 99,
+          "case": 91,
+          "control": 91
+        }
+      },
+      "withEarlierMaker": {
+        "impulse": {
+          "n": 30,
+          "case": 10,
+          "control": 5
+        },
+        "cheaper": {
+          "n": 30,
+          "case": 24,
+          "control": 24
+        },
+        "stockLock": {
+          "n": 30,
+          "case": 14,
+          "control": 14
+        },
+        "belowComplement": {
+          "n": 30,
+          "case": 24,
+          "control": 24
+        }
+      }
+    },
+    "pnl": {
+      "withEarlierMaker": {
+        "net": 69.61,
+        "n": 184
+      },
+      "withoutEarlierMaker": {
+        "net": 193.12,
+        "n": 599
+      },
+      "maker": {
+        "net": 650.43,
+        "n": 1135
+      },
+      "withEarlierMakerSameSide": {
+        "net": 52.93,
+        "n": 98
+      },
+      "withEarlierMakerOppositeSide": {
+        "net": 16.69,
+        "n": 86
+      }
+    },
+    "distribution": {
+      "firstMakerSec": {
+        "n": 411,
+        "p10": 17,
+        "median": 42,
+        "p90": 160
+      },
+      "lastMakerSec": {
+        "n": 411,
+        "p10": 17,
+        "median": 43,
+        "p90": 160
+      },
+      "makerFillQty": {
+        "n": 1135,
+        "p10": 1.85,
+        "median": 6.62,
+        "p90": 35.19
+      },
+      "makerQtyPerMarketSide": {
+        "n": 411,
+        "p10": 7.13,
+        "median": 46.3,
+        "p90": 50
+      },
+      "makerMarketSideNear50": 188,
+      "makerMarketSideOver50": 1,
+      "firstClipSec": {
+        "n": 269,
+        "p10": 156,
+        "median": 181.96,
+        "p90": 237.14
+      },
+      "gapMakerToLaterClipSec": {
+        "n": 184,
+        "p10": 42,
+        "median": 147,
+        "p90": 216
+      },
+      "worstCaseIncrement": {
+        "n": 184,
+        "p10": -5.17,
+        "median": -5.07,
+        "p90": 7.35
+      },
+      "makerOnlyPrePositionIncrement": {
+        "n": 43,
+        "p10": -5.17,
+        "median": -5.09,
+        "p90": 7.35
+      }
+    }
+  },
+  "exactDay": {
+    "period": [
+      "2026-12-09",
+      "2026-12-10"
+    ],
+    "dataStats": {
+      "activeMarkets": 197,
+      "expectedMarkets": 288,
+      "availableWithMaker": 51,
+      "availableWithoutMaker": 146
+    },
+    "coverage": {
+      "clipWindows": 67,
+      "makerWindows": 51,
+      "makerSeenBefore150": 45,
+      "clipWindowsWithoutMaker": 51,
+      "clipWindowsWithEarlierMaker": 16,
+      "hasLate5": 67,
+      "early50Windows": 112,
+      "exactMakerMatches": 147,
+      "matchedLateControls": 45,
+      "matchedCasesWithEarlierMaker": 13
+    },
+    "comparison": {
+      "early50": {
+        "byMaker": {
+          "n": 0,
+          "late": 0
+        },
+        "withoutMaker": {
+          "n": 112,
+          "late": 33
+        }
+      },
+      "allActive": {
+        "byMaker": {
+          "n": 45,
+          "late": 13
+        },
+        "withoutMaker": {
+          "n": 152,
+          "late": 54
+        }
+      },
+      "noEarly50": {
+        "byMaker": {
+          "n": 45,
+          "late": 13
+        },
+        "withoutMaker": {
+          "n": 40,
+          "late": 21
+        }
+      }
+    },
+    "pair": {
+      "coOccurrence": 16,
+      "firstMakerBeforeFirst5": 15,
+      "first5BeforeFirstMaker": 1,
+      "first5Tie": 0,
+      "postMakerClips": 47,
+      "sameSideAsMaker": 25,
+      "oppositeMaker": 22,
+      "ambiguousMakerSide": 0,
+      "positiveWorstCase": 6,
+      "improveWorstCase": 20,
+      "smallerPosition": 20,
+      "noPosition": 0,
+      "samePosition": 0,
+      "largerPosition": 27,
+      "bothMakerSides": 0,
+      "pairedMarketFirstOpposite": 7
+    },
+    "groups": {
+      "withoutEarlierMaker": {
+        "fills": 156,
+        "price": {
+          "n": 156,
+          "p10": 0.17,
+          "median": 0.48,
+          "p90": 0.75
+        },
+        "atSeconds": {
+          "n": 156,
+          "p10": 166.48,
+          "median": 223.57,
+          "p90": 265.71
+        },
+        "oppPrices": {
+          "n": 0,
+          "p10": null,
+          "median": null,
+          "p90": null
+        }
+      },
+      "withEarlierMaker": {
+        "fills": 47,
+        "price": {
+          "n": 47,
+          "p10": 0.18,
+          "median": 0.49,
+          "p90": 0.76
+        },
+        "atSeconds": {
+          "n": 47,
+          "p10": 162.43,
+          "median": 222.04,
+          "p90": 259.47
+        },
+        "oppPrices": {
+          "n": 22,
+          "p10": 0.15,
+          "median": 0.43,
+          "p90": 0.7
+        }
+      }
+    },
+    "matched": {
+      "withoutEarlierMaker": {
+        "impulse": {
+          "n": 32,
+          "case": 8,
+          "control": 5
+        },
+        "cheaper": {
+          "n": 32,
+          "case": 27,
+          "control": 27
+        },
+        "belowComplement": {
+          "n": 32,
+          "case": 27,
+          "control": 28
+        }
+      },
+      "withEarlierMaker": {
+        "impulse": {
+          "n": 13,
+          "case": 5,
+          "control": 1
+        },
+        "cheaper": {
+          "n": 13,
+          "case": 10,
+          "control": 10
+        },
+        "stockLock": {
+          "n": 13,
+          "case": 5,
+          "control": 5
+        },
+        "belowComplement": {
+          "n": 13,
+          "case": 10,
+          "control": 10
+        }
+      }
+    },
+    "pnl": {
+      "withEarlierMaker": {
+        "net": -49.21,
+        "n": 47
+      },
+      "withoutEarlierMaker": {
+        "net": -68.13,
+        "n": 156
+      },
+      "maker": {
+        "net": -32,
+        "n": 147
+      },
+      "withEarlierMakerSameSide": {
+        "net": -9.63,
+        "n": 25
+      },
+      "withEarlierMakerOppositeSide": {
+        "net": -39.57,
+        "n": 22
+      }
+    },
+    "distribution": {
+      "firstMakerSec": {
+        "n": 51,
+        "p10": 16.07,
+        "median": 54.49,
+        "p90": 156.05
+      },
+      "lastMakerSec": {
+        "n": 51,
+        "p10": 16.07,
+        "median": 54.68,
+        "p90": 156.07
+      },
+      "makerFillQty": {
+        "n": 147,
+        "p10": 1.94,
+        "median": 7.22,
+        "p90": 41.38
+      },
+      "makerQtyPerMarketSide": {
+        "n": 51,
+        "p10": 8.05,
+        "median": 49.99,
+        "p90": 50
+      },
+      "makerMarketSideNear50": 29,
+      "makerMarketSideOver50": 0,
+      "firstClipSec": {
+        "n": 67,
+        "p10": 157.89,
+        "median": 188.14,
+        "p90": 238.33
+      },
+      "gapMakerToLaterClipSec": {
+        "n": 47,
+        "p10": 42.55,
+        "median": 126.5,
+        "p90": 186.93
+      },
+      "worstCaseIncrement": {
+        "n": 47,
+        "p10": -5.17,
+        "median": -5.06,
+        "p90": 7.35
+      },
+      "makerOnlyPrePositionIncrement": {
+        "n": 14,
+        "p10": -5.16,
+        "median": -5.09,
+        "p90": 7.11
+      }
+    }
+  }
+}

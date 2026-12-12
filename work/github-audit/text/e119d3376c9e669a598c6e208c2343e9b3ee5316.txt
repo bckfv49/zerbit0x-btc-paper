@@ -1,0 +1,174 @@
+# Polymarket BTC 5-Min Signal Analyzer
+
+[![Python 3.9+](https://img.shields.io/badge/python-3.9+-blue.svg)](https://www.python.org/downloads/)
+[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
+
+Fetches live BTC price data + Polymarket market data, analyzes it, and tells you **BUY UP**, **BUY DOWN**, or **WAIT**.
+
+> No trading execution. No fake balances. Just clean signals with confidence scores.
+
+> ⚠️ **Not financial advice.** Prediction markets carry risk. Use at your own discretion.
+
+## How It Works
+
+```
+Fetch BTC Price (3 sources) ──┐
+                               ├──► Signal Engine ──► UP / DOWN / WAIT
+Fetch Polymarket Market Data ──┘                       + confidence %
+```
+
+### Strategies Used
+
+| Strategy | When | Win Rate |
+|----------|------|----------|
+| **Arbitrage** | UP + DOWN < $1.00 | ~100% |
+| **Tail-End** | Final 30 seconds, clear momentum | ~90%+ |
+| **4-Min Momentum** | 30-90s remaining, $100+ move | 78.46% |
+| **Default** | No clear signal | — (WAIT) |
+
+### Analysis Checks
+
+Every signal includes a full breakdown:
+- 4-minute BTC price change
+- 2-minute BTC price change
+- EMA 5/20 crossover (bullish/bearish)
+- RSI (14) — overbought/oversold warnings
+- Combined UP+DOWN price (arbitrage detection)
+
+## Quick Start
+
+### Install
+
+```bash
+pip install -r requirements.txt
+```
+
+Or run the setup script:
+- **Windows:** `setup.bat`
+- **Linux/Mac:** `chmod +x setup.sh && ./setup.sh`
+
+### Usage
+
+**Auto mode** (fetches live data, ~40 seconds):
+```bash
+python signal.py --auto
+```
+
+**Interactive mode** (enter data manually, instant):
+```bash
+python signal.py
+```
+
+**Specific market:**
+```bash
+python signal.py --market btc-updown-5m-1775984700
+```
+
+## Output Example
+
+```
+============================================================
+  POLYMARKET BTC 5-MIN SIGNAL
+============================================================
+  🟢 BUY UP  |  Confidence: 78%
+============================================================
+
+  BTC Price:      $   72,650.00
+  BTC 4m Change:  $       +150
+  UP Share:       $        0.62
+  DOWN Share:     $        0.38
+  Combined:       $        1.00
+  Time Remaining:       0m 45s
+
+  4-min momentum: BTC +$150 over 4 min.
+  UP share $0.62 → profit $0.38/share.
+
+  Analysis:
+    • 4m change: $+150
+    • 2m change: $+80
+    • EMA 5/20: BULL
+    • RSI: 55 (NEUTRAL)
+    • UP+DOWN: $1.00
+
+============================================================
+  → STRONG SIGNAL: Consider buying UP shares
+============================================================
+```
+
+## Signal Interpretation
+
+| Output | What It Means |
+|--------|--------------|
+| `🟢 BUY UP` (70%+) | Strong up momentum — consider UP shares |
+| `🟢 BUY UP` (<70%) | Weak signal — small position only |
+| `🔴 BUY DOWN` (70%+) | Strong down momentum — consider DOWN shares |
+| `🔴 BUY DOWN` (<70%) | Weak signal — small position only |
+| `💰 ARBITRAGE` | UP+DOWN < $1.00 — buy both for guaranteed profit |
+| `⏸ WAIT` | No clear signal — skip this window |
+
+## Manual Mode
+
+When the Polymarket API doesn't return the active market (e.g., between windows), you can enter data manually:
+
+1. Open Polymarket to the BTC 5-min market
+2. Note the **UP** and **DOWN** share prices
+3. Note how many **seconds remain** in the window
+4. The analyzer will process and give you a clean signal
+
+## Project Structure
+
+```
+polymarket_bot/
+├── signal.py            # The signal analyzer (main tool)
+├── btc_5min_analyzer.py # Simpler BTC price analyzer
+├── requirements.txt     # Dependencies (requests, python-dotenv)
+├── setup.bat            # Windows setup
+├── setup.sh             # Linux/Mac setup
+├── .env.example         # Optional config template
+├── .gitignore
+├── LICENSE
+└── README.md
+```
+
+## Price Sources
+
+The tool tries multiple free APIs to avoid rate limits:
+1. CoinGecko (`api.coingecko.com`)
+2. Blockchain.info (`api.blockchain.info`)
+3. CoinCap (`api.coincap.io`)
+
+## Strategies Explained
+
+### Arbitrage
+If UP share + DOWN share < $1.00, buying both guarantees profit. One side always wins and pays $1.00.
+
+### Tail-End Trading
+In the final 30 seconds, the direction is usually clear. If BTC moved significantly over the past 4 minutes, the outcome is near-certain. Small profit per share ($0.01-0.03) but very high win rate.
+
+### 4-Minute Momentum
+Research shows the first 4 minutes of the window are highly predictive of the final outcome. A $100+ move in one direction, confirmed by EMA crossover, gives ~78% win rate.
+
+### WAIT
+When no strategy triggers — choppy market, no clear momentum, or prices too expensive. The best trade is often no trade.
+
+## FAQ
+
+**Q: Do I need a Polymarket account?**
+A: No. The analyzer only reads public data. You don't need credentials.
+
+**Q: How accurate are the signals?**
+A: Based on published research, the strategies have documented win rates (see table above). But past performance doesn't guarantee future results.
+
+**Q: Why does it say WAIT most of the time?**
+A: That's by design. The tool only signals when conditions meet specific criteria. Most windows don't have clear edges. Waiting is the right call.
+
+**Q: Can I use this for other Polymarket events?**
+A: Currently it's optimized for BTC 5-min markets. The code can be adapted — see the `SignalEngine` class.
+
+## License
+
+MIT License. See [LICENSE](LICENSE).
+
+## Disclaimer
+
+This tool provides **analysis and signals only**. It does not execute trades, manage balances, or guarantee profits. You make all trading decisions yourself. Prediction markets carry real risk — you can lose money.

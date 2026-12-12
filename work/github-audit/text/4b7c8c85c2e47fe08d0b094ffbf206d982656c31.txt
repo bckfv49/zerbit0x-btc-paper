@@ -1,0 +1,885 @@
+#!/usr/bin/env python3
+"""
+Paper trader for 7 Polymarket crypto markets simultaneously.
+Markets: ETH_5m, ETH_15m, SOL_5m, SOL_15m, XRP_5m, XRP_15m, BTC_15m
+Uses REAL order book data for fill simulation.
+"""
+
+import asyncio
+import csv
+import json
+import logging
+import logging.handlers
+import math
+import os
+import signal
+import sys
+import time
+from collections import deque
+from dataclasses import dataclass, field
+from datetime import datetime, timezone
+from pathlib import Path
+
+import numpy as np
+import requests
+import websockets
+from scipy.stats import norm
+
+# ---------------------------------------------------------------------------
+# Paths & env
+# ---------------------------------------------------------------------------
+BOT_DIR = Path(__file__).resolve().parent
+DATA_DIR = BOT_DIR / "data"
+DATA_DIR.mkdir(exist_ok=True)
+
+PARENT_DIR = BOT_DIR.parent
+from dotenv import load_dotenv
+load_dotenv(PARENT_DIR / ".env")
+sys.path.insert(0, str(PARENT_DIR))
+
+from py_clob_client.client import ClobClient
+
+# ---------------------------------------------------------------------------
+# Logging
+# ---------------------------------------------------------------------------
+fmt = logging.Formatter("%(asctime)s [%(levelname)s] %(name)s: %(message)s", datefmt="%H:%M:%S")
+root = logging.getLogger()
+root.setLevel(logging.INFO)
+sh = logging.StreamHandler()
+sh.setFormatter(fmt)
+root.addHandler(sh)
+fh = logging.handlers.RotatingFileHandler(str(DATA_DIR / "paper_multi.log"), maxBytes=5_000_000, backupCount=2)
+fh.setFormatter(fmt)
+root.addHandler(fh)
+for noisy in ("httpx", "httpcore", "websockets", "urllib3"):
+    logging.getLogger(noisy).setLevel(logging.WARNING)
+logger = logging.getLogger("paper")
+
+# ---------------------------------------------------------------------------
+# Constants
+# ---------------------------------------------------------------------------
+GAMMA_HOST = "https://gamma-api.polymarket.com"
+CLOB_HOST = "https://clob.polymarket.com"
+CHAIN_ID = 137
+
+MEAN_REVERSION_DAMPEN = 0.95
+VOL_SAMPLE_INTERVAL = 5
+VOL_BUFFER_SIZE = 120
+VOL_MIN_OBSERVATIONS = 30
+VOL_EWMA_HALFLIFE = 24
+
+# Strategy params (same as live_trader)
+P_ENTRY = 0.84
+MIN_TAU = 30
+MAX_TAU = 250
+MIN_BUY_PRICE = 0.70
+MAX_BUY_PRICE = 0.90
+STOP_LOSS_PCT = 0.30
+MIN_TAU_FOR_EXIT = 60
+
+STARTING_BANKROLL = 100.0  # per market
+KELLY_FRAC_MAX = 0.75
+KELLY_FRAC_MIN = 0.05
+KELLY_MIDPOINT = 5.0
+KELLY_STEEPNESS = 1.5
+
+TICK_INTERVAL = 2.0
+BOOK_SNAPSHOT_INTERVAL = 4.0
+SUMMARY_INTERVAL = 300.0  # 5 min
+
+TRADES_CSV = str(DATA_DIR / "paper_multi_trades.csv")
+BOOKS_CSV = str(DATA_DIR / "paper_multi_books.csv")
+
+TRADE_FIELDS = [
+    "timestamp", "market", "side", "p_model", "tau_entry",
+    "buy_price", "buy_size", "result", "pnl",
+    "fill_simulated", "bankroll_after",
+]
+BOOK_FIELDS = [
+    "timestamp", "market", "window", "tau",
+    "bid_up", "ask_up", "bid_down", "ask_down",
+    "depth_bid_up", "depth_ask_up", "depth_bid_down", "depth_ask_down",
+]
+
+# ---------------------------------------------------------------------------
+# Market definitions
+# ---------------------------------------------------------------------------
+@dataclass
+class MarketDef:
+    name: str           # e.g. "ETH_5m"
+    slug_prefix: str    # e.g. "eth-updown-5m"
+    binance_symbol: str # e.g. "ethusdt"
+    window_seconds: int # 300 or 900
+
+MARKETS = [
+    MarketDef("ETH_5m",  "eth-updown-5m",  "ethusdt",  300),
+    MarketDef("ETH_15m", "eth-updown-15m", "ethusdt",  900),
+    MarketDef("SOL_5m",  "sol-updown-5m",  "solusdt",  300),
+    MarketDef("SOL_15m", "sol-updown-15m", "solusdt",  900),
+    MarketDef("XRP_5m",  "xrp-updown-5m",  "xrpusdt",  300),
+    MarketDef("XRP_15m", "xrp-updown-15m", "xrpusdt",  900),
+    MarketDef("BTC_15m", "btc-updown-15m", "btcusdt",  900),
+]
+
+# ---------------------------------------------------------------------------
+# Slippage model derived from real BTC orderbook data
+# ---------------------------------------------------------------------------
+class SlippageModel:
+    """Derived from data/orderbooks.csv — real spread/depth/fill stats."""
+    def __init__(self):
+        self.avg_spread = 0.02
+        self.avg_depth = 50.0
+        self.fill_rate = 0.85
+        self._load()
+
+    def _load(self):
+        ob_path = DATA_DIR / "orderbooks.csv"
+        if not ob_path.exists():
+            logger.warning("No orderbooks.csv — using default slippage params")
+            return
+        try:
+            spreads = []
+            depths = []
+            fills = 0
+            total = 0
+            with open(ob_path) as f:
+                reader = csv.DictReader(f)
+                for row in reader:
+                    try:
+                        bid_up = float(row.get("bid_up", 0) or 0)
+                        ask_up = float(row.get("ask_up", 0) or 0)
+                        bid_down = float(row.get("bid_down", 0) or 0)
+                        ask_down = float(row.get("ask_down", 0) or 0)
+                        depth_bid = float(row.get("bids_up_depth", 0) or 0)
+                        depth_ask = float(row.get("asks_down_depth", 0) or 0)
+
+                        # Spread for UP side
+                        if bid_up > 0.01 and ask_up > 0.01:
+                            spreads.append(ask_up - bid_up)
+                        # Spread for DOWN side
+                        if bid_down > 0.01 and ask_down > 0.01:
+                            spreads.append(ask_down - bid_down)
+
+                        if depth_bid > 0:
+                            depths.append(depth_bid)
+                        if depth_ask > 0:
+                            depths.append(depth_ask)
+
+                        # "Fill" heuristic: if bid >= 0.05, there's enough liquidity
+                        total += 1
+                        if max(bid_up, bid_down) >= 0.05:
+                            fills += 1
+                    except (ValueError, TypeError):
+                        continue
+
+            if spreads:
+                self.avg_spread = float(np.median(spreads))
+            if depths:
+                self.avg_depth = float(np.median(depths))
+            if total > 0:
+                self.fill_rate = fills / total
+
+            logger.info(
+                f"Slippage model: spread={self.avg_spread:.3f} "
+                f"depth={self.avg_depth:.0f} fill_rate={self.fill_rate:.2%}"
+            )
+        except Exception as e:
+            logger.warning(f"Failed to load slippage model: {e}")
+
+    def would_fill(self, buy_price: float, buy_size: float,
+                   book_bid: float, book_ask: float, book_depth: float) -> bool:
+        """Simulate whether order would fill based on real book data."""
+        if book_ask is None or book_ask <= 0.01:
+            return False
+        # We're buying at bid price — need someone to sell to us
+        # Fill if our price >= ask (we cross the spread) or depth sufficient
+        if buy_price >= book_ask:
+            # Crossing spread — almost always fills, but check depth
+            return buy_size <= max(book_depth, 1.0) * 2
+        # Resting on bid side — fill depends on depth and spread
+        if book_bid and buy_price >= book_bid:
+            # We're at or above best bid — reasonable chance
+            return buy_size <= book_depth * 1.5
+        return False
+
+    def slippage_cost(self, buy_price: float, buy_size: float) -> float:
+        """Additional cost from slippage (fraction of price)."""
+        # Larger orders get worse fills
+        size_impact = min(buy_size / max(self.avg_depth, 1), 0.1)
+        return self.avg_spread * 0.5 + size_impact
+
+
+# ---------------------------------------------------------------------------
+# Model (same as model.py)
+# ---------------------------------------------------------------------------
+FEE_RATE = 0.02
+
+def calc_fee(price: float) -> float:
+    return price * (1.0 - price) * FEE_RATE
+
+def calc_probability(s0: float, st: float, tau: float, sigma_s: float) -> float:
+    if tau <= 0:
+        return 1.0 if st >= s0 else 0.0
+    if sigma_s <= 0 or s0 <= 0 or st <= 0:
+        return 0.5
+    delta = np.log(st / s0)
+    d = delta / (sigma_s * np.sqrt(tau))
+    d *= MEAN_REVERSION_DAMPEN
+    return float(norm.cdf(d))
+
+
+# ---------------------------------------------------------------------------
+# Multi-symbol Binance feed
+# ---------------------------------------------------------------------------
+class MultiBinanceFeed:
+    """Single websocket connection for multiple symbols."""
+    def __init__(self, symbols: list[str]):
+        self.symbols = list(set(symbols))  # deduplicate
+        self._prices: dict[str, float] = {}
+        self._last_update: dict[str, float] = {}
+        self._buffers: dict[str, deque] = {s: deque(maxlen=VOL_BUFFER_SIZE) for s in self.symbols}
+        self._last_sample: dict[str, float] = {s: 0.0 for s in self.symbols}
+        self._running = False
+
+    def _build_url(self) -> str:
+        streams = "/".join(f"{s}@trade" for s in self.symbols)
+        return f"wss://stream.binance.com:9443/stream?streams={streams}"
+
+    async def start(self):
+        self._running = True
+        url = self._build_url()
+        while self._running:
+            try:
+                async with websockets.connect(url) as ws:
+                    logger.info(f"Binance multi-feed connected: {self.symbols}")
+                    async for msg in ws:
+                        if not self._running:
+                            break
+                        self._handle(msg)
+            except websockets.ConnectionClosed:
+                if self._running:
+                    logger.warning("Binance ws disconnected, reconnecting in 2s")
+                    await asyncio.sleep(2)
+            except Exception as e:
+                if self._running:
+                    logger.error(f"Binance ws error: {e}, reconnecting in 5s")
+                    await asyncio.sleep(5)
+
+    def stop(self):
+        self._running = False
+
+    def _handle(self, raw: str):
+        try:
+            wrapper = json.loads(raw)
+            data = wrapper.get("data", {})
+            symbol = data.get("s", "").lower()
+            price = float(data["p"])
+            now = time.time()
+            # Map to our key (e.g. "btcusdt")
+            for s in self.symbols:
+                if symbol == s or symbol == s.upper().lower():
+                    self._prices[s] = price
+                    self._last_update[s] = now
+                    if now - self._last_sample.get(s, 0) >= VOL_SAMPLE_INTERVAL:
+                        self._buffers[s].append(price)
+                        self._last_sample[s] = now
+                    break
+        except (json.JSONDecodeError, KeyError, ValueError):
+            pass
+
+    def get_price(self, symbol: str) -> float | None:
+        p = self._prices.get(symbol)
+        if p and time.time() - self._last_update.get(symbol, 0) < 10:
+            return p
+        return None
+
+    def get_sigma(self, symbol: str) -> float | None:
+        buf = self._buffers.get(symbol)
+        if not buf or len(buf) < VOL_MIN_OBSERVATIONS:
+            return None
+        prices = np.array(buf)
+        lr = np.diff(np.log(prices))
+        n = len(lr)
+        if n < 2:
+            return None
+        w = np.exp(-np.log(2) * np.arange(n)[::-1] / VOL_EWMA_HALFLIFE)
+        w /= w.sum()
+        wm = np.average(lr, weights=w)
+        wv = np.average((lr - wm) ** 2, weights=w)
+        s = np.sqrt(wv) / np.sqrt(VOL_SAMPLE_INTERVAL)
+        return float(s) if s > 0 else None
+
+
+# ---------------------------------------------------------------------------
+# Window (reused from market.py)
+# ---------------------------------------------------------------------------
+@dataclass
+class Window:
+    slug: str
+    start_time: float
+    end_time: float
+    token_id_up: str
+    token_id_down: str
+    condition_id: str
+
+    @property
+    def tau(self) -> float:
+        return max(0, self.end_time - time.time())
+
+    @property
+    def is_active(self) -> bool:
+        now = time.time()
+        return self.start_time <= now < self.end_time
+
+    @property
+    def is_expired(self) -> bool:
+        return time.time() >= self.end_time
+
+
+def fetch_window(slug_prefix: str, window_seconds: int, ts: int | None = None) -> Window | None:
+    """Fetch a Polymarket window by slug prefix and timestamp."""
+    if ts is None:
+        ts = int(time.time() // window_seconds) * window_seconds
+    slug = f"{slug_prefix}-{ts}"
+    try:
+        resp = requests.get(
+            f"{GAMMA_HOST}/events",
+            params={"slug": slug},
+            timeout=10,
+        )
+        resp.raise_for_status()
+        data = resp.json()
+    except Exception as e:
+        logger.debug(f"fetch_window {slug}: {e}")
+        return None
+
+    if not isinstance(data, list) or len(data) == 0:
+        return None
+
+    event = data[0]
+    markets = event.get("markets", [])
+    if not markets:
+        return None
+
+    mkt = markets[0]
+    if not mkt.get("enableOrderBook") or not mkt.get("acceptingOrders"):
+        return None
+
+    outcomes = mkt.get("outcomes", "")
+    token_ids = mkt.get("clobTokenIds", "")
+    if isinstance(outcomes, str):
+        outcomes = json.loads(outcomes)
+    if isinstance(token_ids, str):
+        token_ids = json.loads(token_ids)
+
+    if len(outcomes) < 2 or len(token_ids) < 2:
+        return None
+
+    up_idx = 0 if outcomes[0].lower() == "up" else 1
+    down_idx = 1 - up_idx
+
+    start_str = mkt.get("eventStartTime") or event.get("startTime", "")
+    end_str = event.get("endDate", "")
+    try:
+        start_dt = datetime.fromisoformat(start_str.replace("Z", "+00:00"))
+        end_dt = datetime.fromisoformat(end_str.replace("Z", "+00:00"))
+        start_ts = start_dt.timestamp()
+        end_ts = end_dt.timestamp()
+    except (ValueError, AttributeError):
+        start_ts = float(ts)
+        end_ts = float(ts + window_seconds)
+
+    return Window(
+        slug=slug,
+        start_time=start_ts,
+        end_time=end_ts,
+        token_id_up=token_ids[up_idx],
+        token_id_down=token_ids[down_idx],
+        condition_id=mkt.get("conditionId", ""),
+    )
+
+
+# ---------------------------------------------------------------------------
+# CLOB book fetcher (read-only, no auth needed for public books)
+# ---------------------------------------------------------------------------
+class BookFetcher:
+    def __init__(self):
+        self.clob = ClobClient(CLOB_HOST, chain_id=CHAIN_ID)
+
+    def get_book(self, window: Window) -> dict | None:
+        """Returns bid/ask/depth for up and down tokens."""
+        try:
+            book_up = self.clob.get_order_book(window.token_id_up)
+            book_down = self.clob.get_order_book(window.token_id_down)
+
+            bids_up = getattr(book_up, "bids", []) or []
+            asks_up = getattr(book_up, "asks", []) or []
+            bids_down = getattr(book_down, "bids", []) or []
+            asks_down = getattr(book_down, "asks", []) or []
+
+            bid_up = float(bids_up[-1].price) if bids_up else None
+            ask_up = float(asks_up[0].price) if asks_up else None
+            bid_down = float(bids_down[-1].price) if bids_down else None
+            ask_down = float(asks_down[0].price) if asks_down else None
+
+            # Depth = total size on bid side
+            depth_bid_up = sum(float(b.size) for b in bids_up) if bids_up else 0
+            depth_ask_up = sum(float(a.size) for a in asks_up) if asks_up else 0
+            depth_bid_down = sum(float(b.size) for b in bids_down) if bids_down else 0
+            depth_ask_down = sum(float(a.size) for a in asks_down) if asks_down else 0
+
+            return {
+                "bid_up": bid_up,
+                "ask_up": ask_up,
+                "bid_down": bid_down,
+                "ask_down": ask_down,
+                "depth_bid_up": depth_bid_up,
+                "depth_ask_up": depth_ask_up,
+                "depth_bid_down": depth_bid_down,
+                "depth_ask_down": depth_ask_down,
+            }
+        except Exception as e:
+            logger.debug(f"Book fetch failed: {e}")
+            return None
+
+
+# ---------------------------------------------------------------------------
+# Kelly sizing (same as live_trader)
+# ---------------------------------------------------------------------------
+def kelly_frac_scaled(bankroll: float) -> float:
+    growth = bankroll / STARTING_BANKROLL
+    x = math.log(max(growth, 0.01))
+    mid = math.log(KELLY_MIDPOINT)
+    sigmoid = 1.0 / (1.0 + math.exp(KELLY_STEEPNESS * (x - mid)))
+    return KELLY_FRAC_MIN + (KELLY_FRAC_MAX - KELLY_FRAC_MIN) * sigmoid
+
+
+# ---------------------------------------------------------------------------
+# Per-market paper trader state
+# ---------------------------------------------------------------------------
+@dataclass
+class MarketState:
+    mdef: MarketDef
+    bankroll: float = STARTING_BANKROLL
+    window: Window | None = None
+    start_price: float | None = None
+    position: dict | None = None
+    wins: int = 0
+    losses: int = 0
+    total_pnl: float = 0.0
+    last_book: dict | None = None
+    last_book_time: float = 0.0
+
+
+# ---------------------------------------------------------------------------
+# CSV helpers
+# ---------------------------------------------------------------------------
+def append_csv(path: str, fields: list[str], row: dict):
+    write_header = not os.path.exists(path) or os.path.getsize(path) == 0
+    with open(path, "a", newline="") as f:
+        w = csv.DictWriter(f, fieldnames=fields)
+        if write_header:
+            w.writeheader()
+        w.writerow(row)
+
+
+# ---------------------------------------------------------------------------
+# Main loop
+# ---------------------------------------------------------------------------
+async def run():
+    # Collect unique symbols
+    symbols = list({m.binance_symbol for m in MARKETS})
+    feed = MultiBinanceFeed(symbols)
+    feed_task = asyncio.create_task(feed.start())
+
+    logger.info("Waiting for Binance feeds...")
+    for _ in range(30):
+        if all(feed.get_price(s) is not None for s in symbols):
+            break
+        await asyncio.sleep(1)
+    else:
+        ready = [s for s in symbols if feed.get_price(s) is not None]
+        missing = [s for s in symbols if feed.get_price(s) is None]
+        if not ready:
+            logger.error("No Binance feeds connected")
+            feed.stop()
+            return
+        logger.warning(f"Missing feeds: {missing}, continuing with: {ready}")
+
+    book_fetcher = BookFetcher()
+    slippage = SlippageModel()
+
+    states: dict[str, MarketState] = {}
+    for m in MARKETS:
+        states[m.name] = MarketState(mdef=m)
+
+    last_summary = time.time()
+    last_book_snap = 0.0
+
+    logger.info(f"Paper trading {len(MARKETS)} markets | ${STARTING_BANKROLL}/market | P_ENTRY={P_ENTRY}")
+    for m in MARKETS:
+        p = feed.get_price(m.binance_symbol)
+        logger.info(f"  {m.name}: {m.binance_symbol} @ {p}")
+
+    try:
+        while True:
+            now = time.time()
+
+            # --- Summary ---
+            if now - last_summary >= SUMMARY_INTERVAL:
+                last_summary = now
+                logger.info("=" * 60)
+                logger.info("PAPER TRADING SUMMARY")
+                total_pnl = 0.0
+                for name, st in states.items():
+                    total = st.wins + st.losses
+                    wr = (st.wins / total * 100) if total else 0
+                    logger.info(
+                        f"  {name:10s} | ${st.bankroll:7.2f} | "
+                        f"PnL=${st.total_pnl:+7.2f} | W:{st.wins} L:{st.losses} WR:{wr:.0f}% | "
+                        f"pos={'YES' if st.position else 'no'}"
+                    )
+                    total_pnl += st.total_pnl
+                logger.info(f"  TOTAL PnL: ${total_pnl:+.2f}")
+                logger.info("=" * 60)
+
+            # --- Book snapshots ---
+            if now - last_book_snap >= BOOK_SNAPSHOT_INTERVAL:
+                last_book_snap = now
+                for name, st in states.items():
+                    if st.window and st.window.is_active:
+                        book = book_fetcher.get_book(st.window)
+                        if book:
+                            st.last_book = book
+                            st.last_book_time = now
+                            append_csv(BOOKS_CSV, BOOK_FIELDS, {
+                                "timestamp": time.strftime("%Y-%m-%d %H:%M:%S"),
+                                "market": name,
+                                "window": st.window.slug,
+                                "tau": round(st.window.tau, 0),
+                                "bid_up": book["bid_up"],
+                                "ask_up": book["ask_up"],
+                                "bid_down": book["bid_down"],
+                                "ask_down": book["ask_down"],
+                                "depth_bid_up": round(book["depth_bid_up"], 1),
+                                "depth_ask_up": round(book["depth_ask_up"], 1),
+                                "depth_bid_down": round(book["depth_bid_down"], 1),
+                                "depth_ask_down": round(book["depth_ask_down"], 1),
+                            })
+
+            # --- Per-market logic ---
+            for name, st in states.items():
+                mdef = st.mdef
+                price = feed.get_price(mdef.binance_symbol)
+                sigma = feed.get_sigma(mdef.binance_symbol)
+                if price is None:
+                    continue
+
+                # --- POST-EXPIRY ---
+                if st.window and st.window.is_expired:
+                    if st.position and st.start_price:
+                        went_up = price >= st.start_price
+                        pos = st.position
+                        won = (pos["side"] == "UP" and went_up) or \
+                              (pos["side"] == "DOWN" and not went_up)
+
+                        buy_fee = calc_fee(pos["buy_price"]) * pos["buy_size"]
+                        cost = pos["buy_price"] * pos["buy_size"] + buy_fee
+                        if won:
+                            pnl = pos["buy_size"] - cost  # $1/share - cost_with_fees
+                            st.wins += 1
+                            result = "WIN"
+                        else:
+                            pnl = -cost
+                            st.losses += 1
+                            result = "LOSS"
+
+                        st.bankroll += pnl
+                        st.total_pnl += pnl
+
+                        logger.info(
+                            f"  [{name}] {result} {pos['side']} | "
+                            f"buy=${pos['buy_price']:.2f} pnl=${pnl:+.2f} | "
+                            f"bankroll=${st.bankroll:.2f}"
+                        )
+
+                        append_csv(TRADES_CSV, TRADE_FIELDS, {
+                            "timestamp": time.strftime("%Y-%m-%d %H:%M:%S"),
+                            "market": name,
+                            "side": pos["side"],
+                            "p_model": round(pos["p_model"], 4),
+                            "tau_entry": round(pos["tau_entry"], 0),
+                            "buy_price": pos["buy_price"],
+                            "buy_size": round(pos["buy_size"], 1),
+                            "result": result,
+                            "pnl": round(pnl, 2),
+                            "fill_simulated": pos.get("fill_simulated", True),
+                            "bankroll_after": round(st.bankroll, 2),
+                        })
+
+                    st.position = None
+                    st.window = None
+                    st.start_price = None
+                    st.last_book = None
+                    continue
+
+                # --- FIND WINDOW ---
+                if st.window is None or st.window.is_expired:
+                    ws = mdef.window_seconds
+                    current_ts = int(now // ws) * ws
+                    window_end = current_ts + ws
+
+                    if now < window_end - 30:
+                        w = fetch_window(mdef.slug_prefix, ws, current_ts)
+                    else:
+                        nxt = current_ts + ws
+                        if now < nxt:
+                            continue  # wait for next window
+                        w = fetch_window(mdef.slug_prefix, ws, nxt)
+
+                    if w and w.is_active:
+                        st.window = w
+                        st.start_price = price
+                        st.position = None
+                        logger.info(
+                            f"  [{name}] Window {w.slug} | S0={price:.4f} | "
+                            f"tau={w.tau:.0f}s | bankroll=${st.bankroll:.2f}"
+                        )
+                    continue
+
+                # --- HOLDING: dynamic exits ---
+                if st.position:
+                    tau = st.window.tau
+                    pos = st.position
+
+                    if tau >= MIN_TAU_FOR_EXIT and st.last_book and sigma:
+                        side = pos["side"]
+                        if side == "UP":
+                            our_bid = float(st.last_book["bid_up"] or 0)
+                        else:
+                            our_bid = float(st.last_book["bid_down"] or 0)
+
+                        if our_bid > 0.01:
+                            bp = pos["buy_price"]
+                            profit_pct = (our_bid - bp) / bp
+
+                            if our_bid > pos.get("peak_bid", bp):
+                                pos["peak_bid"] = our_bid
+                            if profit_pct > pos.get("peak_profit_pct", 0):
+                                pos["peak_profit_pct"] = profit_pct
+
+                            should_sell = False
+                            sell_reason = ""
+
+                            p_up_now = calc_probability(st.start_price, price, tau, sigma)
+                            p_win_now = p_up_now if side == "UP" else (1 - p_up_now)
+
+                            ev_hold = (p_win_now * (1.0 / bp) - 1.0) * bp * pos["buy_size"]
+                            pnl_if_sell = (our_bid - bp) * pos["buy_size"]
+
+                            if p_win_now < 0.55 and pos.get("peak_profit_pct", 0) >= 0.05:
+                                should_sell = True
+                                sell_reason = f"MODEL EXIT P={p_win_now:.3f}"
+                            elif p_win_now < 0.40:
+                                should_sell = True
+                                sell_reason = f"CONFIDENCE CRASH P={p_win_now:.3f}"
+                            elif (pos.get("peak_profit_pct", 0) >= 0.08 and
+                                  profit_pct < pos.get("peak_profit_pct", 0) * 0.5 and
+                                  pnl_if_sell > ev_hold):
+                                should_sell = True
+                                sell_reason = f"EV EXIT"
+
+                            if not should_sell and profit_pct <= -STOP_LOSS_PCT:
+                                should_sell = True
+                                sell_reason = f"HARD SL {profit_pct:+.1%}"
+
+                            if should_sell:
+                                sell_price = our_bid * 0.97
+                                buy_fee_sl = calc_fee(bp) * pos["buy_size"]
+                                sell_fee_sl = calc_fee(sell_price) * pos["buy_size"]
+                                pnl = (sell_price - bp) * pos["buy_size"] - buy_fee_sl - sell_fee_sl
+                                st.bankroll += pnl
+                                st.total_pnl += pnl
+                                if pnl >= 0:
+                                    st.wins += 1
+                                    result = "SL_WIN"
+                                else:
+                                    st.losses += 1
+                                    result = "SL_LOSS"
+
+                                logger.info(
+                                    f"  [{name}] {sell_reason} → {result} | "
+                                    f"pnl=${pnl:+.2f} bankroll=${st.bankroll:.2f}"
+                                )
+                                append_csv(TRADES_CSV, TRADE_FIELDS, {
+                                    "timestamp": time.strftime("%Y-%m-%d %H:%M:%S"),
+                                    "market": name,
+                                    "side": pos["side"],
+                                    "p_model": round(pos["p_model"], 4),
+                                    "tau_entry": round(pos["tau_entry"], 0),
+                                    "buy_price": pos["buy_price"],
+                                    "buy_size": round(pos["buy_size"], 1),
+                                    "result": result,
+                                    "pnl": round(pnl, 2),
+                                    "fill_simulated": pos.get("fill_simulated", True),
+                                    "bankroll_after": round(st.bankroll, 2),
+                                })
+                                st.position = None
+                                st.window = None
+                                st.start_price = None
+                    continue
+
+                # --- ENTRY LOGIC ---
+                if sigma is None:
+                    continue
+
+                tau = st.window.tau
+                if tau < MIN_TAU or tau > MAX_TAU:
+                    continue
+
+                p_up = calc_probability(st.start_price, price, tau, sigma)
+                p_down = 1.0 - p_up
+
+                book = st.last_book
+                if book is None:
+                    # Try to fetch one now
+                    book = book_fetcher.get_book(st.window)
+                    if book:
+                        st.last_book = book
+                        st.last_book_time = now
+                    else:
+                        continue
+
+                side = None
+                buy_price = None
+                if p_up >= P_ENTRY and book.get("bid_up"):
+                    side = "UP"
+                    buy_price = float(book["bid_up"])
+                elif p_down >= P_ENTRY and book.get("bid_down"):
+                    side = "DOWN"
+                    buy_price = float(book["bid_down"])
+
+                if not side or not buy_price or buy_price < 0.02:
+                    continue
+
+                if buy_price < MIN_BUY_PRICE or buy_price > MAX_BUY_PRICE:
+                    continue
+
+                p_win = p_up if side == "UP" else p_down
+                edge = p_win - buy_price
+                if edge < 0:
+                    continue
+
+                # Kelly sizing
+                b = (1.0 - buy_price) / buy_price
+                kelly = (p_win * b - (1 - p_win)) / b if b > 0 else 0
+                kelly = max(0.0, min(kelly, 1.0))
+                kf = kelly_frac_scaled(st.bankroll)
+                bet_frac = kelly * kf
+                bet_dollars = st.bankroll * bet_frac
+                shares = bet_dollars / buy_price
+
+                if bet_dollars < 1.0:
+                    continue
+
+                # Fill simulation using real book data
+                if side == "UP":
+                    book_bid = float(book.get("bid_up") or 0)
+                    book_ask = float(book.get("ask_up") or 0)
+                    book_depth = book.get("depth_bid_up", 0)
+                else:
+                    book_bid = float(book.get("bid_down") or 0)
+                    book_ask = float(book.get("ask_down") or 0)
+                    book_depth = book.get("depth_bid_down", 0)
+
+                fill_sim = slippage.would_fill(buy_price, shares, book_bid, book_ask, book_depth)
+
+                # Even if fill wouldn't happen, record the trade (with fill_simulated=False)
+                # but only deduct from bankroll if fill would happen
+                if not fill_sim:
+                    logger.info(
+                        f"  [{name}] UNFILLED {side} P={p_win:.3f} @ {buy_price:.2f} "
+                        f"x{shares:.1f} (depth={book_depth:.0f})"
+                    )
+                    # Log as unfilled
+                    append_csv(TRADES_CSV, TRADE_FIELDS, {
+                        "timestamp": time.strftime("%Y-%m-%d %H:%M:%S"),
+                        "market": name,
+                        "side": side,
+                        "p_model": round(p_win, 4),
+                        "tau_entry": round(tau, 0),
+                        "buy_price": buy_price,
+                        "buy_size": round(shares, 1),
+                        "result": "UNFILLED",
+                        "pnl": 0,
+                        "fill_simulated": False,
+                        "bankroll_after": round(st.bankroll, 2),
+                    })
+                    # Skip entering position — no fill
+                    continue
+
+                # Enter position
+                st.bankroll -= bet_dollars  # deduct cost
+                st.position = {
+                    "side": side,
+                    "buy_price": buy_price,
+                    "buy_size": shares,
+                    "p_model": p_win,
+                    "tau_entry": tau,
+                    "peak_bid": buy_price,
+                    "peak_profit_pct": 0.0,
+                    "fill_simulated": fill_sim,
+                }
+
+                logger.info(
+                    f"  [{name}] BUY {side} P={p_win:.3f} tau={tau:.0f}s "
+                    f"@ ${buy_price:.2f} x{shares:.1f} (${bet_dollars:.2f}) "
+                    f"kelly={kelly:.3f}*{kf:.3f} fill={fill_sim}"
+                )
+
+            await asyncio.sleep(TICK_INTERVAL)
+
+    except asyncio.CancelledError:
+        pass
+    finally:
+        # Final summary
+        logger.info("=" * 60)
+        logger.info("FINAL PAPER TRADING RESULTS")
+        total_pnl = 0.0
+        for name, st in states.items():
+            total = st.wins + st.losses
+            wr = (st.wins / total * 100) if total else 0
+            logger.info(
+                f"  {name:10s} | ${st.bankroll:7.2f} | "
+                f"PnL=${st.total_pnl:+7.2f} | W:{st.wins} L:{st.losses} WR:{wr:.0f}%"
+            )
+            total_pnl += st.total_pnl
+        logger.info(f"  TOTAL PnL: ${total_pnl:+.2f}")
+        logger.info("=" * 60)
+        feed.stop()
+        feed_task.cancel()
+        try:
+            await feed_task
+        except asyncio.CancelledError:
+            pass
+
+
+def main():
+    loop = asyncio.new_event_loop()
+
+    def shutdown(sig, frame):
+        logger.info(f"Received signal {sig}, shutting down...")
+        for task in asyncio.all_tasks(loop):
+            task.cancel()
+
+    signal.signal(signal.SIGINT, lambda s, f: shutdown(s, f))
+    signal.signal(signal.SIGTERM, lambda s, f: shutdown(s, f))
+
+    try:
+        loop.run_until_complete(run())
+    finally:
+        loop.close()
+
+
+if __name__ == "__main__":
+    main()
