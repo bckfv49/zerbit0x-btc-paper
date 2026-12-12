@@ -1,0 +1,26 @@
+Gravia для BTC Up/Down на Polymarket
+Проверено 10 декабря 2026 года по опубликованному индексу документации.
+
+Текущий рынок. GET /api/v1/markets/crypto/current с crypto=BTC и interval=5m возвращает окно, condition_id, токены Up/Down, цену открытия при наличии и следующий известный slug. Если серверу неизвестен рынок текущего окна, он выбирает ближайшее окончание. Поэтому клиент сверяет собственное текущее время с [start_time, end_time) и идентификаторы с Polymarket.
+
+Опорная цена. GET /api/v1/markets/crypto/price-to-beat принимает slug, condition_id или token_id. Для этого бота проверяем именно Chainlink 60s TWAP. Статус HTTP 200 сам по себе не подтверждает наличие цены. Проверяем status, fallback, retryable, twap_window и resolution_source. Временный fallback не принимаем за подтверждённый порог. Повторяем запрос с учётом Retry-After.
+
+История оракула. GET /api/v1/markets/crypto/ohlc выдаёт CSV с BTC spot или twap_60s. Каждый запрос покрывает один вариант и до 24 часов, по одному запросу на 60 секунд на API-ключ. В историческом тесте цена становится доступной не раньше received_at. При неизвестном received_at готовый адаптер сохраняет null, чтобы проверка не считала цену известной заранее. Полученные данные предстоит проверить на покрытие по ноябрьским и декабрьским датам и сверить границы окон с Polymarket.
+
+Потоки. Crypto-prices отдаёт Chainlink spot и TWAP60 через аутентифицированный WebSocket. Нужно проверять подтверждение подписки, свежесть, паузы и пропуски. Пропущенные события не переотправляются. Transactions может фильтровать конкретный кошелёк. Для расчёта фактических сделок нужен confirmed, pending возможен только как исследовательская метка. Публичный коннектор MCP без ключа полезен для сверки рынка, профиля, позиций и сделок, но отдельные данные могут быть кэшированы.
+
+Статистика. REST содержит ленту операций, позиции, категории, weighted taker tier и markouts. Последние пригодятся, чтобы оценить динамику цены после входа. Это гипотетическая оценка по публичной ленте сделок. Из неё нельзя получить историческую глубину исполнения. Вебхуки нужны для уведомлений и требуют отдельного HTTPS-приёмника, который текущей задаче не нужен.
+
+Проверка доступа. /health ответил HTTP 200. Три REST-ручки current, price-to-beat и ohlc ответили HTTP 401 без ключа. Публичный MCP и вызовы get_market и get_wallet_activity сработали. Сверка примера btc-updown-5m-1796774700 у zerbit0x дала 50 Up по около 41¢ с расходом $20.85 и повторную покупку Up около $5.16 по округлённым значениям Gravia. Официальный CLOB остаётся источником стакана бумажного бота.
+
+Чтобы проверить точный Chainlink на большом периоде, запроси ключ Gravia через Discord, канал access-code, как описано в Quickstart. Для уже запущенного прогона этот ключ не нужен. При получении ключа можно использовать gravia-readonly.mjs с переменной среды GRAVIA_API_KEY. Вставлять секрет в чат или исходники не требуется.
+
+Источники
+https://docs.gravia.trade/llms.txt
+https://docs.gravia.trade/api-reference/markets/get-the-current-crypto-updown-market
+https://docs.gravia.trade/api-reference/markets/get-a-markets-price-to-beat
+https://docs.gravia.trade/api-reference/markets/export-chainlink-ohlc-candles-as-csv
+https://docs.gravia.trade/api-reference/streams/websocket-stream-of-chainlink-crypto-prices
+https://docs.gravia.trade/api-reference/streams/websocket-stream-of-live-trades-activities-and-conversions
+https://docs.gravia.trade/mcp-docs
+https://docs.gravia.trade/quickstart

@@ -1,0 +1,31 @@
+{
+  "mode": "paper_only",
+  "version": "cheap-bounce-15-v1+maker",
+  "phase": "collecting",
+  "startedAt": "2026-12-10T18:19:12.574Z",
+  "endsAt": "2026-12-24T18:19:12.574Z",
+  "lastUpdated": "2026-12-10T18:27:19.909Z",
+  "virtualStartingCash": 4114,
+  "virtualCash": 4100.00725,
+  "realizedPnl": 0,
+  "maxRealizedDrawdown": 0,
+  "fees": 0.49275,
+  "filled": 1,
+  "settled": 0,
+  "wins": 0,
+  "kindFills": {
+    "opening": 1
+  },
+  "marketsSeenThisProcess": 1,
+  "framesThisProcess": 38729,
+  "fullBookSnapshotsThisProcess": 965,
+  "currentMarket": "btc-updown-5m-1796927100",
+  "bookSource": "wss://ws-subscriptions-clob.polymarket.com/ws/market",
+  "bookAvailable": false,
+  "signalAvailable": true,
+  "upAsk": null,
+  "downAsk": null,
+  "spotFeed": "Binance BTCUSDT public 1s closes",
+  "spotAgeMs": 909,
+  "unsettled": 1
+}

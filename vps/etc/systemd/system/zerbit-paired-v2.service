@@ -1,0 +1,25 @@
+[Unit]
+Description=BTC 5m matched paper simulation, no orders
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+DynamicUser=yes
+StateDirectory=zerbit-paired-v2
+WorkingDirectory=/opt/zerbit-paired-v2
+ExecStart=/opt/zerbit-paper/bin/node /opt/zerbit-paired-v2/paired-live.mjs
+Restart=on-failure
+RestartSec=8
+UMask=0077
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=yes
+RestrictSUIDSGID=yes
+MemoryMax=200M
+CPUQuota=40%
+Nice=5
+
+[Install]
+WantedBy=multi-user.target

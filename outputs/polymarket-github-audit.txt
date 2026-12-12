@@ -1,0 +1,400 @@
+Аудит поиска GitHub. Polymarket Bitcoin Trading Bot
+10 декабря 2026 года
+
+Все 54 результата. 53 непустых снимка, 1 пустой репозиторий. 26 проектов со звёздами. 4173 файлов с учётом одинаковых копий, 3327 уникальных Git-объектов. Из них 3747 файлов доступны в UTF-8 и прошли поиск по содержимому. Для 426 других файлов проверены тип, структура или метаданные.
+Просмотрены публичные версии веток по умолчанию по состоянию на 10 декабря 2026 года. Для каждого файла записаны путь и Git-хеш. Текст прошёл автоматический анализ, ключевые модули каждого проекта проверены по исходникам, для прочих форматов записаны признаки структуры. Сторонние программы и тесты не запускались. Не проверялись все прошлые коммиты, внешние раздачи, содержимое внешних зависимостей и фактическая производительность в live.
+
+Что стоит взять в разработку
+
+• Сигнал. Raybeneth проверяет официальный Price to Beat и применимость 60-секундного Chainlink TWAP. Binance, Coinbase или OKX могут быть признаками модели. Официальный исход берётся от Polymarket после расчёта.
+
+• Заявка на 46¢. Для maker-модели нужны размер очереди перед заявкой, реальные рыночные сделки, частичное исполнение, задержка и отмена. FrancoPetta и DeanTerrizzi дают хорошие примеры. Исторический touch цены сам по себе исполнения не подтверждает. DeanTerrizzi работает с Polymarket US, его правила рынка и комиссии не переносим.
+
+• Покупка из стакана. GeorgeFu77 моделирует объём по уровням книги и использует задержки разных источников. Учитываем средневзвешенную цену, фактическое количество и комиссию. Мнимые результаты без задержки проверяем по одному и тому же временному набору с задержкой.
+
+• Инфраструктура. У yyq7903 полезны сборщик и проверка целостности снимков. У masterputra169 и nikopalspro полезны обработка смены окна, восстановление состояния и сверка исполнений. Для новой интеграции сверяем официальный идентификатор актива, Data API v2 и PolyBolt. Для Chainlink через PolyBolt документация требует авторизацию и ключ провайдера.
+
+• Контроль. antoharemiz-design и vatupelage публикуют отрицательные результаты тестов. Сравнить 46¢ отдельно, taker отдельно и гибрид. Зафиксировать критерий входа заранее, проверить на последующей выборке, учесть задержку, минимальный объём, фактическую комиссию, долю заполнения и просадку. Сценарий «ничего не делать» показывает, оправдывает ли торговля риск.
+
+• Риск второй ноги. После двух покупок возможная выплата равна меньшему числу Up/Down долей при выплате $1 на победившую долю. Сравниваем её с суммарной фактической себестоимостью с комиссиями. До подтверждения второй покупки учитываем риск первой. Неоднозначный статус ордера сначала сверяется с журналом биржи.
+
+Что удалось проверить независимо
+
+• В двух проверенных декабрьских рынках исход сравнивает Chainlink BTC/USD TWAP за 60 секунд в начале и конце окна. Up выигрывает при равенстве. Минимальный размер 5 долей, то есть $2.30 по 46¢. Шаг цены в двух примерах различается. Комиссия taker использует feeRate=0.05 в нелинейной формуле Polymarket, maker не платит. Размер и параметры комиссии запрашиваются для конкретного рынка.
+https://gamma-api.polymarket.com/events/slug/btc-updown-5m-1796923500
+https://gamma-api.polymarket.com/events/slug/btc-updown-5m-1796677500
+https://docs.polymarket.com/trading/fees
+
+• У пары mistkail-bots и JREREEE общий файл dense-feeds.jsonl. Независимый разбор подтвердил 161 595 корректных JSONL-записей, приблизительно 18 минут 20 секунд, 5 окон 4 июня 2026 (08:39:02–08:57:22 UTC). Записаны лучшие цены обеих сторон, но по этой короткой выборке доходность оценивать нельзя. С ноябрьско-декабрьской историей zerbit0x эти окна не пересекаются.
+• По имени zerbit0x и полному адресу кошелька совпадений в просмотренном открытом тексте нет. В общем README ботов mistkail-bots/JREREEE описана попытка повторить другой кошелёк.
+• В пяти отслеживаемых ZIP четырёх репозиториев обнаружены Windows-исполняемые файлы. Наличие PE-файла не доказывает вредоносность. Исходники и предлагаемые сборки отдельно не сопоставлены. Архивы не являются источником кода для нашего бота.
+
+Актуальные точки интеграции
+
+https://docs.polymarket.com/migrate/rtds-to-polybolt
+https://docs.polymarket.com/migrate/polymarket-v2/sdk-integrations
+https://docs.polymarket.com/migrate/data-api-v1-to-v2
+https://docs.polymarket.com/trading/place-orders
+
+Разбор всех репозиториев по звёздам GitHub
+
+bigmacman1129/crypto-ai-trading-bot · ★ 204 · 131 файлов · SPDX отсутствует в GitHub API
+Мимо задачи. Код ADAMANT для обычных криптобирж. Есть собственные модули котирования и контроля риска, но торгового тракта Polymarket в рассмотренной версии не нашёл.
+https://github.com/bigmacman1129/crypto-ai-trading-bot/tree/b72d935de454140991ea00e306d3b7a34bab20d1
+  https://github.com/bigmacman1129/crypto-ai-trading-bot/blob/b72d935de454140991ea00e306d3b7a34bab20d1/package.json
+  https://github.com/bigmacman1129/crypto-ai-trading-bot/blob/b72d935de454140991ea00e306d3b7a34bab20d1/trade/engines/riskManager.js
+
+aitradingbotspro/crypto-liquidity-ai-trading-bot · ★ 72 · 108 файлов · SPDX отсутствует в GitHub API
+Мимо задачи. Вторая версия ADAMANT. 88 файлов с теми же путями и Git-хешами, что у проекта с 204 звёздами. Полезность для наших контрактов низкая.
+https://github.com/aitradingbotspro/crypto-liquidity-ai-trading-bot/tree/3807c554dd26103d3871a67f71c3f712988c60b4
+  https://github.com/aitradingbotspro/crypto-liquidity-ai-trading-bot/blob/3807c554dd26103d3871a67f71c3f712988c60b4/package.json
+  https://github.com/aitradingbotspro/crypto-liquidity-ai-trading-bot/blob/3807c554dd26103d3871a67f71c3f712988c60b4/trade/mm_orderbook_builder.js
+
+leftamber/Polymarket-AI-Trading-Bot · ★ 42 · 67 файлов · SPDX отсутствует в GitHub API
+Идеи для архитектуры. Модули данных, риска, execution и арбитража разнесены. Бэктест генерирует рынки и моделирует исполнение вероятностью. Старый клиент CLOB и сохранение объекта настроек в JSON требуют пересмотра перед использованием.
+https://github.com/leftamber/Polymarket-AI-Trading-Bot/tree/52eae7453020ec1a52a739da78e6568efefb3492
+  https://github.com/leftamber/Polymarket-AI-Trading-Bot/blob/52eae7453020ec1a52a739da78e6568efefb3492/src/trading/ExecutionEngine.ts
+  https://github.com/leftamber/Polymarket-AI-Trading-Bot/blob/52eae7453020ec1a52a739da78e6568efefb3492/src/backtest/Backtest.ts
+  https://github.com/leftamber/Polymarket-AI-Trading-Bot/blob/52eae7453020ec1a52a739da78e6568efefb3492/src/settings/SettingsStore.ts
+  https://github.com/leftamber/Polymarket-AI-Trading-Bot/blob/52eae7453020ec1a52a739da78e6568efefb3492/package.json
+
+dearolaf/Polymarket-Crypto-5Minutes-Trading-Bot · ★ 39 · 86 файлов · SPDX отсутствует в GitHub API
+Идеи для архитектуры. Рабочая структура 5m: загрузка данных, риск, ордера, частичные исполнения, погашение. Часть заявленных режимов доступна в Premium. В коде несколько режимов определения расчётной цены, в том числе приближения по споту.
+https://github.com/dearolaf/Polymarket-Crypto-5Minutes-Trading-Bot/tree/71f529d98d1b94f63076b4b61c88a44292ff0c7d
+  https://github.com/dearolaf/Polymarket-Crypto-5Minutes-Trading-Bot/blob/71f529d98d1b94f63076b4b61c88a44292ff0c7d/README.md
+  https://github.com/dearolaf/Polymarket-Crypto-5Minutes-Trading-Bot/blob/71f529d98d1b94f63076b4b61c88a44292ff0c7d/bot.py
+  https://github.com/dearolaf/Polymarket-Crypto-5Minutes-Trading-Bot/blob/71f529d98d1b94f63076b4b61c88a44292ff0c7d/execution/polymarket_client.py
+  https://github.com/dearolaf/Polymarket-Crypto-5Minutes-Trading-Bot/blob/71f529d98d1b94f63076b4b61c88a44292ff0c7d/execution/risk_engine.py
+
+yyq7903/auto-trading · ★ 29 · 415 файлов · MIT
+Сильная база для сбора данных. Есть запись событий Chainlink и стаканов, симуляция покупки по глубине и контроль целостности выгрузок. Подключение оракула нужно сверить с PolyBolt. В документации обнаружены похожие на ключ значения и устаревшие сведения о комиссии и FAK. Готовые секреты к проекту не переносить.
+https://github.com/yyq7903/auto-trading/tree/728682a15de08844429f5cf632110a6924bc53be
+  https://github.com/yyq7903/auto-trading/blob/728682a15de08844429f5cf632110a6924bc53be/btc5m-trader/collectors/true_market_collector.py
+  https://github.com/yyq7903/auto-trading/blob/728682a15de08844429f5cf632110a6924bc53be/btc5m-trader/sim/trader.py
+  https://github.com/yyq7903/auto-trading/blob/728682a15de08844429f5cf632110a6924bc53be/webui/market_integrity.py
+
+sebbourgeois/polybtcbot · ★ 11 · 51 файлов · SPDX отсутствует в GitHub API
+Инженерный референс. 5m арбитраж задержки с сигналом по BTC, FOK и учётом риска. По типу входа ближе к taker, чем к заявкам 46¢. Клиент py-clob-client старого поколения.
+https://github.com/sebbourgeois/polybtcbot/tree/96bdaa2f19bd3a4bc9019152b8aff0e78370853d
+  https://github.com/sebbourgeois/polybtcbot/blob/96bdaa2f19bd3a4bc9019152b8aff0e78370853d/btcbot/execution.py
+  https://github.com/sebbourgeois/polybtcbot/blob/96bdaa2f19bd3a4bc9019152b8aff0e78370853d/btcbot/config.py
+  https://github.com/sebbourgeois/polybtcbot/blob/96bdaa2f19bd3a4bc9019152b8aff0e78370853d/pyproject.toml
+
+mistkail-bots/btc-5m-market-trading-bot · ★ 7 · 264 файлов · SPDX отсутствует в GitHub API
+Близкая механика и тестовые данные. Две стороны, контроль непарной позиции, заявки в стакане и taker для достройки пары. С другим репозиторием совпадают 260 из 264 файлов. Исследовательский README называет целью другой кошелёк (начинается 0xbd05), а сверка стратегии с его фактами отмечена TODO.
+https://github.com/mistkail-bots/btc-5m-market-trading-bot/tree/81eb68c1df6546b2097d8abbc490d87caa296213
+  https://github.com/mistkail-bots/btc-5m-market-trading-bot/blob/81eb68c1df6546b2097d8abbc490d87caa296213/src/strategy.ts
+  https://github.com/mistkail-bots/btc-5m-market-trading-bot/blob/81eb68c1df6546b2097d8abbc490d87caa296213/src/risk.ts
+  https://github.com/mistkail-bots/btc-5m-market-trading-bot/blob/81eb68c1df6546b2097d8abbc490d87caa296213/results/track/README.md
+  https://github.com/mistkail-bots/btc-5m-market-trading-bot/blob/81eb68c1df6546b2097d8abbc490d87caa296213/results/track/backtest.py
+
+aitradingbotspro/crypto-futures-ai-trading-bot · ★ 7 · 40 файлов · SPDX отсутствует в GitHub API
+Мимо задачи. Java и фьючерсы: funding, ликвидации и потоки бирж. Исходники не дают адаптера для наших контрактов.
+https://github.com/aitradingbotspro/crypto-futures-ai-trading-bot/tree/9e5b6ba215a90e90a60ae6a92b26ddac404935ae
+  https://github.com/aitradingbotspro/crypto-futures-ai-trading-bot/blob/9e5b6ba215a90e90a60ae6a92b26ddac404935ae/README.md
+  https://github.com/aitradingbotspro/crypto-futures-ai-trading-bot/blob/9e5b6ba215a90e90a60ae6a92b26ddac404935ae/src/main/java/com/smartmoney/monitor/ArbitrageMonitor.java
+
+JREREEE/btc-5m-market-trading-bot · ★ 6 · 264 файлов · SPDX отсутствует в GitHub API
+Близкая механика и тестовые данные. Общая реализация с mistkail-bots. Документация рабочего режима описывает post-only и FOK, исследовательский README заявляет 100% maker, а код бэктеста допускает taker для второй ноги. Для сравнения надо фиксировать конкретный режим.
+https://github.com/JREREEE/btc-5m-market-trading-bot/tree/56484ca7e5fe15e0a573ee0c232d2281e56a35e0
+  https://github.com/JREREEE/btc-5m-market-trading-bot/blob/56484ca7e5fe15e0a573ee0c232d2281e56a35e0/README.md
+  https://github.com/JREREEE/btc-5m-market-trading-bot/blob/56484ca7e5fe15e0a573ee0c232d2281e56a35e0/src/live/clob/client.ts
+  https://github.com/JREREEE/btc-5m-market-trading-bot/blob/56484ca7e5fe15e0a573ee0c232d2281e56a35e0/results/track/README.md
+  https://github.com/JREREEE/btc-5m-market-trading-bot/blob/56484ca7e5fe15e0a573ee0c232d2281e56a35e0/results/track/backtest.py
+
+solyasa/Polymarket-trading-bot-15min-BTC · ★ 6 · 23 файлов · SPDX отсутствует в GitHub API
+Проверка двух ног. 15m покупки Up и Down ниже заданной суммарной цены. Интересны лимиты и способ работы со стаканом. Для любого исполнения первой ноги нужна защита от пропуска второй. Live-конфигурацию, старый SDK и комиссии надо пересмотреть.
+https://github.com/solyasa/Polymarket-trading-bot-15min-BTC/tree/71c3460e78554839015a7fa85c46151317f8f5d9
+  https://github.com/solyasa/Polymarket-trading-bot-15min-BTC/blob/71c3460e78554839015a7fa85c46151317f8f5d9/src/simple_arb_bot.py
+  https://github.com/solyasa/Polymarket-trading-bot-15min-BTC/blob/71c3460e78554839015a7fa85c46151317f8f5d9/src/risk_manager.py
+  https://github.com/solyasa/Polymarket-trading-bot-15min-BTC/blob/71c3460e78554839015a7fa85c46151317f8f5d9/requirements.txt
+
+BenjaminTia/PolymarketTradingBot-5minuteBTC · ★ 5 · 6 файлов · MIT
+Только сигналы. MIT, компактный анализатор нескольких индикаторов, спота и Gamma. В signal.py нет отправки ордеров. Простой контрольный сигнал, если нужен для сравнения.
+https://github.com/BenjaminTia/PolymarketTradingBot-5minuteBTC/tree/5b9d04f32f2c941eb04bdfa77d814361e6bc9981
+  https://github.com/BenjaminTia/PolymarketTradingBot-5minuteBTC/blob/5b9d04f32f2c941eb04bdfa77d814361e6bc9981/signal.py
+  https://github.com/BenjaminTia/PolymarketTradingBot-5minuteBTC/blob/5b9d04f32f2c941eb04bdfa77d814361e6bc9981/README.md
+
+LegacyAung/bitcoin-up-down · ★ 5 · 78 файлов · SPDX отсутствует в GitHub API
+Частичный референс. 15m Python, отдельные сбор данных, REST-клиент, исполнитель и стратегия изменения цены. requirements.txt в UTF-16LE. Нужна проверка совместимости исполнения с актуальным протоколом.
+https://github.com/LegacyAung/bitcoin-up-down/tree/cb43fc7b38b8395b4f74850ae40b96826725b5db
+  https://github.com/LegacyAung/bitcoin-up-down/blob/cb43fc7b38b8395b4f74850ae40b96826725b5db/bot/executor.py
+  https://github.com/LegacyAung/bitcoin-up-down/blob/cb43fc7b38b8395b4f74850ae40b96826725b5db/api/clob/clob_rest.py
+  https://github.com/LegacyAung/bitcoin-up-down/blob/cb43fc7b38b8395b4f74850ae40b96826725b5db/strategies/price_change/price_change.py
+
+kmjjjj/polymarket-arbitrage-bot-btc-sol-15m · ★ 5 · 12 файлов · SPDX отсутствует в GitHub API
+Архив с неизвестной сборкой. В дереве есть Rust-код для BTC/SOL 15m. Два предлагаемых ZIP содержат Windows-исполняемые файлы. Происхождение и соответствие сборок исходникам не подтверждены.
+https://github.com/kmjjjj/polymarket-arbitrage-bot-btc-sol-15m/tree/46b3aa66a1d149689a589e09274daf399f220372
+  https://github.com/kmjjjj/polymarket-arbitrage-bot-btc-sol-15m/blob/46b3aa66a1d149689a589e09274daf399f220372/src/trader.rs
+  https://github.com/kmjjjj/polymarket-arbitrage-bot-btc-sol-15m/blob/46b3aa66a1d149689a589e09274daf399f220372/Cargo.toml
+
+jahanzaib-codes/polymarket-prediction-arbitrage-bot · ★ 3 · 8 файлов · SPDX отсутствует в GitHub API
+Заглушка исполнения. Сканер и описание расчёта пары есть. Исполнитель возвращает строку, изображающую хеш успешной транзакции. Такой результат нельзя считать подтверждением реальной сделки.
+https://github.com/jahanzaib-codes/polymarket-prediction-arbitrage-bot/tree/0a3907d30ee35d05dfa03606988a82871cc60ea8
+  https://github.com/jahanzaib-codes/polymarket-prediction-arbitrage-bot/blob/0a3907d30ee35d05dfa03606988a82871cc60ea8/scanner.py
+  https://github.com/jahanzaib-codes/polymarket-prediction-arbitrage-bot/blob/0a3907d30ee35d05dfa03606988a82871cc60ea8/executor.py
+
+haoo99/Polymarket-Kalshi-Arbitrage-Bot · ★ 3 · 17 файлов · SPDX отсутствует в GitHub API
+Архив с неизвестной сборкой. Видимый TS-код ищет перекос между Polymarket и Kalshi. ZIP, предлагаемый как готовый бот, содержит Windows-программу и библиотеку. Происхождение сборки не подтверждено. Стратегия требует второй площадки.
+https://github.com/haoo99/Polymarket-Kalshi-Arbitrage-Bot/tree/6b2ca369400ad69318e1c0f7302f8e20a720a4db
+  https://github.com/haoo99/Polymarket-Kalshi-Arbitrage-Bot/blob/6b2ca369400ad69318e1c0f7302f8e20a720a4db/src/core/arbitrage.ts
+  https://github.com/haoo99/Polymarket-Kalshi-Arbitrage-Bot/blob/6b2ca369400ad69318e1c0f7302f8e20a720a4db/package.json
+
+masterputra169/polymarket-btc-15-minutes · ★ 2 · 796 файлов · MIT
+Сильная база для инфраструктуры. Детальные потоки BTC и CLOB, контроль свежести, журнал и обработка сбоев. Основная стратегия и отчёты относятся к 15m. Сверка журнала в изученном коммите всё ещё обращается к старому /activity с offset. Идею сверки можно взять, реализацию пагинации нужно заменить.
+https://github.com/masterputra169/polymarket-btc-15-minutes/tree/5e3ad9b9ccd49515e45f2f134bbea3fd7856ce0e
+  https://github.com/masterputra169/polymarket-btc-15-minutes/blob/5e3ad9b9ccd49515e45f2f134bbea3fd7856ce0e/bot/src/streams/polyboltWs.ts
+  https://github.com/masterputra169/polymarket-btc-15-minutes/blob/5e3ad9b9ccd49515e45f2f134bbea3fd7856ce0e/bot/src/streams/clobWs.ts
+  https://github.com/masterputra169/polymarket-btc-15-minutes/blob/5e3ad9b9ccd49515e45f2f134bbea3fd7856ce0e/bot/src/trading/journalReconciler.ts
+  https://github.com/masterputra169/polymarket-btc-15-minutes/blob/5e3ad9b9ccd49515e45f2f134bbea3fd7856ce0e/README.md
+
+victor0x080/polymarket-trading-bot-sports-bitcoin-5min-15min-1hour-weather-market · ★ 2 · 1 файлов · SPDX отсутствует в GitHub API
+Описание без исходников. Единственный файл — README с описанием торгового агента. Сигнал, тесты и исполнение проверить по дереву нельзя.
+https://github.com/victor0x080/polymarket-trading-bot-sports-bitcoin-5min-15min-1hour-weather-market/tree/2099f3152570e65effc7a1c9510164677ecdc73e
+  https://github.com/victor0x080/polymarket-trading-bot-sports-bitcoin-5min-15min-1hour-weather-market/blob/2099f3152570e65effc7a1c9510164677ecdc73e/README.md
+
+jinwovo/polymarket-btc-updown-jury-bot · ★ 2 · 118 файлов · MIT
+Референс записи и проверки входа. MIT. Многоисточниковый сборщик, запись стакана, симуляторы и проверка минимальной ожидаемой доходности. В trade_gate есть упрощённая поправка на комиссию и спред. Для нашего рынка плату следует считать для каждого фактического исполнения.
+https://github.com/jinwovo/polymarket-btc-updown-jury-bot/tree/c7f92b7b728154f7d880a2bb10cdea10f3fce637
+  https://github.com/jinwovo/polymarket-btc-updown-jury-bot/blob/c7f92b7b728154f7d880a2bb10cdea10f3fce637/data_collector.py
+  https://github.com/jinwovo/polymarket-btc-updown-jury-bot/blob/c7f92b7b728154f7d880a2bb10cdea10f3fce637/trade_gate.py
+  https://github.com/jinwovo/polymarket-btc-updown-jury-bot/blob/c7f92b7b728154f7d880a2bb10cdea10f3fce637/dashboard_server.py
+
+jesuschelbezmaski7/polymarket-trading-bot-desktop-crypto · ★ 2 · 2 файлов · SPDX отсутствует в GitHub API
+Описание и ссылка. В дереве два файла и нет реализующего торговлю кода. Есть ссылка на внешнюю раздачу. Проект не даёт проверяемой реализации.
+https://github.com/jesuschelbezmaski7/polymarket-trading-bot-desktop-crypto/tree/9e7b4a834868a3b0388af10b24012bbddd22b105
+
+BillyDyball/polymarket-trading-bot · ★ 1 · 4 файлов · SPDX отсутствует в GitHub API
+Минимальный пример. Активный 5m рынок из Gamma и цикл покупки по 5¢ с продажей по 6¢. Это другая стратегия. Пример полезен для понимания поиска окна, но не как готовый исполнитель.
+https://github.com/BillyDyball/polymarket-trading-bot/tree/dd0f6e9a843f3354e74ee79f92896e14c3a13345
+  https://github.com/BillyDyball/polymarket-trading-bot/blob/dd0f6e9a843f3354e74ee79f92896e14c3a13345/polymarket_btc_trader.py
+
+raybeneth/polymarket-btc-5m-bot · ★ 1 · 84 файлов · SPDX отсутствует в GitHub API
+Сильная база для сигнала. Точно определяет поддерживаемые условия расчёта, проверяет 60s TWAP и Price to Beat, блокирует вход при плохих данных. Есть расчёт модельной вероятности и предел цены покупки. Режим paper упрощает исполнение, а параметры модели надо подтверждать на новых данных.
+https://github.com/raybeneth/polymarket-btc-5m-bot/tree/4f74517104fba229ef89f218a0c4a6793c54e58a
+  https://github.com/raybeneth/polymarket-btc-5m-bot/blob/4f74517104fba229ef89f218a0c4a6793c54e58a/filters/settlement.py
+  https://github.com/raybeneth/polymarket-btc-5m-bot/blob/4f74517104fba229ef89f218a0c4a6793c54e58a/filters/fair_value.py
+  https://github.com/raybeneth/polymarket-btc-5m-bot/blob/4f74517104fba229ef89f218a0c4a6793c54e58a/execution/order_manager.py
+  https://github.com/raybeneth/polymarket-btc-5m-bot/blob/4f74517104fba229ef89f218a0c4a6793c54e58a/tests/test_risk_improvements.py
+
+TheOneWhoBurns/btc-updown-bot · ★ 1 · 37 файлов · SPDX отсутствует в GitHub API
+Разбор ошибок. Автор описывает расхождение paper и live из-за ложных исполнений, отбора убыточных лимитов и несовпадения спота с расчётом. В дереве есть посторонние экспериментальные скрипты, поэтому запуск всего пакета не рекомендую.
+https://github.com/TheOneWhoBurns/btc-updown-bot/tree/980d33ae47dc7303dbafd55d67e82637ad59f5e4
+  https://github.com/TheOneWhoBurns/btc-updown-bot/blob/980d33ae47dc7303dbafd55d67e82637ad59f5e4/README.md
+  https://github.com/TheOneWhoBurns/btc-updown-bot/blob/980d33ae47dc7303dbafd55d67e82637ad59f5e4/live_trader.py
+  https://github.com/TheOneWhoBurns/btc-updown-bot/blob/980d33ae47dc7303dbafd55d67e82637ad59f5e4/backtest_v6.py
+
+Polytutor-AI-Labs/polymarket-5min-btc-Jev-trading-bot · ★ 1 · 45 файлов · SPDX отсутствует в GitHub API
+Смена окна и журнал. Запрашивает решение у сторонней модели, максимум одна покупка на окно. Есть dry-run и отдельный исполнитель. Число confidence от LLM требует проверки калибровки и задержки.
+https://github.com/Polytutor-AI-Labs/polymarket-5min-btc-Jev-trading-bot/tree/0294a6f0648d0d418b620649ab66480af9b92af4
+  https://github.com/Polytutor-AI-Labs/polymarket-5min-btc-Jev-trading-bot/blob/0294a6f0648d0d418b620649ab66480af9b92af4/README.md
+  https://github.com/Polytutor-AI-Labs/polymarket-5min-btc-Jev-trading-bot/blob/0294a6f0648d0d418b620649ab66480af9b92af4/src/broker/live.ts
+  https://github.com/Polytutor-AI-Labs/polymarket-5min-btc-Jev-trading-bot/blob/0294a6f0648d0d418b620649ab66480af9b92af4/src/adapters/polymarket/wire.ts
+
+raniisometric491/polymarket-kalshi-arbitrage-bot · ★ 1 · 28 файлов · SPDX отсутствует в GitHub API
+Архив с неизвестной сборкой. TS-код для Polymarket и Kalshi с похожими модулями у WSOL12. Предлагаемый ZIP содержит Windows-программу. Связь исполняемого файла с исходниками не подтверждена.
+https://github.com/raniisometric491/polymarket-kalshi-arbitrage-bot/tree/ff8827130b7b6ad505e828086a9800c4005842f3
+  https://github.com/raniisometric491/polymarket-kalshi-arbitrage-bot/blob/ff8827130b7b6ad505e828086a9800c4005842f3/src/arb.ts
+  https://github.com/raniisometric491/polymarket-kalshi-arbitrage-bot/blob/ff8827130b7b6ad505e828086a9800c4005842f3/src/polymarket-order.ts
+
+stormitwark656net/tradingbot · ★ 1 · 3 файлов · NOASSERTION
+Исключить из проекта. README рекламирует иной контур торговли с внешним файлом и подключением кошелька. Проверяемого кода BTC Up/Down не найдено.
+https://github.com/stormitwark656net/tradingbot/tree/9717971a6ef179163d5e9cc3b0fc2d4ea497d52e
+
+s4nkar/polybot-v1 · ★ 1 · 40 файлов · SPDX отсутствует в GitHub API
+Два отличающихся сигнала. Один бот покупает в диапазоне 28–30¢ и пытается выйти по цели или стопу. Другой открывает позицию под конец по Chainlink и держит до расчёта. Есть отдельный клиент, но настройки и модели исполнения требуют своих тестов.
+https://github.com/s4nkar/polybot-v1/tree/677fb9d5b7d172df72bb9549a35e4cfd940f7964
+  https://github.com/s4nkar/polybot-v1/blob/677fb9d5b7d172df72bb9549a35e4cfd940f7964/backend/bots/bot1.py
+  https://github.com/s4nkar/polybot-v1/blob/677fb9d5b7d172df72bb9549a35e4cfd940f7964/backend/bots/bot2.py
+  https://github.com/s4nkar/polybot-v1/blob/677fb9d5b7d172df72bb9549a35e4cfd940f7964/backend/services/polymarket_v2.py
+
+nikopalspro/polymarket-trade-engine · ★ 0 · 73 файлов · MIT
+Сильная база для движка. MIT. Полезна структура цикла окна, отделение стратегий, рисков и ордеров, тесты жизненного цикла. Демонстрационные входы и сценарии восстановления нужно привязать к нашей модели и версии API.
+https://github.com/nikopalspro/polymarket-trade-engine/tree/cca94812917326374f56a8b1b6bb931000220c34
+  https://github.com/nikopalspro/polymarket-trade-engine/blob/cca94812917326374f56a8b1b6bb931000220c34/engine/market-lifecycle.ts
+  https://github.com/nikopalspro/polymarket-trade-engine/blob/cca94812917326374f56a8b1b6bb931000220c34/engine/client.ts
+  https://github.com/nikopalspro/polymarket-trade-engine/blob/cca94812917326374f56a8b1b6bb931000220c34/test/engine/market-lifecycle.test.ts
+
+FrancoPetta/polymarket-trading-bot · ★ 0 · 47 файлов · SPDX отсутствует в GitHub API
+Сильная база для симуляции maker. Симулятор ведёт очередь перед нашей заявкой и потребляет её по фактическим принтам сделок. В комментариях отмечено оптимистичное допущение для пустого уровня. Котирование включает продажи, которых не было в изученной истории zerbit0x.
+https://github.com/FrancoPetta/polymarket-trading-bot/tree/6fc121c05c1dc3273dc09112892ca5ed56f089db
+  https://github.com/FrancoPetta/polymarket-trading-bot/blob/6fc121c05c1dc3273dc09112892ca5ed56f089db/src/paperBroker.ts
+  https://github.com/FrancoPetta/polymarket-trading-bot/blob/6fc121c05c1dc3273dc09112892ca5ed56f089db/src/engine.ts
+  https://github.com/FrancoPetta/polymarket-trading-bot/blob/6fc121c05c1dc3273dc09112892ca5ed56f089db/README.md
+
+tetsuo-kato/polymarket-maker-trading · ★ 0 · 28 файлов · SPDX отсутствует в GitHub API
+Сильная база для симуляции maker. Тот же paper broker, что у FrancoPetta. Совпадают 26 файлов по пути и хешу. Полезна механика очереди и учёта запасов. Два репозитория не дают независимого подтверждения результата.
+https://github.com/tetsuo-kato/polymarket-maker-trading/tree/fe930e0558198d10f58fb29a4fb04b3b38ee3a24
+  https://github.com/tetsuo-kato/polymarket-maker-trading/blob/fe930e0558198d10f58fb29a4fb04b3b38ee3a24/src/paperBroker.ts
+  https://github.com/tetsuo-kato/polymarket-maker-trading/blob/fe930e0558198d10f58fb29a4fb04b3b38ee3a24/src/quoting.ts
+  https://github.com/tetsuo-kato/polymarket-maker-trading/blob/fe930e0558198d10f58fb29a4fb04b3b38ee3a24/README.md
+
+dineshkumarkarimajji/PolyBot · ★ 0 · 0 файлов · SPDX отсутствует в GitHub API
+Пустой репозиторий. GitHub возвращает запись с нулевым размером. Ветка main и исходники недоступны.
+https://github.com/dineshkumarkarimajji/PolyBot
+
+sed000/polymarket-btc · ★ 0 · 40 файлов · SPDX отсутствует в GitHub API
+Архитектурный референс 15m. Сканер, стакан, журнал и отдельный исполнитель. Есть генетический поиск параметров и запрос комиссии из CLOB, но параметры другой длительности и старые API не следует переносить без проверки.
+https://github.com/sed000/polymarket-btc/tree/d5a2d410cdba65f7091eb20ce6b674f3230ed89b
+  https://github.com/sed000/polymarket-btc/blob/d5a2d410cdba65f7091eb20ce6b674f3230ed89b/src/scanner.ts
+  https://github.com/sed000/polymarket-btc/blob/d5a2d410cdba65f7091eb20ce6b674f3230ed89b/src/trader.ts
+  https://github.com/sed000/polymarket-btc/blob/d5a2d410cdba65f7091eb20ce6b674f3230ed89b/src/backtest/genetic/fitness.ts
+
+sed000/polymarket-btc-1h · ★ 0 · 32 файлов · SPDX отсутствует в GitHub API
+Архитектурный референс 1h. Похожа структура с бэктестом. В исполнителе есть жёсткая константа комиссии. Калибровка и результаты часовых рынков не относятся напрямую к 5m.
+https://github.com/sed000/polymarket-btc-1h/tree/faad96fbcb8081213cb27fefbc98aa90fc0c0b6f
+  https://github.com/sed000/polymarket-btc-1h/blob/faad96fbcb8081213cb27fefbc98aa90fc0c0b6f/src/trader.ts
+  https://github.com/sed000/polymarket-btc-1h/blob/faad96fbcb8081213cb27fefbc98aa90fc0c0b6f/src/backtest/engine.ts
+
+icarloscornejo/polymarket-bot · ★ 0 · 160 файлов · SPDX отсутствует в GitHub API
+Пример разбиения приложения. 5m скальпинг к закрытию, отделение домена от источников данных и тесты. Paper-исполнитель синтетически возвращает полное исполнение на запрошенный размер, поэтому результат нуждается в более строгой модели.
+https://github.com/icarloscornejo/polymarket-bot/tree/c4a1f6e73f5fc958ad28554d80c1d049023c9a99
+  https://github.com/icarloscornejo/polymarket-bot/blob/c4a1f6e73f5fc958ad28554d80c1d049023c9a99/src/infrastructure/feeds/polymarket_clob.py
+  https://github.com/icarloscornejo/polymarket-bot/blob/c4a1f6e73f5fc958ad28554d80c1d049023c9a99/tests/integration/test_bot_runner.py
+  https://github.com/icarloscornejo/polymarket-bot/blob/c4a1f6e73f5fc958ad28554d80c1d049023c9a99/README.md
+
+CodCrazy/Polymarket-Trading-Bot-Double-Strategy- · ★ 0 · 34 файлов · SPDX отсутствует в GitHub API
+Другая гипотеза. Два процесса находят окна и покупают одно из направлений в следующем рынке по цене текущего. Есть код FOK и погашения. Связь со стратегией zerbit0x и переносимость доходности не подтверждены.
+https://github.com/CodCrazy/Polymarket-Trading-Bot-Double-Strategy-/tree/92601920a3dc0ef300055a61744db022cb1875f5
+  https://github.com/CodCrazy/Polymarket-Trading-Bot-Double-Strategy-/blob/92601920a3dc0ef300055a61744db022cb1875f5/Double%20bot/src/tradingBot.ts
+  https://github.com/CodCrazy/Polymarket-Trading-Bot-Double-Strategy-/blob/92601920a3dc0ef300055a61744db022cb1875f5/Double%20bot/src/redeem.ts
+  https://github.com/CodCrazy/Polymarket-Trading-Bot-Double-Strategy-/blob/92601920a3dc0ef300055a61744db022cb1875f5/README.md
+
+christianfabi/polymarket-arbitrage-bot · ★ 0 · 1 файлов · SPDX отсутствует в GitHub API
+Описание без исходников. В дереве только README с описанием продукта и контактами. Проверять реализацию нечего.
+https://github.com/christianfabi/polymarket-arbitrage-bot/tree/3933f8d6b102480b07f827effa3fedd8413ccc94
+  https://github.com/christianfabi/polymarket-arbitrage-bot/blob/3933f8d6b102480b07f827effa3fedd8413ccc94/README.md
+
+kipruto-hue/POLYMARKET-TRADING-BOT · ★ 0 · 39 файлов · SPDX отсутствует в GitHub API
+Идеи для риска. Новости, стратегия, отдельные риск и исполнитель, режим dry-run по умолчанию. В описании обещана высокая частота, в дереве не нашёл измерения, которое подтверждает её для нашего рынка.
+https://github.com/kipruto-hue/POLYMARKET-TRADING-BOT/tree/bad7956c55ad774d04a6e437005d3d6189f0e5c3
+  https://github.com/kipruto-hue/POLYMARKET-TRADING-BOT/blob/bad7956c55ad774d04a6e437005d3d6189f0e5c3/src/trading/risk_engine.py
+  https://github.com/kipruto-hue/POLYMARKET-TRADING-BOT/blob/bad7956c55ad774d04a6e437005d3d6189f0e5c3/src/trading/execution_engine.py
+  https://github.com/kipruto-hue/POLYMARKET-TRADING-BOT/blob/bad7956c55ad774d04a6e437005d3d6189f0e5c3/README.md
+
+WSOL12/Polymarket-Kalshi-Arbitrage-Trading-Bot-BTC · ★ 0 · 54 файлов · MIT
+Только сканер другого окна. MIT, часовой Polymarket/Kalshi, запросы и сравнение цен. Контрактные правила площадок надо сверять, нам в первую версию вторая площадка не нужна.
+https://github.com/WSOL12/Polymarket-Kalshi-Arbitrage-Trading-Bot-BTC/tree/fb13b39f1f861b62854c4330a99b222e558ad33a
+  https://github.com/WSOL12/Polymarket-Kalshi-Arbitrage-Trading-Bot-BTC/blob/fb13b39f1f861b62854c4330a99b222e558ad33a/backend/fetch_current_polymarket.py
+  https://github.com/WSOL12/Polymarket-Kalshi-Arbitrage-Trading-Bot-BTC/blob/fb13b39f1f861b62854c4330a99b222e558ad33a/README.md
+
+0xAlphaBoss/polymarket-sniper · ★ 0 · 7 файлов · SPDX отсутствует в GitHub API
+Тестовая гипотеза. Правило входа перед закрытием, paper-режим и исторический бэктест. Исторический отчёт автора не устраняет риск устаревшей котировки, задержки отправки и смены правил оракула.
+https://github.com/0xAlphaBoss/polymarket-sniper/tree/1158269592bbf74f890e092b1a0a0d4d43351163
+  https://github.com/0xAlphaBoss/polymarket-sniper/blob/1158269592bbf74f890e092b1a0a0d4d43351163/scripts/sniper_v4_final.py
+  https://github.com/0xAlphaBoss/polymarket-sniper/blob/1158269592bbf74f890e092b1a0a0d4d43351163/scripts/backtest_full_64mb.py
+  https://github.com/0xAlphaBoss/polymarket-sniper/blob/1158269592bbf74f890e092b1a0a0d4d43351163/README.md
+
+raybeneth/polymarket-btc-15m-bot · ★ 0 · 56 файлов · SPDX отсутствует в GitHub API
+Референс записи и риска 15m. Сканер, запись фич, стакан и риск. README описывает эвристическую первую фазу. Для логики оракула на наших 5m более релевантна версия того же автора с проверкой 60s TWAP.
+https://github.com/raybeneth/polymarket-btc-15m-bot/tree/ccb3760560e2e46aae2c560d981b7af9b4ed4b47
+  https://github.com/raybeneth/polymarket-btc-15m-bot/blob/ccb3760560e2e46aae2c560d981b7af9b4ed4b47/feeds/polymarket_ws.py
+  https://github.com/raybeneth/polymarket-btc-15m-bot/blob/ccb3760560e2e46aae2c560d981b7af9b4ed4b47/execution/risk.py
+  https://github.com/raybeneth/polymarket-btc-15m-bot/blob/ccb3760560e2e46aae2c560d981b7af9b4ed4b47/README.md
+
+xmotivv/btc-paper-bot · ★ 0 · 33 файлов · SPDX отсутствует в GitHub API
+Референс симулятора US. Electron с тестовым исполнением и отдельным реальным клиентом Polymarket US. Есть автообновление из Releases. Полезно сравнить книгу и брокер, API и комиссии US отличаются.
+https://github.com/xmotivv/btc-paper-bot/tree/c93338b78011f57cee75e843f18542b549126940
+  https://github.com/xmotivv/btc-paper-bot/blob/c93338b78011f57cee75e843f18542b549126940/src/core/broker.js
+  https://github.com/xmotivv/btc-paper-bot/blob/c93338b78011f57cee75e843f18542b549126940/src/core/usClient.js
+  https://github.com/xmotivv/btc-paper-bot/blob/c93338b78011f57cee75e843f18542b549126940/src/main.js
+
+alonabush/polymarket-btc-paper-trading-bot · ★ 0 · 15 файлов · SPDX отсутствует в GitHub API
+Референс тестового режима. Симуляция по книге, подгружаемая комиссия и обработка исходов. Если официальный исход не пришёл, код считает результат по Binance. Для нашего PnL нужно ждать официальный расчёт.
+https://github.com/alonabush/polymarket-btc-paper-trading-bot/tree/8efa7d414e1849e671f5f0093f69d573a978c833
+  https://github.com/alonabush/polymarket-btc-paper-trading-bot/blob/8efa7d414e1849e671f5f0093f69d573a978c833/bot/engine.py
+  https://github.com/alonabush/polymarket-btc-paper-trading-bot/blob/8efa7d414e1849e671f5f0093f69d573a978c833/bot/polymarket.py
+  https://github.com/alonabush/polymarket-btc-paper-trading-bot/blob/8efa7d414e1849e671f5f0093f69d573a978c833/bot/portfolio.py
+
+WSOL12/Polymarket-Kalshi-Arbitrage-Trading-Bot-Cross · ★ 0 · 24 файлов · SPDX отсутствует в GitHub API
+Два рынка и 15m. Арбитраж противоположных сторон при пороге суммы цен, интерфейсы двух площадок и dry-run. Два отдельных ордера оставляют риск незаполненной ноги.
+https://github.com/WSOL12/Polymarket-Kalshi-Arbitrage-Trading-Bot-Cross/tree/3fd3819929d298adbc660fb571c746bbebbe3e65
+  https://github.com/WSOL12/Polymarket-Kalshi-Arbitrage-Trading-Bot-Cross/blob/3fd3819929d298adbc660fb571c746bbebbe3e65/src/arb.ts
+  https://github.com/WSOL12/Polymarket-Kalshi-Arbitrage-Trading-Bot-Cross/blob/3fd3819929d298adbc660fb571c746bbebbe3e65/src/polymarket-order.ts
+  https://github.com/WSOL12/Polymarket-Kalshi-Arbitrage-Trading-Bot-Cross/blob/3fd3819929d298adbc660fb571c746bbebbe3e65/README.md
+
+WSOL12/Polymarket-Kalshi-Arbitrage-Trading-Bot · ★ 0 · 24 файлов · SPDX отсутствует в GitHub API
+Два рынка и 15m. Близкий к Cross вариант. Отдельные скрипты тестов ордеров и та же идея порога суммы. Требуются согласованные сроки и правила исхода на обеих площадках.
+https://github.com/WSOL12/Polymarket-Kalshi-Arbitrage-Trading-Bot/tree/9161733b7283b518a4fdcfc6e420c781d2b56c37
+  https://github.com/WSOL12/Polymarket-Kalshi-Arbitrage-Trading-Bot/blob/9161733b7283b518a4fdcfc6e420c781d2b56c37/src/arb.ts
+  https://github.com/WSOL12/Polymarket-Kalshi-Arbitrage-Trading-Bot/blob/9161733b7283b518a4fdcfc6e420c781d2b56c37/src/polymarket-order.ts
+  https://github.com/WSOL12/Polymarket-Kalshi-Arbitrage-Trading-Bot/blob/9161733b7283b518a4fdcfc6e420c781d2b56c37/README.md
+
+mikkylulz/polymarket-trading-system · ★ 0 · 31 файлов · MIT
+Контрольные сигналы. MIT. Несколько стратегий разных классов, есть спотовый momentum и 1h BTC, часть режима после убытков переведена в paper. Подходит для сравнения, а не для переноса 5m параметров.
+https://github.com/mikkylulz/polymarket-trading-system/tree/985273fd6c8e753f7b746d345c6b52759e03dfc0
+  https://github.com/mikkylulz/polymarket-trading-system/blob/985273fd6c8e753f7b746d345c6b52759e03dfc0/crypto_scanner.py
+  https://github.com/mikkylulz/polymarket-trading-system/blob/985273fd6c8e753f7b746d345c6b52759e03dfc0/btc_1h_bot.py
+  https://github.com/mikkylulz/polymarket-trading-system/blob/985273fd6c8e753f7b746d345c6b52759e03dfc0/README.md
+
+guilleDCMdev/polymarket-bot · ★ 0 · 9 файлов · MIT
+Чистая симуляция. MIT. Виртуальный портфель с несколькими финансовыми активами. Для нашей задачи нет полноценной модели очереди CLOB и подробной проверки оракула.
+https://github.com/guilleDCMdev/polymarket-bot/tree/65dc81e3e311e3e7a23d3e50aa4bcece893f9ab7
+  https://github.com/guilleDCMdev/polymarket-bot/blob/65dc81e3e311e3e7a23d3e50aa4bcece893f9ab7/src/engine.js
+  https://github.com/guilleDCMdev/polymarket-bot/blob/65dc81e3e311e3e7a23d3e50aa4bcece893f9ab7/src/prices.js
+  https://github.com/guilleDCMdev/polymarket-bot/blob/65dc81e3e311e3e7a23d3e50aa4bcece893f9ab7/README.md
+
+mikkylulz/Btc_trading_bot · ★ 0 · 55 файлов · MIT
+Сильная база для риска и теста. MIT. Post-only, проигрывание рынка, комиссии и допуск к реальной торговле после проверки paper. Бэктест использует модель прохода цены и штраф за очередь. Поток RTDS устарел, а 5m модель надо сверить с точным правилом 60s TWAP.
+https://github.com/mikkylulz/Btc_trading_bot/tree/798945b5ee0233ac4fbe1bde81be80347da506ef
+  https://github.com/mikkylulz/Btc_trading_bot/blob/798945b5ee0233ac4fbe1bde81be80347da506ef/bot/backtester.py
+  https://github.com/mikkylulz/Btc_trading_bot/blob/798945b5ee0233ac4fbe1bde81be80347da506ef/bot/execution/orders.py
+  https://github.com/mikkylulz/Btc_trading_bot/blob/798945b5ee0233ac4fbe1bde81be80347da506ef/bot/risk.py
+  https://github.com/mikkylulz/Btc_trading_bot/blob/798945b5ee0233ac4fbe1bde81be80347da506ef/tests/test_risk.py
+
+antoharemiz-design/polymarket-oracle-bot · ★ 0 · 207 файлов · MIT
+Лучший отрицательный контроль. MIT. Исследования сделки, очереди, markout, задержки и риска. Авторы не подтвердили устойчивого преимущества у розничного maker на BTC 5m. Результаты экспериментов отделены от кода запуска. Историческая ставка 0.07 отличается от 0.05 в проверенных декабрьских рынках.
+https://github.com/antoharemiz-design/polymarket-oracle-bot/tree/7be4ddcc4bc9edfc2422a261b14312d0ef925eca
+  https://github.com/antoharemiz-design/polymarket-oracle-bot/blob/7be4ddcc4bc9edfc2422a261b14312d0ef925eca/README.md
+  https://github.com/antoharemiz-design/polymarket-oracle-bot/blob/7be4ddcc4bc9edfc2422a261b14312d0ef925eca/research/06_maker_inventory.md
+  https://github.com/antoharemiz-design/polymarket-oracle-bot/blob/7be4ddcc4bc9edfc2422a261b14312d0ef925eca/polybot/risk.py
+
+JackSmack1971/polymarket-bot · ★ 0 · 105 файлов · MIT
+Только прогнозирование. MIT. Терминал с LLM, новостями и журналом прогнозов. Интересен учёт качества прогноза, торговый тракт для нашей задачи не найден.
+https://github.com/JackSmack1971/polymarket-bot/tree/96ddfbd1a2457aef7e8a8c530eb9adeac727b63e
+  https://github.com/JackSmack1971/polymarket-bot/blob/96ddfbd1a2457aef7e8a8c530eb9adeac727b63e/README.md
+  https://github.com/JackSmack1971/polymarket-bot/blob/96ddfbd1a2457aef7e8a8c530eb9adeac727b63e/src/services/evaluation_service.py
+
+GeorgeFu77/botsim · ★ 0 · 70 файлов · SPDX отсутствует в GitHub API
+Сильная база для taker-симуляции. 5m, раздельные задержки потоков и ордеров, исполнение по уровням книги, явный контрольный сценарий. Авторы показывают ухудшение результатов после введения трения. Live executor в изученном коммите инертен.
+https://github.com/GeorgeFu77/botsim/tree/7ba20b834cde6408e158c9346da6b54accb93194
+  https://github.com/GeorgeFu77/botsim/blob/7ba20b834cde6408e158c9346da6b54accb93194/src/engine/simulator.js
+  https://github.com/GeorgeFu77/botsim/blob/7ba20b834cde6408e158c9346da6b54accb93194/src/engine/fillModel.js
+  https://github.com/GeorgeFu77/botsim/blob/7ba20b834cde6408e158c9346da6b54accb93194/PAPER.md
+  https://github.com/GeorgeFu77/botsim/blob/7ba20b834cde6408e158c9346da6b54accb93194/src/live/executor.js
+
+vatupelage/polymarket-predictor · ★ 0 · 140 файлов · SPDX отсутствует в GitHub API
+Сильная база для контроля второй ноги. 5m/15m. В исследовании направленные стратегии около нуля или ниже после комиссий. Исполнитель сверяет неопределённые ответы и останавливается после пропуска второй ноги. Полезен дизайн защиты, доходность и ставки комиссии переносить нельзя.
+https://github.com/vatupelage/polymarket-predictor/tree/51914bf4b8e663d81edc68028033a5ec0b1b8a04
+  https://github.com/vatupelage/polymarket-predictor/blob/51914bf4b8e663d81edc68028033a5ec0b1b8a04/live_trader/arb_executor.py
+  https://github.com/vatupelage/polymarket-predictor/blob/51914bf4b8e663d81edc68028033a5ec0b1b8a04/test_arb_unwind_halt.py
+  https://github.com/vatupelage/polymarket-predictor/blob/51914bf4b8e663d81edc68028033a5ec0b1b8a04/README.md
+
+DeanTerrizzi/poly-btc-research-bot · ★ 0 · 103 файлов · SPDX отсутствует в GitHub API
+Сильная база для очереди и сверки. Polymarket US. Явно моделирует очередь, принты, задержку отмены и цену исполнения после задержки. Хороший ориентир для тестов, но у US отличается индекс и комиссии. Авторы не показали устойчивого преимущества после издержек.
+https://github.com/DeanTerrizzi/poly-btc-research-bot/tree/7cd41b781ee8fa7f21a6b2e12b6c88df30ce2e6c
+  https://github.com/DeanTerrizzi/poly-btc-research-bot/blob/7cd41b781ee8fa7f21a6b2e12b6c88df30ce2e6c/src/polybtc/making.py
+  https://github.com/DeanTerrizzi/poly-btc-research-bot/blob/7cd41b781ee8fa7f21a6b2e12b6c88df30ce2e6c/src/polybtc/paper.py
+  https://github.com/DeanTerrizzi/poly-btc-research-bot/blob/7cd41b781ee8fa7f21a6b2e12b6c88df30ce2e6c/README.md
+
+nalimmm/polymarket-arbitrage · ★ 0 · 27 файлов · SPDX отсутствует в GitHub API
+Тестовая модель для 1h. Цифровой опцион и грубый расчёт цены, исторический режим предполагает спред и глубину. Полезен как пример разделения исторических данных и replay, а не как проверка сделок на 5m.
+https://github.com/nalimmm/polymarket-arbitrage/tree/f9106e25120ebbbf6cb7261945b5953ea036adc7
+  https://github.com/nalimmm/polymarket-arbitrage/blob/f9106e25120ebbbf6cb7261945b5953ea036adc7/polymarket_bot_v2/run_backtest.py
+  https://github.com/nalimmm/polymarket-arbitrage/blob/f9106e25120ebbbf6cb7261945b5953ea036adc7/polymarket_bot_v2/bot/execution/broker.py
+
+reeceway/kalshi-hourly-btc-signal-generator · ★ 0 · 29 файлов · SPDX отсутствует в GitHub API
+Мимо рынка по умолчанию. Основная ветка сценария ориентирована на часовые BTC-сигналы Kalshi. В дереве есть прежний Polymarket 15m и старый поток Chainlink. Для нашего бота только сравнительный материал.
+https://github.com/reeceway/kalshi-hourly-btc-signal-generator/tree/f2dc8ed6c261fd08dfcc3f4f8a634e67b4b3e156
+  https://github.com/reeceway/kalshi-hourly-btc-signal-generator/blob/f2dc8ed6c261fd08dfcc3f4f8a634e67b4b3e156/src/index-kalshi.js
+  https://github.com/reeceway/kalshi-hourly-btc-signal-generator/blob/f2dc8ed6c261fd08dfcc3f4f8a634e67b4b3e156/src/data/polymarket.js
+  https://github.com/reeceway/kalshi-hourly-btc-signal-generator/blob/f2dc8ed6c261fd08dfcc3f4f8a634e67b4b3e156/README.md
+
+quickya/LockForge-Polymarket-BTC-Dump-and-Hedge-Lock-Profit-Trading-Bot-5m-15m-1h · ★ 0 · 2 файлов · SPDX отсутствует в GitHub API
+Архив с неизвестной сборкой. Два файла в дереве: README и ZIP. ZIP содержит Windows-программу. Доступного исходника торговой стратегии в изученной ветке нет.
+https://github.com/quickya/LockForge-Polymarket-BTC-Dump-and-Hedge-Lock-Profit-Trading-Bot-5m-15m-1h/tree/aed9e2fd4f401b4a728ed0c3e761318e0bca24db
+
+Проверка границ выдачи
+
+https://github.com/search?q=polymarket+bitcoin+trading+bot&type=repositories
+https://api.github.com/search/repositories?q=polymarket+bitcoin+trading+bot&per_page=100

@@ -1,0 +1,41 @@
+{
+  "mode": "paper_only",
+  "version": "cheap-bounce-15-v1+maker",
+  "startCash": 4114000000,
+  "cash": 4106627762,
+  "realized": 11815822,
+  "peak": 4496976227,
+  "drawdown": 785749783,
+  "fees": 484629077,
+  "spend": 14217233378,
+  "fillCount": 1787,
+  "marketsSettled": 452,
+  "wins": 179,
+  "attempts": 2176,
+  "kindFills": {
+    "opening": 423,
+    "addition": 1319,
+    "maker": 45
+  },
+  "positions": {
+    "0x01319f9a6319f66e00f90cb1c0c9982395000000000000000000000000000000": {
+      "start": 1797110100,
+      "slug": "btc-updown-5m-1797110100",
+      "cost": 19188060,
+      "shares": [
+        0,
+        72861364
+      ],
+      "kind": {
+        "opening": 1,
+        "addition": 1
+      },
+      "lastAdd": 165
+    }
+  },
+  "startedAt": 1796926752574,
+  "endsAt": 1798136352574,
+  "lastMarket": "btc-updown-5m-1797110100",
+  "serial": 2239,
+  "phase": "collecting"
+}

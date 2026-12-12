@@ -1,0 +1,1896 @@
+FULL TEXTS OF THE CURATED X POSTS, THREADS AND X ARTICLES
+Polymarket Up/Down trading bots (5m / 15m / hourly), collected Dec 11, 2026.
+
+What is inside
+- Items 1-29 are the 29 curated X items from the Russian guide page, in the order of the page table.
+- Item 30 is the @PolymarketDevs follow-up (Nov 16) that the guide cites in its mechanics table; it is also listed in notes.md.
+- Every post is given in full, verbatim, as returned by the X API: long posts use the full long-post text, X Articles use the full article text. Nothing is summarized or shortened.
+- Only HTML entities are decoded (&gt; &lt; &amp; -> > < &).
+- Links appear as X's shortened t.co links, exactly as in the original text. Where the API gave the real destination, it is listed under "Links in this item" (media links omitted).
+- Author follow-up replies that continue the post (self-thread) are included under the item.
+- Quoted posts are added after the item when they carry extra content. Two of them are X Articles that the post itself points to ("Full arbitrage bot guide attached below" / quoted article).
+- Dates are UTC. Metrics are likes / bookmarks / views at fetch time on Dec 11, 2026.
+
+
+=====================================================================
+=== [1/30] @PolymarketDevs | 2026-12-09 | 67 likes / 74 bookmarks / 11,167 views | https://x.com/PolymarketDevs/status/2130698594223271951 ===
+=====================================================================
+CLOB API updates: crypto taker delay, order book hash and approvals
+
+Dec 18, 10:00–11:00am ET (15:00–16:00 UTC): crypto taker delay drops to 100ms
+
+- Crypto markets launch on NEX with the current 150ms taker delay. We plan to lower it to 100ms during the Dec 18 maintenance window.
+
+Dec 29, 10:00–11:00am ET (15:00–16:00 UTC): order book hash and partial approvals
+
+- Order book hash becomes an empty string: The hash field on WebSocket book and price_change messages will be an empty string. This keeps the feed fast as volume grows. The field stays in the payload, and NEX keeps populating it until then. If you verify the book hash today, switch to epoch and seq to detect missed updates. They go live with the NEX launch on Dec 14, so you have until Dec 29 to move over. The latest unified SDKs already support this.
+
+- Only maximum pUSD approvals will be accepted: Partial pUSD allowances are supported at launch, but from Dec 29 only the maximum allowance will be accepted. Orders from wallets with a partial allowance will be rejected for insufficient allowance, even if the allowance covers the order.
+
+Changelog: https://t.co/0JPidGIRQv
+
+[Links in this item: https://docs.polymarket.com/changelog/predictions#dec-9-2026]
+
+
+=====================================================================
+=== [2/30] @devjoshstevens | 2026-12-02 | 554 likes / 178 bookmarks / 121,912 views | https://x.com/devjoshstevens/status/2128127422692196501 ===
+=====================================================================
+In August, we said the old CLOB couldn't be saved, so we rewrote it from scratch in Rust 🦀. Less than 4 months later, it's going live.
+
+If you've traded on Polymarket, you've felt the old CLOB. Slow fills, laggy cancels, random spikes. We felt it too, and we hated it as much as you did.
+
+Nex, our new Rust exchange for Polymarket DeFi, goes to prod on Mon 14th December, 01:00-03:00 AM ET.
+
+E2E from the sandbox at p99: place order 1,392ms → 6.8ms (204x faster), cancel 716ms → 3.9ms (183x faster). At p99.9: place 2,167ms → 9.8ms (221x faster), cancel 1,815ms → 5.6ms (324x faster). 450 market makers and traders have already hammered the sandbox; one pushed 30k orders in a single second without latency moving.
+
+10x more throughput, deterministic matching, and no more random 2s spikes. This is the foundation for everything we build next.
+
+How the release works:
+
+- Trading pauses for those 2 hours.
+- It reopens in close-only mode for 5 minutes, then trading resumes.
+- No breaking changes. If you trade via the API, you don't need to change anything. UI users get the new speed and reliability automatically.
+
+For the first month, we've booked 1-hour maintenance windows so we can ship anything we need with notice. We won't use them if we don't need them:
+
+- Tue 15th + Fri 18th Dec, 10:00-11:00 AM ET
+- Mon 21st + Wed 23rd Dec, 10:00-11:00 AM ET
+- Tue 29th Dec, 10:00-11:00 AM ET
+
+Huge shoutout to the team, who've been heads down on this since August. Really proud of this one 👏
+
+We said we couldn't wait to throw away the old CLOB. 14th December, it's going in the bin 🦀
+
+
+=====================================================================
+=== [3/30] @devjoshstevens | 2026-11-13 | 750 likes / 256 bookmarks / 162,700 views | https://x.com/devjoshstevens/status/2121241806469796103 ===
+=====================================================================
+At the end of August, I said our Polymarket DeFi CLOB couldn't be saved, and we were rewriting it from scratch in Rust 🦀
+
+Today I'm excited to announce Nex, our new exchange built from the ground up.
+
+We've been sprinting on it since August. A Nex instance has been running in shadow mode on production traffic for the last week, side by side with the current exchange. It mirrors every order the current exchange gets, so we can measure latency, stability under load, and validate matching correctness against live production flow.
+
+The numbers below are internal exchange timings, not e2e (those are coming soon), but we wanted to show how big the difference is.
+
+p99 current CLOB → Nex:
+
+- Place order: 1.55s → 3.76ms (412x faster)
+- Cancel orders: 627.92ms → 3.20ms (196x faster)
+- Cancel market orders: 810.16ms → 5.14ms (158x faster)
+- Cancel all*:
+↳ Response (current CLOB) vs complete (Nex): 35.70ms → 3.14ms (11x faster)
+↳ Full cancel all: ~636ms-2.04s → 3.14ms (~200-650x faster)
+
+p95 current CLOB → Nex:
+
+- Place order: 341.84ms → 1.59ms (215x faster)
+- Cancel orders: 78.22ms → 1.58ms (50x faster)
+- Cancel market orders: 84.89ms → 2.27ms (37x faster)
+- Cancel all*:
+↳ Response (current CLOB) vs complete (Nex): 6.20ms → 1.58ms (4x faster)
+↳ Full cancel all: ~606ms-2.01s → 1.58ms (~380-1,270x faster)
+
+*Cancel all: the current CLOB responds immediately and cancels in the background, so when you get the response, your orders aren't cancelled yet. Nex responds only after everything is actually cancelled. Full cancel all on the current CLOB depends on how many orders you have, but it usually adds another 600ms-2s.
+
+We also rewrote our WebSockets in Rust. This is the feed you see the market through: book changes, price moves, your fills. Fall behind it, and you're trading on old prices, and your quotes get picked off.
+
+- Write latency p99: 44.5-88.1ms → 0.099ms (~449-889x faster)
+- Slow readers/sec: 48.7-75.6 → 0.01 (~4,870-7,560x fewer, basically 0)
+
+Scale: The current CLOB in stable state can handle 10k commands/s with 15k bursts → Nex can handle 100k commands/s with 150k bursts. 10x more, and with a few optimisations we can get to 200k commands/s with 250k bursts; with more low-level core changes, we can get to 1M commands/s over the next year. Not needed yet, but the headroom is there.
+
+Startup time: 5 mins → 15s (20x faster)
+
+The old CLOB had many race conditions and wasn't deterministic. Nex is deterministic by design and removes the race conditions in the old CLOB.
+
+We also skipped some easy wins for launch to get this out faster that could make p95 and p99 another 5x faster, and we'll start work on that in Q1 next year to keep pushing these numbers down.
+
+We wanted to build this without any breaking changes for MMs or builders; Nex has no breaking changes to requests or responses, so we just need to swap out the binary on our side and it will go live.
+
+We want everyone to be on this journey with us, with the ability to relay feedback and test it against the existing CLOB, so we've opened a Nex Sandbox. Fill out the form and test it yourself: https://t.co/tmJzI8yH4w
+
+We'll run 4 weeks of shadow mode on production traffic to make sure everything is perfect, then if everything is good, we will go live mid-December. We can roll out WebSocket improvements without the full exchange, so we may do that sooner.
+
+We've been rebuilding every system around the exchange for months, and we've seen huge benefits, but the exchange is the heart of Polymarket DeFi. Nex fixes most of the pain traders have had.
+
+Really proud of the team on this one.
+
+Make Polymarket fast, finally. It's coming.
+
+[Links in this item: https://twitter.com/devjoshstevens/status/2094507962135892442 , https://docs.polymarket.com/nex]
+
+----- Quoted post: @devjoshstevens | 2026-08-31 | https://x.com/devjoshstevens/status/2094507962135892442 -----
+Honest post: the Polymarket DeFi CLOB is full of tech debt. It grew fast, got hacked together, and most of the team inherited it that way. Since joining and building out the team, we have scaled it 10x and made it 3x faster, but it’s not enough; the core foundations of how it’s been built are wrong in almost every way. You try to fix one thing, and another thing goes wrong; the conclusion now is that the codebase can’t be saved long-term.
+
+The exchange is the heart of Polymarket; everything runs through it. If we want to be the best exchange in the world, it must be fast, stable, and scalable. We can’t keep patching the old one, where these core foundations are generally missing throughout, so we’re rewriting it from scratch in Rust.
+
+Early numbers: 10-20x faster on p99 than today, 200,000 orders per second (15x what we have now, with room to reach 400,000+), and stability under load. This will put us faster than most exchanges, including CEXs.
+
+Building it in Rust gives us memory safety with no garbage collector. No GC means no random pauses and no random latency spikes; the tail latency in the benchmarks is the tail latency you get in production, alongside a strict compiler that enforces correctness up front. Data races and memory corruption (the bugs that take exchanges down) can’t exist in the first place.
+
+Polymarket has to take it seriously that we are an exchange; this is people’s money, not a joke. To succeed, we have to fix this; otherwise, we will fail. It’s as simple as that. I joined to build the best software in the world, not to maintain some of the worst, and I will do everything I can to make Polymarket a serious exchange.
+
+We are aiming to have the exchange ready sometime in Q4 (mid to end). I'll communicate progress as we go so you all know the status. Breaking changes will be minimal for all integrators and will be communicated in advance. We will maintain the existing CLOB and keep trying to improve it as we build this side by side. We can’t wait to throw away the existing CLOB; we dislike it as much as you all do.
+
+Make Polymarket fast, finally.
+
+
+=====================================================================
+=== [4/30] @PolymarketDevs | 2026-11-12 | 51 likes / 32 bookmarks / 9,477 views | https://x.com/PolymarketDevs/status/2121003114245620053 ===
+=====================================================================
+On November 18, 1-hour and daily crypto Up/Down markets will move from Binance to Chainlink for pricing and resolution, aligning with our 5-minute, 15-minute, and 4-hour markets.
+
+If you trade these markets, update your systems to use the corresponding Chainlink USD TWAP-60s feeds. Prices are available through PolyBolt or directly from Chainlink. 
+
+Request a free Chainlink API key: https://t.co/EBKfc7Ubvs
+
+The exact cutover time and new market links will be shared ahead of the migration.
+
+[Links in this item: https://institutional.polymarket.com/request-chainlink-api-key]
+
+
+=====================================================================
+=== [5/30] @0xSurferX | 2026-12-06 | 68 likes / 110 bookmarks / 33,025 views | https://x.com/0xSurferX/status/2129593585817243716 ===
+=====================================================================
+Polymarket shipped a balance patch on Nov 20.
+
+Here's what it did to arbitrage bots:
+
+(must read for every developer)
+
+BUFFS
+
+> crypto (except BTC 5m/15m): taker fee 0.07 → 0.01
+
+> BTC 5m/15m: 0.07 → 0.05, max fee per 100 sh $1.75 → $1.25
+
+> economics, culture, weather: 0.05 → 0.01
+
+> non-election politics, mentions: 0.04 → 0.01
+
+> new Onyx taker tier, 60% rebate at $75M+
+
+NERFS
+
+> maker rebates: daily pools of 15-25% replaced by tiers of 3/7/10/15%, zero under $200K
+
+> Bronze and Silver taker rebates removed
+
+> Gold/Platinum/Diamond cut to 10/25/40%
+
+> elections, finance, tech: 0.04 → 0.05
+
+What it means for a 3¢ YES + NO pair bought as taker:
+
+before: fees 3.50¢, net -0.50¢
+BTC 15m now: fees 2.50¢, net +0.50¢
+other crypto now: fees 0.50¢, net +2.50¢
+
+Meta shifted.
+
+Arbs that were fee-negative on ETH/SOL up-down are positive now. Small makers lost their rebate entirely.
+
+Also: WebSocket v2 connections now close after 24h.
+
+If your bot doesn't reconnect, it's already blind.
+
+Full arbitrage bot guide attached below.
+
+[Links in this item: https://twitter.com/0xSurferX/status/2119025373241327652]
+
+----- Quoted post: @0xSurferX | 2026-11-07 | https://x.com/0xSurferX/status/2119025373241327652 | X ARTICLE -----
+ARTICLE TITLE: $10,000 per month on Polymarket arbitrage (YES + NO < $1 full guide)
+There are only a few people in the world making money on Polymarket arb.
+
+All of them set up different bots once and now just watch them work 24/7.
+
+I am one of them and today i'll show you how Yes+No under $1 actually works, why most bots lose money on it anyway, and how to be the one who doesn't.
+Quick background on why i'm writing this.
+I've been running arbitrage on Polymarket for over half a year now, across several wallets, and i'm in the top 0.3% of bots by net profit on this.
+I post about it every single day. 
+Different wallets, real reviews, on-chain proof, the whole thing.
+I also built a Telegram alert bot that detects live arbitrage opportunities on Polymarket in real time, so you can just watch the mispricings show up as they happen instead of hunting for them yourself.
+ 
+This article is the full technical breakdown of the niche. How the arb works, why these mispriced markets exist in such volume, why most people building bots lose money on it, and the exact things, limit orders, maker vs taker fees, that decide whether you print or bleed.
+Nothing held back.
+Let's get into it.
+1. What the arb actually is
+Every binary market on Polymarket has two sides, Yes and No.
+At resolution, one side pays exactly $1 and the other pays exactly $0. Always.
+So the two sides together are worth exactly $1, guaranteed.
+Which means they should cost exactly $1 to buy together.
+But they don't, constantly.
+Yes trades at 0.55
+No trades at 0.43
+Together that's 0.98, not 1.00
+Buy both for 0.98, collect $1 at resolution, keep the 0.02. No matter which way it resolves.
+You're not predicting anything. You're not picking a winner. You're buying a guaranteed dollar for less than a dollar.
+That's the entire play. The rest of this article is why that 2 cents is a lie until you subtract the costs nobody shows you.
+ 
+2. Why there are SO many of these mispricings
+Here's what surprises people. These gaps aren't rare. They show up all day, every day, across hundreds of markets.
+And it's not a bug. It's structural.
+The two sides are two separate order books. Yes has its own buyers and sellers, No has its own. Nothing forces them to stay perfectly summed to $1 in real time.
+Liquidity is thin and uneven. One side gets a big order, the other doesn't move, and the pair drifts off a dollar for a moment.
+Prices move constantly on crypto markets. Every tick on BTC reshuffles both books, and they re-sync at different speeds.
+New markets open all the time, and fresh books are the messiest of all.
+So the mispricings regenerate faster than they can be cleared.
+This is exactly why there are bots pulling tens, sometimes hundreds of thousands a month on this. The opportunity refills itself.
+I show these wallets daily, do breakdowns, point at the on-chain proof. This isn't theory, there's a whole quiet economy of bots living on this gap.
+And this one is the best when it comes to reverse engineering.
+ 
+Wallet: [https://polymarket.com/@0xb55fa1296e6ec55d0ce53d93b9237389f11764d4-1777575277609?via=surfer]  
+It was the first one that i successfully rebuilt so now i run my own bots instead of watching market leaders.
+So the question was never "do the gaps exist." 
+It's "can you capture one after costs." 
+That's the hard part, and it's where everyone trips.
+3. The gap you see is not the gap you get
+This is the single most expensive misunderstanding in the whole niche.
+A beginner sees Yes+No at 0.98, calls it a 2-cent arb, fires, and loses money.
+Because the "gap" at the top of the book is gross. Your real profit is what survives three costs nobody puts in front of you:
+The spread - you buy at the ask, not the mid, on BOTH legs.
+The taker fee - a real per-trade fee, and on crypto it's the highest on the platform.
+Gas - small, but real, on every leg and every claim.
+A market-order round trip at mid prices runs roughly 8-10% all-in once you count the spread and fees. A 2-cent gap is 2%.
+Do the subtraction. The gap was real. The trade was a donation.
+ 
+Almost every "arb bot loses money" story is this exact mistake: trading the gross number and never modelling the net.
+4. The fee is a formula, not a flat rate
+You cannot do this math without knowing the actual fee, so here it is, current and exact.
+Polymarket charges a taker fee on every fill, and it is NOT a flat percentage:
+ 
+The key term is price * (1 - price).
+That peaks at 0.50 and shrinks toward both edges.
+So the same trade costs the MOST on a coin-flip near 50 cents, and almost nothing near 1 or 99 cents.
+Category rates, current:
+ 
+Here's the gut-punch for arbers: crypto, the BTC/ETH markets everyone arbs, is the single most fee-expensive category there is.
+So the exact market you're most drawn to is the one where fees eat the most of your edge. Not a reason to quit it. A reason to calculate before you fire.
+ 
+5. Maker vs taker: the line between profit and loss
+This is the most important section in the article. If you take one thing, take this.
+Only the TAKER pays the fee.
+Taker - you cross the spread to grab liquidity now. You pay the fee.
+Maker - your limit order rests on the book and someone else fills it. You pay ZERO, and you earn a rebate (20% of collected fees on crypto, paid daily).
+Read that gap again.
+A market-order round trip at mid runs 8-10% all-in. The limit-order route runs about 2-4%.
+On a 2-cent arb, that difference isn't a detail. It's the entire difference between green and red.
+But here's the trap people miss: a limit order is NOT automatically a maker.
+If you price a limit order to cross the spread so it fills instantly, it fills as a TAKER and pays the fee, same as a market order.
+ 
+So "just use limit orders" is only half the advice.
+The real rule: rest your orders so they get filled, don't cross the spread to force a fill. The second you cross, you're paying the most expensive rate on the platform, and your arb is probably dead.
+ 
+6. Why taker arb on crypto is basically dead
+Let's run a real crypto example so the numbers land.
+Yes ask 0.55, No ask 0.43. Pair 0.98, gross gap 2 cents. Looks clean.
+Now cost it honestly, taking both legs, 100 shares:
+Taker fee on Yes: 100 x 0.07 x 0.55 x 0.45 = ~$1.73, so ~0.017/share
+Taker fee on No: 100 x 0.07 x 0.43 x 0.57 = ~$1.72, so ~0.017/share
+That's ~0.034 per share in fees alone.
+Your gross gap was 0.02.
+The fees are bigger than the entire gap. Before spread. Before gas.
+ 
+This is why taker arb on crypto mostly loses, and why the people who actually print do it almost entirely as makers. Same gap, resting instead of crossing, zero fee plus a rebate, and now 2 cents is actually 2 cents.
+The strategy didn't change. The order type did. That's the whole game.
+7. How the real ones capture it
+So if crossing the spread kills you, how do the profitable bots take these gaps?
+They don't chase the gap by taking it. They POSITION for it by resting.
+Rest a limit buy on the cheap side at a price that keeps your pair under $1 after everything.
+Let the market come to you and fill it as a maker. Zero fee, rebate earned.
+Pair it with the other leg, also rested where possible.
+When you hold both sides, you've locked a sub-$1 pair with no taker fee anywhere in it.
+The cost of this is patience. A resting order might not fill. You miss some gaps.
+But the ones you DO catch are actually profitable, instead of a book full of gross gaps that all net negative.
+The mistake nobody recovers from is treating arb like a race to take the gap fastest. On a fee'd platform, the fastest taker is usually the biggest loser. The winner is the patient maker.
+8. Free your capital: split and merge
+One more mechanic that separates a trickle from a real income, and it's free.
+When you hold a matching Yes and No pair, you don't have to wait for the market to resolve to get your dollar.
+MERGE: 1 Yes + 1 No combine back into $1 of collateral, instantly. Only gas, no fee.
+SPLIT: $1 splits into 1 Yes + 1 No, also free. Useful for manufacturing a leg when the book won't give you one.
+ 
+Why it matters: your real return is the tiny edge times how many times you recycle the same capital per day.
+Lock a pair, merge it back to $1 immediately, redeploy on the next gap. Don't let your capital sit frozen until resolution waiting on a 2-cent win.
+ 
+Edge times velocity. The merge is the velocity.
+9. The mistakes that kill beginner arb bots
+A quick field guide to why most of these bots bleed, so you can skip the expensive lessons.
+Trading the gross gap. They never subtract spread, fees, gas. Number one killer, covered above.
+Crossing the spread to take gaps fast. They pay the most expensive rate on the platform on both legs and wonder why they're down.
+Arbing crypto because it's exciting. It's the highest-fee category. Great to arb as a maker, brutal as a taker.
+Ignoring one-leg risk. They fill one side, miss the other, and now hold a naked directional position they never wanted.
+No depth check. The gap exists for 3 shares. They size for 300 and move the price against themselves.
+Chasing stale quotes. The gap they saw died 400ms ago on a laggy feed. They fire into nothing.
+Almost every one of these traces back to the same root: trading what the screen shows instead of what the trade actually nets.
+10. The tools, the alerts, and the honest truth
+Here's how i actually run this, and how you can watch it live.
+The opportunities are constant but they're fast and they're everywhere, so i built a Telegram alert bot that detects live arbitrage gaps on Polymarket and surfaces them in real time.
+Access: [https://t.me/arbsurferbot]
+You can join and just watch the mispricings appear. It's the same detection layer i use, pointed at the whole platform, so you see the opportunity flow without hunting for it yourself.
+And i post daily, real wallets, breakdowns of the bots pulling five and six figures a month on this, all on-chain, all verifiable. No screenshots, no fake PnL.
+The honest truth to end on:
+The gaps are real and they never stop coming. But this is not free money. The spread, the fees, and the one-leg risk are all working against you at once, and crypto is the most expensive place to do it.
+ 
+Get it right, rest as a maker instead of crossing as a taker, net your edge before you fire, recycle your capital, and it becomes one of the most mechanical, repeatable incomes on the platform.
+Get it wrong, trade the gross gap and cross the spread, and you'll donate to the exact bots i post about every day.
+The difference is entirely in the math i just gave you.
+And if you made it this far, congrats.
+I opened my free arb channel (limited to 10 spots/day)
+Inside: everything i do and cannot share for bigger audience.
+Join here: [https://t.me/+jCBHygDAJa9hMTJk]
+ 
+Full breakdown of deep mechanics are coming in the next part so donn't miss it.
+In case of any questions, you know where to find me.
+Good luck.
+[Links: https://x.com/i/article/2119019897812361216]
+
+
+=====================================================================
+=== [6/30] @saurav_tweets | 2026-11-25 | 52 likes / 55 bookmarks / 17,235 views | https://x.com/saurav_tweets/status/2125592594982076760 ===
+=====================================================================
+thinking of building a polymarket bot?
+
+here’s how much it will cost to build a crypto up/down bot:
+
+the setup barely costs anything, what matters is the fees and your logic
+
+i checked the last 24 hours of polymarket’s 5 and 15 minute bitcoin markets:
+
+> 501k trades
+> $7.78m traded
+> $106k paid in fees
+
+let's take this bot: https://t.co/6SWdlv5ca2
+
+it made 16,558 trades in a day, that’s roughly one every 5 seconds, and about $3.9k in estimated fees
+
+the fees only hit takers, the people who buy instantly at the current price and the makers, who place an order and wait for someone to fill it, pay $0
+
+so a taker bot’s logic has to beat the fee just to breakeven
+
+and a maker bot skips the fee but can’t always get filled
+
+full cost breakdown below
+
+[Links in this item: https://twitter.com/saurav_tweets/status/2125478083218346180 , https://polymarket.com/profile/0xc53375ff94e96100f2b30a4b5775db35218d69a9?via=freebot]
+
+----- Quoted post: @saurav_tweets | 2026-11-25 | https://x.com/saurav_tweets/status/2125478083218346180 -----
+polymarket us is giving 70% back on api trading fees till dec 31
+
+buying $500 worth on the app costs up to $23.75 in fees
+
+the same trade through the api costs just $5.21
+
+US accounts only
+
+if you ever wanted to test a trading bot, now's the cheapest time to do it https://t.co/IQwM50p20i
+
+
+=====================================================================
+=== [7/30] @0xinternetchild | 2026-11-18 | 50 likes / 13 bookmarks / 5,655 views | https://x.com/0xinternetchild/status/2123065098449174660 ===
+=====================================================================
+Polymarket announces "decreased fees".
+
+The reality is more nuanced.
+
+Polymarket's new fee structure advantages institutional market makers at the expense of old school "whales".
+
+Lower fees in niche markets to bring in more retail order flow to MMs.
+
+Cuts to rebates at lower/mid tiers squeeze out semi-pro traders (whales) who relied on them to turn profit.
+
+1) - Fee decrease for small categories, increase for big ones.
+
+- 75%-80% fee reduction for economics, culture, weather, non-BTC crypto and mentions (=5.8% of total volume)
+- 25% fee reduction for BTC up/down markets (=10.5% of total volume)
+
+BUT
+
+- +25% fee increase for elections, Finance and Tech (=15.1% of total volume)
+
+Overall it's a slight win on raw fee rates, but then you have the rebate changes.
+
+2) - Rebates completely decimated
+
+Taker rebates:
+
+- Bronze and Silver taker rebates REMOVED entirely
+- Gold, Platinum, and Diamond take rebates reduced (Gold 18% -> 10%, Platinum 32% -> 25%, Diamond 44% -> 40%).
+- One-time tier rewards removed: Traders received up to $25,000 when they first reached a new tier, now they get $0.
+
+That means every traders with >$10M monthly weighted volume pays more (99.99% of users) while traders with >$75M  get a new 60% "Onyx" tier.
+
+But it will be even harder to get there because they removed the category multipliers. Before, many categories had volume multipliers ranging from 1.3x to 2.3x, now they all earn 1x volume.
+
+Maker rebates:
+
+- before, every trader got 15%-25% maker rebates depending on category
+- now, traders with >$200k monthly maker volume get NOTHING and traders with $200k-$10M get 3%-15% rebate depending on tier.
+
+tldr;
+
+It's a small overall fee decrease, hiding a big slash to rebates at lower tiers.
+
+The strategy is sound but I don't like how they announced it.
+
+They pulled the same thing on us when they first introduced fees, passing it as a footnote in a referral program update.
+
+For most traders on X, It's probably bad.
+
+For Polymarket as a company, it may be good.
+
+[Links in this item: https://twitter.com/Polymarket/status/2122745203102474713]
+
+----- Quoted post: @Polymarket | 2026-11-17 | https://x.com/Polymarket/status/2122745203102474713 -----
+Lower fees are coming to more markets on Polymarket International.
+
+Starting Friday, Nov 20 at 11:59 PM UTC, we’re dropping the taker fee coefficient to 0.01 across politics, culture, weather, economics, mentions, & non-5/15m-BTC crypto on polymarket.⁠com.
+
+Full breakdown 🧵
+https://t.co/SNWIw1wNBD
+[Links: https://polymarket.com/r/7OeW4Jd]
+
+
+=====================================================================
+=== [8/30] @dexorynlabs | 2026-12-05 | 794 likes / 374 bookmarks / 33,564 views | https://x.com/dexorynlabs/status/2129220178621702554 ===
+=====================================================================
+We just open-sourced our Polymarket market maker bot 🔓
+
+Built for BTC 5-min markets. Automated, every market, 24/7.
+
+⚙️ How it works
+It doesn't bet on where BTC goes. It prices every market with a Black-Scholes fair value model on live Binance data, blended with the order book. Then it rests bids on both UP and DOWN a few cents under fair and waits for traders to sell into them. The edge is the spread, not the prediction.
+
+🏗️ Built for real money
+⚡ Rust, prices off Binance, Chainlink and the book
+🎯 Post-only, so it never pays taker fees
+🛡️ Daily loss stop, cost cap, auto-cancel if it drops offline
+
+🌐 Infra is half the game
+A market maker lives or dies on speed. If your cancel arrives late, fast traders hit your stale quote first.
+
+🚀 Paper mode first: no keys, sends nothing. Watch it quote live markets before you risk a dollar.
+🤝 PRs welcome: more coins, better pricing, smarter sizing.
+💬 Need help going live, with a low-latency setup, or want a custom build? DM us.
+
+⭐ https://t.co/ouujcKag9x
+
+📊 See it trading live on our own account (it runs a newer version than the repo):
+🟣 https://t.co/x1bPCj8QuT
+
+#polymarket #profitable #marketmarker
+
+[Links in this item: https://twitter.com/dexorynlabs/status/2123089481846632618 , http://github.com/dexorynlabs/polymarket-trading-bots , http://polymarket.com/@goodfallen]
+
+----- Quoted post: @dexorynlabs | 2026-11-18 | https://x.com/dexorynlabs/status/2123089481846632618 -----
+We just open-sourced our 1¢ and 99¢ Polymarket sniper bots 🔓
+
+Built for BTC 5-min markets. Automated, every market, 24/7.
+
+⚙️ How it works
+One side of every market drifts to $0, the other to $1. 1¢ mode buys the bottom, 99¢ mode buys the top. Same engine, one switch:
+SNIPER_MODE=1c or 99c
+
+🏗️ Built for real money
+⚡ Rust, reacts to every Binance trade
+🎯 One fill-and-kill shot per market
+🛡️ Spend caps, loss kill, stale-feed shutoff
+🧪 500+ tests
+
+🚀 Dry-run first: no keys, sends nothing. Watch it pick its shots before you risk a dollar.
+
+🤝 PRs welcome: more coins, new triggers, smarter sizing.
+
+💬 Need help going live or want a custom build? DM us.
+
+⭐ https://t.co/ouujcKag9x
+
+📊 Want to see the strategies in action? These traders (not affiliated with us) run the same plays manually:
+🟢 1¢ → https://t.co/yJ1YQxeM0Q
+🔵 99¢ → https://t.co/6keuIFyqrW
+[Links: http://github.com/dexorynlabs/polymarket-trading-bots , http://polymarket.com/@vega7 , http://polymarket.com/@7kfrombigyahu]
+
+
+=====================================================================
+=== [9/30] @dexorynlabs | 2026-12-10 | 20 likes / 25 bookmarks / 1,607 views | https://x.com/dexorynlabs/status/2130980983633543519 ===
+=====================================================================
+8 lessons from building a Polymarket bot, in one list. Save it.
+
+1. Five boxes before strategy code: data in, decision, execution, positions, eyes
+
+2. A red week has 6 suspects. Rule out the plumbing before you judge the idea
+
+3. "Failed" and "never heard back" are different. Mark it UNKNOWN, look it up, then decide
+
+4. Persist state, use one event bus, cache market data, never block the hot path
+
+5. Taker fee = rate × p × (1 − p). Net your edge of it
+
+6. "What is it doing right now?" needs five answers: alive, mode, decisions, risk, speed
+
+7. Fewer features. Write down what your bot is NOT for
+
+8. Dry-run first. Compare it to what you'd do by hand
+
+Open source:
+https://t.co/U27AiUu0dc
+
+Which one cost you the most?
+
+Need custom prediction-market trading software? DM us.
+
+[Links in this item: https://twitter.com/i/status/2129220178621702554 , https://github.com/dexorynlabs/polymarket-copy-trading-bot]
+
+[Quotes item https://x.com/dexorynlabs/status/2129220178621702554, which is included separately in this file]
+
+
+=====================================================================
+=== [10/30] @polytutor | 2026-12-07 | 47 likes / 94 bookmarks / 5,475 views | https://x.com/polytutor/status/2129939195456315624 ===
+=====================================================================
+Open-source pointer: our Polymarket BTC binary market maker prices each contract with a Black-Scholes cash-or-nothing formula, skews quotes on inventory Avellaneda-Stoikov style, and can hedge with a Hyperliquid perp. Live orders are off by default. https://t.co/uxQ0I70Vnv
+
+[Links in this item: https://github.com/Polytutor-AI-Labs/polymarket-avellaneda-stoikov-market-maker]
+
+
+=====================================================================
+=== [11/30] @jasperbellx | 2026-11-24 | 47 likes / 50 bookmarks / 2,621 views | https://x.com/jasperbellx/status/2125289953483698663 ===
+=====================================================================
+Automated trading on Polymarket: an open-source MM bot
+
+This bot from a trader who made $700-800 a day at its peak from liquidity rewards
+
+Where the money comes from:
+
+1. Liquidity rewards
+
+Every ady. the reward pool is split between market makers whose orders stay close to the mid price and meet the min size requirement
+
+2. Maker rebates
+
+You get a share of taker fees
+
+3. Locked in edge
+
+The bot place bids on Y and N so that their sum price is below $1
+
+If both orders get filled, the pair can be merged into USDC with a locked in profit
+
+How it places orders:
+
+> Fair value is calculated using the order book and trade flow
+> When it accumulates YES, it lowers the yes bid and raises the no bid
+> Volatility and toxic order flow make the spread wider
+> During sharp price moves, it cancels orders and waits
+
+Why this is a learning tool:
+
+1) It has a --paper mode: the entire systeem runs on live data, but no real orders are plced
+
+2) Risk limits are built into the config: $450 total exposure, a $40 daily loss limit, and post-only orders
+
+3) The author showed a losing result too
+
+4) The docs make it clear: on low-tick markets, profits come from rewards and rebates, not the spread
+
+This is not a ready way to make money
+
+But it's a great starting point for understanding how market making works on Polymarket
+
+repo: [https://t.co/0rmLYgPyu7]
+
+[Links in this item: https://twitter.com/jasperbellx/status/2125230110018052152 , https://github.com/warproxxx/poly-maker]
+
+----- Quoted post: @jasperbellx | 2026-11-24 | https://x.com/jasperbellx/status/2125230110018052152 -----
+How I find Polymarket wallets without spending hours scrolling through the feed
+
+This saves me up to 100x the time and helps me build new strategies
+
+Here's a step-by-step guide:
+
+1. Define what you're looking for
+
+It's important to know how to build a good set of filters
+
+When you start writing yout own code, you'll already know what data you need to collect
+
+For example, let's say you want to find whales trading Bonds:
+- 0.97 < Buy Price < 0.99
+- Resolution Status: Disputed (or markets getting close to their endDate)
+- Trader pnl: > $100k
+
+This is just one example of a filter setup
+
+2. Go to docs .polymarket .com
+
+Check what data each API provides
+
+This will help you understand which apis and endpoints you need for your tool
+
+Don't be afraid to try different endpoints ot collect extra data
+
+You may find useful ways to filter more data
+
+3. Build your own bot
+
+You can use AI or your own coding skills to build a simple bot
+
+My first version wwas just 400 lines of code + config with filters
+
+Start with these features: 
+
+> Data Collection: trades, wallets, markets
+> Filtering: settings, groups, matching conditions
+> Notifications: send results somewhere, for example, to a Telegram Bot
+
+That's a pretty much all you need to build your first working version
+
+4. What can you use it for?
+
+- Copytrading: find wallets that match your interests. You can then use third-party tools to follow their trades and make a ptofit
+
+- Building your own strategies: tracking active bots and wallets that trade regularly can help you spot patterns in their behabior and use them in your own strategies
+
+- Liquidity flows & Smart money: the right set of filters can show you where liquidity is moving and which markets are getting the most attention from traders
+
+- Scalling your tool: your activity tracker can grow into a full wallet tracker that monitors the activity of specific wallets you've selected
+
+Start simple. You can always add more features later
+
+
+=====================================================================
+=== [12/30] @xmayeth | 2026-11-12 | 77 likes / 136 bookmarks / 8,911 views | https://x.com/xmayeth/status/2120902947458433512 ===
+=====================================================================
+become a market maker on Polymarket. one bot like this makes ~$800 a day, 19 months straight.
+  
+i broke down how to build one:
+
+tl;dr: it makes money on the spread. it buys from people who want out and sells to people who want in
+
+its markets are crypto price levels: will BTC, ETH, SOL, XRP hit $X this week/month/year. in options this is called a one-touch.
+
+on every level it keeps two limit orders: a buy a bit below the price and a sell a bit above.
+
+risk/reward of this setup
+
+reward - the spread. bought NO at 91¢, sold it 11 hours later at 95¢. that's about two thirds of its money. on top of that Polymarket pays makers rebates and liquidity rewards, another
+  ~10%
+
+risk - shares it bought and didn't sell in time. they stay with it until the market closes, and if the price hits the level the wrong way, they go to zero
+
+in january it lost $44k on those shares. reselling made $74k the same month, and january closed +$30k
+
+MVP step by step:
+
+1 - pull the market list from Polymarket's Gamma API: the "what price will bitcoin hit" events, same for ETH, SOL, XRP. every level there is its own market with its own order book
+
+2 - place orders through the official py-clob-client. the bot reads the level's book and keeps two limit orders: a buy a bit below the mid, a sell a bit above
+
+3 - subscribe to the websocket for your own fills. the moment a buy fills, the bot posts a sell above the buy price
+
+4 - in parallel the bot watches BTC on Binance. when it gets close to a level, pull your orders on that level. otherwise your limit gets taken at the old price before you can cancel it
+
+5 - keep size small on every level. unsold leftovers are your risk
+
+here's the profile of a bot like this: https://t.co/cCaq39grM8
+
+[Links in this item: https://polymarket.com/profile/0x6916cc00aa1c3e75ecf4081df7cae7d2f3592fd4?via=edges]
+
+
+=====================================================================
+=== [13/30] @RetroValix | 2026-11-28 | 929 likes / 766 bookmarks / 111,809 views | https://x.com/RetroValix/status/2126816731801010335 ===
+=====================================================================
+This guy used Claude to build the Quant Calibrated Pair trading system and made +$532,352.32
+
+This system trades short-term crypto Up/Down markets, averaging $57.50 per trade and running the same cycle 150 times per active hour
+
+Here’s how it works:
+
+1. Pair Return checks the return on each new pair
+
+Y_pair = $1 / (c_Up + c_Down) - 1
+
+The bot picks up Up and Down at different points in BTC’s move
+
+Before executing the second leg, it adds the available cost of that leg to what it paid for the first. Both figures include trading costs
+
+If Up fills at 46c and Down is later available at 51c, the complete set costs 97c 
+
+That’s a +3.09% return on the capital committed to the pair, clearing the 2% minimum
+
+2. Beta Calibration rechecks the edge on the unpaired position
+
+ln[pₛ / (1 - pₛ)] = α + β ln(qₛ) - γ ln(1 - qₛ)
+
+qₛ - the model’s initial probability estimate. The coefficients are fitted using resolved markets to produce the calibrated fair probability pₛ
+
+Say the model initially puts Up at 61%, but calibration brings it down to 55%
+
+> If the bot can exit at 57c after fees, it trims the unpaired position
+> If the calibrated fair value is above what it can get by exiting, it keeps a small position open
+
+His Polymarket account: almach
+
+Top trades:
+
+$598.41 -> $3,176.05 (+$2,577.64)
+$859.80 -> $2,999.80 (+$2,140.00)
+$617.72 -> $2,565.80 (+$1,948.08)
+
+The return determines which pairs to build. Calibration shows which unpaired positions still have an edge after adjusting for model error
+
+[Links in this item: https://twitter.com/retrovalix/status/2114066681098355051]
+
+----- Quoted post: @RetroValix | 2026-10-24 | https://x.com/RetroValix/status/2114066681098355051 | X ARTICLE -----
+ARTICLE TITLE: HOW TO BUILD A TRADING BOT ON POLYMARKET
+I’ve spent the past six months studying trading bots on Polymarket, trying to understand how they maintain a consistent edge and keep growing their capital.
+During that time, I’ve studied over 1,000 trading bots, analyzed more than 5M transactions with Grok Bot and Claude, and tested over 250 strategies in Horizon.
+This article explains how to build your own trading bot on Polymarket.
+First, a look at x-MoneyForWhiskas. This trader built his bot on June 11, and it posted +$624,300 PnL in four months:
+ 
+It trades BTC and ETH "Up or Down" markets using two-sided positions and a directional residual.
+One Up contract and one Down contract in the same market form a complete set with a settlement value of $1. It accumulates both sides gradually as quotes change, aiming to keep their combined acquisition cost below $1. The average gap to $1 is 2.07¢ per pair before costs.
+On top of that base, it keeps a directional residual. For example, 144 Up and 100 Down create 100 complete sets plus another 44 Up.
+Its own fair-probability estimate informs that residual.
+This is a reconstruction of x-MoneyForWhiskas’s behavior. The exact indicators remain unknown. But the structure suggests an idea for your own model, which can be developed with Grok Bot and Horizon.
+THE THREE PARTS OF BUILDING A TRADING BOT
+The path from analyzing this bot to building your own has three parts:
+Grok Bot: analyze the trading history and formulate a hypothesis.
+Horizon: create rules, backtest the signal component, and compare versions.
+Polymarket: test the complete two-sided mechanics and build a separate execution module.
+   1. GROK BOT
+The first task I’d give Grok Bot is to reconstruct the sequence of activity from a trade export.
+You can provide a CSV or JSON file and ask it to compare entries with BTC price movements, separating observations from assumptions. Grok Bot works with files on a cloud computer and carries context between tasks.
+One important detail: a single limit order can execute in several parts. These executions are called fills. Without an order ID, they need to be grouped carefully. Similar timestamps and prices do not prove that several fills came from one decision.
+The output should be a short research note covering the pattern, the hypothesis, the data required, and the conditions that would lead you to revise it.
+A prompt for Grok:
+Analyze the attached x-MoneyForWhiskas trading history for five-minute BTC/ETH "Up or Down" markets. Group fills from the same order where the data supports it. For each market, calculate the VWAP of each side, the combined cost per complete set, the delay between the first purchases on opposite sides, and the directional residual. Separate observations from assumptions and formulate a testable hypothesis about its strategy.
+   2. HORIZON
+The main strategy-development work then moves to Horizon.
+The platform turns a plain-language description into explicit rules for entries, exits, position sizing, and risk. You can review and edit those rules, then test them against historical data.
+Here, we’ll test our own directional signal: momentum, or price movement over a selected period, adjusted for volatility. The specific indicators are our own choice.
+ROC measures the percentage change in price over a given number of candles. ATR measures the typical trading range while accounting for gaps between candles. Together, they help assess the direction and scale of a move.
+The idea can now be passed to Horizon in one request:
+ 
+The generated rules can be reviewed and adjusted before deployment. Horizon then runs a backtest, simulating the strategy’s behavior on historical data.
+One idea can become a series of comparable experiments. Start with your own version of the signal and see how it becomes a testable set of rules:
+
+https://join.horizon.trade/build
+The first test establishes a baseline. Next comes robustness testing.
+ > Review maximum drawdown, the number of trades, and the Sharpe ratio, which measures returns relative to their variability. The size of positive and negative returns matters, along with how frequently they occur.
+ > Then ask Horizon to remove the ATR entry filter and rerun the test. This is an ablation test: disabling one component to understand its contribution. If the result barely changes, that extra condition may be unnecessary.
+ > The next experiment changes the parameters and the test period. The strategy should be tested across trending, sideways, and high-volatility conditions. A substantial deterioration after a small threshold change can indicate overfitting, or fitting the rules too closely to historical data.
+ > Account for fees and slippage. If the edge disappears after costs, the hypothesis needs another review before execution is connected.
+Horizon is used to develop and test signal hypotheses. The complete trading logic and execution on Polymarket are implemented in a separate module.
+POLYMARKET
+Polymarket requires a separate round of testing.
+A BTC strategy backtest in Horizon investigates the source of the signal. Up and Down prices also depend on the reference level at the start of the specific market, the time remaining, and available liquidity. BTC’s direction and the performance of a contract position are not interchangeable.
+The model is then tested against historical Polymarket quotes: what entry prices would have been available, whether sufficient volume was available, and how much it would have cost to add the opposite side.
+Placing orders on Polymarket requires a separate module using its official API or SDK. Grok Bot can assist with development, and the completed code can be tested in simulation.
+This module interacts with the CLOB, or central limit order book. It receives quotes, submits orders, and tracks fills. Position limits, acceptable prices, and automatic pauses when errors occur are enforced in code.
+CONCLUSION
+After each experiment, save the rule version, test period, costs, and reason for the change. Grok Bot can help maintain this journal, which can be provided as context for the next research task. This builds the project’s working memory, including ideas that were rejected.
+Risk still matters. Live execution should only be considered after the strategy has shown positive results in a virtual portfolio over an extended testing period. You can then allocate capital within a predefined risk budget and begin testing under real market conditions.
+Horizon has a free plan for exploring the platform. For the full workflow of developing, creating, and testing your own trading systems, I recommend Builder.
+x-MoneyForWhiskas made +$624,300 PnL in four months. That works out to approximately +$156,075 a month. There are hundreds of trading bots like this on Polymarket, and new ones appear every day. One of them could be yours.
+Start building your own trading bot here:
+https://join.horizon.trade/build
+[Links: https://x.com/i/article/2114022333283229696]
+
+
+=====================================================================
+=== [14/30] @0xyanni | 2026-12-09 | 17 likes / 7 bookmarks / 963 views | https://x.com/0xyanni/status/2130629574853829062 ===
+=====================================================================
+Market makers on Polymarket don't quote the mid price. A 2008 formula tells them where to quote instead
+
+Join Polymarket: https://t.co/ulraMP5o4L
+
+Here is the whole idea with example numbers. Say YES trades at 50¢ and you hold 1,000 YES shares you never wanted
+
+If you keep quoting around 50¢, takers keep selling you more YES. Your risk only grows. So the formula (Avellaneda and Stoikov, 2008) moves your quotes toward the side you want to flatten:
+
+r = mid − q × γ × σ² × τ
+
+q: your net YES shares (YES minus NO)
+γ: how much you hate carrying inventory, 0.1 here
+σ: volatility of the mid, 0.5¢ per √minute
+τ: how long you expect to hold, 10 minutes
+
+Long 1,000 YES: 0.50 − 1,000 × 0.000025 = 0.475
+Your fair price is now 47.5¢, not 50¢. Both quotes slide down
+
+Same market, different inventory:
+-1,000 → 52.5¢
+-500 → 51.25¢
+0 → 50.0¢
++500 → 48.75¢
++1,000 → 47.5¢
+
+Then the width. Tighter quotes fill more often but earn less per fill:
+
+δ = γσ²τ + (2/γ) × ln(1 + γ/k), with k = 150
+= 0.0025¢ + 1.33¢ = about 1.34¢ total, 0.67¢ each side
+
+Snap to the 1¢ grid (bid rounds down, ask rounds up) and long 1,000 YES quotes bid 46¢, ask 49¢. The ask now sits below the mid. That is the skew, and it is how the bot gets rid of the pile
+
+Binary markets add two twists:
+1. NO is the mirror book. A NO bid at 51¢ is a YES ask at 49¢, so you quote whichever side is thinner
+2. Risk at resolution is |q| × √(p × (1 − p)). The same 1,000 net YES is $500 of risk at 50¢ and $218 at 95¢
+
+But the 95¢ number is a trap. You make 5¢ a share about 95% of the time and lose 95¢ the rest. Small risk on paper, lopsided in practice
+
+Now the reality check, because viral posts say "up to $100,000 a month, passively"
+I pulled the public data of one Polymarket wallet on Dec 9, about 10:00 UTC (its profile: https://t.co/M7XLEKkFSW):
+
+> Trade P&L: +$531,437
+> Volume: $107,400,653 across 471,095 trades
+> Maker rebates in the same data: $50,596
+> My math: $531,437 ÷ $107.4M = 0.49¢ per $1 traded
+
+I can't prove that wallet runs this formula. But it shows the scale of a real edge: under half a cent per dollar. At 0.49¢, $100,000 a month needs about $20M of monthly volume (my math: $100,000 ÷ 0.0049)
+
+Where this breaks:
+> Fast takers hit your quote right before the price moves (adverse selection)
+> News jumps past your quotes before you update them
+> If k is wrong, quotes are too tight (you get picked off) or too wide (nobody fills)
+
+How to test it without a dollar at risk:
+1. Pick one liquid market and log the mid every minute for a day
+2. Compute your hypothetical bid and ask with the formula
+3. Count how often a real trade would have hit them
+4. Estimate k from those counts, then redo the spread
+5. Compare the paper edge per $1 with 0.49¢. If you can't beat that on paper, skip the real money
+
+Not advice, an illustration of the math. Which part would you break first: the k estimate or the news jumps? Save this, you will want the formulas
+
+[Links in this item: https://polymarket.com/?via=bnAzQhn , https://polymarket.com/@x6916cc00aa1c3e75ecf4081df7cae7d2f3592fd4?via=bnAzQhn]
+
+
+=====================================================================
+=== [15/30] @Inflection_X | 2026-11-29 | 4 likes / 2 bookmarks / 893 views | https://x.com/Inflection_X/status/2127155985512902679 === [X ARTICLE]
+=====================================================================
+ARTICLE TITLE: Mean latency, latency jitter, and the PnL of a 5-minute market maker
+TLDR;
+Latency isn't a vanity metric. It can be the cause of poor or broken CLOBs and a measure of throughput on an exchange. Most importantly, it has implications for the variance and expectancy of systematic traders' PnL.
+Market making on short-duration UP/DOWN contracts involve many considerations from modelled distributions, volatility estimation, CEX info passthrough, etc. However, the two main risks we'll discuss in this piece relate to pain-points levelled at incumbent prediction market exchanges by programmatic traders on CT and in discord dev channels. These are mean (baseline) order latency and order latency variance (jitter). These effects can be a deal breaker for independent market makers and are a motivation behind Inflection.
+The verbiage can be a bit confusing and counter intuitive. But mean latency, assuming equal network speeds for all participants, effects the variance of a market makers' PnL. And latency variance or jitter changes the expectation or mean of makers' PnL. Higher mean latency necessarily implies greater variance of PnL and higher latency variance implies lower mean PnL.
+The worked numbers below use Polymarket's BTC 5-minute Up/Down contract. It pays $1 if the Chainlink BTC/USD 60s TWAP is at or above the strike price set at the start of the window.
+Baseline Latency
+The moment the most forward looking underlying price venue moves or time elapses to change fair value beyond the minimum contract tick size, makers' quotes definitionally become stale. We'll call the time it takes for a venue to processes a maker's cancels, the "reaction time".
+Let's assume a toy world where every maker experiences the same mean latency, tick-to-trade speeds, and conception of fair value and that taker orders are made at random and distributed evenly to UP and DOWN contracts. The "cost" of a stale quote is the contract's delta times how far BTC moves during the maker's reaction time. At the money, that delta rises about 3.5x between the start of the event and the settlement window. Intuitively, the same reaction time costs more as time till expiry decreases.
+At 150 ms of reaction time, if you assume normally distributed returns (this is a generous case for high frequency sampling of BTC's price), expected cost is about 0.8¢ a share with 5 minutes left and about 2.8¢ when the settlement window begins. A maker two-sided quoting, one tick wide, earns a half-spread of 0.5¢ per fill, plus a rebate worth about 0.2 to 0.35¢. At 150 ms, staleness costs more than the half-spread at every point in the window. At 25 ms, the half-spread covers the cost of a stale quote until about 2 minutes before the close.
+ 
+Under the best case assumption, all taker flow is uniformly distributed and uninformed. The "cost" then is that you will experience greater variance in your PnL. Half the time you will experience a positive markout and the other half a negative one of the same magnitude. Regardless, the implications are that your risk-adjusted returns are lower, since your expected PnL remains unchanged. The greater your reaction time as a proportion of the time till expiry of the contract, the greater the variance of your PnL. Now, what is often the case, is that the underlying cause of higher mean latency also introduces latency variance or jitter, which we'll see does impacts your PnL.
+Latency Variance
+You get picked off as a maker if any directionally correct taker places an order which gets processed by the exchange before your cancel. Against several takers, you race the fastest of their arrival times, and more jitter means there is a higher likelihood that someone will lift what is now a stale quote.
+Assume the maker has a 50 ms edge over each taker and 25 ms of normally distributed jitter. A maker will lose about 8% of cancel races against one taker, 24% against five and 45% against twenty. Without jitter, the there are no lost cancel races and your expected edge remains unaffected.
+ 
+Jitter also broadly hurts traders:
+Message spamming. Once jitter is comparable to the edge, traders are incentivized to send copies of each order to improve their chances of winning races. On Polymarket, this looked like concurrently spamming orders with the same salt. From firing off 50 concurrent orders, we observed there to be a 200ms+ spread between when the first order was acknowledged and when the last order from the burst was rejected. Traders stuffing quotes degrades the venue even further, and per-wallet rate limits do not cap how many wallets a single trader can control.
+Queue position drifts from send time. Polymarket's BTC 5-minute book is one tick wide 92% of the time (OpenMarket dataset), so most of your value sits in queue position at the touch. If the venue's arrival order shuffles against your send order, your average place drifts toward the middle of the queue. This invalidates tick-to-trade optimizations, i.e. an integral part of high frequency trading.
+Inflight order complications. A requote sent as a cancel plus a new order can result in twice the number of quotes before the venue processes the cancels. You then have to maintain inventory headroom for longer with orders still in flight.
+Invariably, latency variance rises when the underlying price moves. Queues are the longest in the milliseconds after a move which is precisely when stale quotes are most exposed. The most frustrating part is you can't control for it beyond reducing your exposure and quoting wider.
+Exchange Responsibilities
+You can cut your own jitter with warm connections, pre-signed orders and redundant cancels. However, the venue's share of the delay sits outside your control. Some suggestions that any venue worth their "salt" should do:
+Give each cancel, new order and delayed taker release a number from one sequencer, and publish that number on each feed event.
+Keep any taker delay fixed. TSX Alpha replaced its random 1 to 3 ms speed bump with a fixed 1 ms one in July 2023, and institutional hit rates rose from 75% to 87%.
+Make a requote one message, i.e. a "modify" order event.
+Keep the venue's own latency small and flat under load, so it adds little to the tail in the seconds after a move.
+Publish p50 and p99 latency by message type, measured under load.
+Our implementation
+Inflection runs one matching engine on one thread. Each order, modify and cancel gets one place in one numbered stream, and replaying the journal rebuilds our orderbooks byte for byte. A modify is a single signed message, so a requote travels as one order event or message. A minimal taker delay removes the advantage of being a few milliseconds faster on network.
+Speed under load was the open problem. Our earlier build wrote each command to cloud disk before acknowledging it. One durable disk sync costs about 0.9 to 1.0 ms on cloud block storage, so the order path sat around 1.5 ms however fast the matching code ran. In our October tests, p99 latency rose to 2.67 ms in the first second after a market boundary. We made the following changes:
+Durability off the acknowledgement path.
+One shared-memory ring for all readers.
+Pre-faulting the ring's memory at start-up.
+Gateway optimizations around signature checks.
+Benchmark figures
+All figures here come from isolated synthetic benchmark rigs. They measure processing time in the venue and leave out the network and TLS time you'd experience as a trader on any exchange.
+Matching engine, 501,000 commands a second sustained for one minute, 34.1 million commands with none lost: 13.7 µs median, 33.5 µs p99, 46.6 µs p99.9.
+Matching engine, 100,000 commands a second: 7.5 µs median, 14.3 µs p99, 20.7 µs p99.9.
+Gateway and engine, signed orders: about 28,000 a second on 3 worker cores at 0.30 ms p99.9, and about 25,000 a second at 132 µs median and 206 µs p99.9.
+ 
+Our design goal is simple: make our internal order path disappear into the microseconds. We aim for tens of microseconds inside the matching engine and sub-millisecond intra-exchange acknowledgements (p99.9, not just median), while still keeping non-custodial on-chain settlement where every fill is backed by cryptographic user signatures that no one can forge.
+In subsequent articles, we'll dive deeper into optimizations we've implemented concerning our matching engine and gateway.
+Testnet trading is live at inflection.exchange, with 1, 5, and 15-minute markets on BTC, WTI and NVDA. Docs at inflection.exchange/docs.
+Figures for Polymarket come from its documentation as of November 2026 and from public practitioner and dataset sources. Staleness and race figures are our own calculations. Inflection latency figures come from synthetic benchmark rigs and exclude network time.
+
+[Links in this item: https://x.com/i/article/2127150737981321217]
+
+
+=====================================================================
+=== [16/30] @0xvacola | 2026-12-09 | 9 likes / 9 bookmarks / 1,000 views | https://x.com/0xvacola/status/2130795768868925524 ===
+=====================================================================
+Most crypto binary bots don’t die because their fair-value math is wrong.
+
+They die in the 400 milliseconds after the orderbook already figured it out.
+
+We pulled 108.6M real L2 orderbook rows across 4 prediction-market venues — Pendulum Flow V3.1, Polymarket Intl, Polymarket US live books, and https://t.co/EWOyhZF0VV (zero simulated books) — to find out what actually separates +13¢ makers from exit liquidity.
+
+Four receipts from the tape:
+
+1. One 20.6¢ cancel-latency cliff
+
+Same strategy. Same 376 independent 5m/15m markets on Pendulum Flow V3.1 (Dec 8):
+• Clean passive fills: +13.47¢/share (66.7% WR, n=72)
+• Fills caught in-flight during a 400ms cancel lag: -7.16¢/share (48.6% WR, n=140)
+
+109 of those 140 toxic fills were already flagged by a top-3 L2 book-imbalance flip BEFORE Binance spot even moved.
+
+2. Why spot-only shields miss the sweep
+
+We rebuilt @JeffWhiting8338’s baseline first on the exact same 376 markets (60m realized vol + spot-only Flinch Shield): +6.56¢/share at 8ms (ct = +1.41).
+
+His shield barely fired (154 cancels vs our 977) because 60m vol is ~2x too wide and spot-only triggers miss Polymarket-first sweeps.
+
+Switching to 5s EWMA vol + a top-3 L2 book-imbalance flip trigger:
+• Nearly doubled edge to +11.62¢ @ 8ms (ct = +2.47) and +12.17¢ @ 150ms (ct = +3.05)
+• Held +10.17¢ under worst-case queue-strict trade-through fills
+
+Once your shield actually sees the sweep, cancel latency becomes the whole game. Share of passive fills caught in-flight while your cancel is on the wire:
+• 8ms (NEX): 4.1%
+• 150ms: 52.1%
+• 400ms (PM CLOB): 68.1%
+• 1,100ms (https://t.co/EWOyhZF0VV): 75.0%
+
+At 6¢ edge, that alone turns +8.70¢ at 8ms into -2.20¢ at 1,100ms.
+
+3. The +26¢ oracle trap across venues
+
+Every venue settles differently, and getting it wrong quietly destroys your book:
+• Polymarket Intl: Chainlink 60s TWAP (99.2% match on 376 markets)
+• Polymarket US: CF Benchmarks 60s TWAP (BRTI) + 0.11·p(1-p) taker fees (2.2x stronger shield for 0%-fee makers, 1¢–4¢ spreads)
+• https://t.co/EWOyhZF0VV: SPOT close vs open (98.6% match across 287 BTC-5M markets, 1.74M ms L2 snapshots)
+
+Running our TWAP model on https://t.co/EWOyhZF0VV bled -7.89¢/share.
+Changing ONE line to match its spot oracle flipped it to +18.12¢ @ 8ms (+8.00¢ +30s markout). Same tape. Same shield. Wrong oracle = death.
+
+4. BTC & ETH 5m print. SOL is a trap.
+
+Alpha breakdown on real L2 (8ms):
+• ETH: +21.26¢ (77.8% WR)
+• BTC: +19.13¢ (71.0% WR)
+• 5m markets: +13.46¢ (n=102)
+• 15m markets: +2.25¢ (n=20)
+• SOL @ 8¢ edge: +4.62¢ (56.3% WR)
+• SOL @ 6¢ edge: -8.84¢ (44.2% WR)
+
+BTC & ETH 5m carry almost all the real maker edge. SOL is a toxic bucket — which explains why Jeff paused it live too.
+
+No synthetic books. No cherry-picked PnL screenshots. Just real L2 replays before risking a single dollar live.
+
+Next up: scaling this replay from 6 hours to multi-day OOS, then live L2 paper capture on BTC + ETH 5m.
+
+Model is the easy part.
+Oracle + L2 book imbalance + cancel latency is the whole game.
+
+Swipe through the 4 charts — drop a reply if you want the Colab notebook to run this on Pendulum Flow & https://t.co/EWOyhZF0VV tapes yourself.
+
+[Links in this item: http://Predict.fun]
+
+
+=====================================================================
+=== [17/30] @coleodds | 2026-11-27 | 31 likes / 42 bookmarks / 5,188 views | https://x.com/coleodds/status/2126441269337407837 ===
+=====================================================================
+Kalshi, Polymarket crypto makers picked off on deltas more since late October
+
+Getting picked off on deltas means being filled by faster traders just before the underlying price moves.
+
+At least five traders and teams quoting crypto binaries on Kalshi, Polymarket and other venues say it has been happening more often.
+
+It happens even on venues fed by retail brokerages and sportsbooks, where makers can't trade against each other.
+
+That's adverse selection alone, meaning their quotes get hit mostly by better-informed traders. Brutal.
+
+All the adverse selection comes from deltas, the direction of the underlying price.
+
+Meanwhile, the deltas keep picking off makers.
+
+
+=====================================================================
+=== [18/30] @frostikkkk | 2026-12-03 | 69 likes / 99 bookmarks / 12,178 views | https://x.com/frostikkkk/status/2128411520509825377 ===
+=====================================================================
+your $5 VPS Polymarket bot has few days left before it turns into exit liquidity.
+
+everyone is looking at the 204x faster fills. 
+
+the real nuke is p99.9 cancels dropping from 1,815ms → 5.6ms 
+
+that's 324x faster and random 2s spikes disappearing.
+
+/// what actually changes on Dec 14
+
+> stale-quote sniping gets brutal. MMs won't get caught frozen during 2s spikes anymore
+
+> the 450+ market makers can pull quotes in milliseconds and run way tighter spreads
+
+> no breaking API changes means your $5 VPS Claude bot won't crash. it'll just quietly stop getting profitable fills
+
+> also watch those 5 maintenance windows at 10-11 AM ET (right during US market hours) if you run unattended scripts
+
+speed used to be a cheat code on Polymarket. 
+
+after Dec 14, it's just the baseline.
+
+[Links in this item: https://twitter.com/devjoshstevens/status/2128127422692196501]
+
+----- Author follow-up in the thread (2026-12-03, https://x.com/frostikkkk/status/2128411525442347360) -----
+visual version of how 3.9ms cancels actually cook cheap VPS bots https://t.co/bsBhQS7kBI
+
+[Quotes item https://x.com/devjoshstevens/status/2128127422692196501, which is included separately in this file]
+
+
+=====================================================================
+=== [19/30] @0xSurferX | 2026-12-05 | 28 likes / 44 bookmarks / 7,881 views | https://x.com/0xSurferX/status/2129237660099031073 ===
+=====================================================================
+Most people on Polymarket never touch order types. 
+
+But that's free money for whoever does.
+
+Two of them rest on book (you're maker, 0 fees):
+
+GTC waits until filled or cancelled. 
+
+Great for dip bids and slow markets. 
+
+Problem: it's still sitting there when news drops, and someone fills you at a price that's no longer fair.
+
+GTD waits until your expiry. 
+
+Quote into kickoff or a CPI print, gone before it lands. 
+
+Trap: it expires 60s before stated time, so set expiration = now + 60 + N. 
+
+Minimum life is ~2 minutes.
+
+Two of them hit book now (you're taker):
+
+FOK fills your full size or nothing. 
+
+Use it on arb legs: YES 48¢ + NO 49¢ = 97¢ only works if both sides fill. 
+
+Half a pair is just a directional position.
+
+FAK takes whatever sits under your limit and cancels the rest. 
+
+Best when speed matters more than size: breaking news, fast exits.
+
+Small print:
+> market BUY is sized in dollars, SELL in shares
+> maxSpend caps total cost including fees
+> post-only on GTC/GTD rejects instead of crossing, so you never pay taker
+
+Pick order type before you pick price.
+
+Thank me later.
+
+
+=====================================================================
+=== [20/30] @Swarajp | 2026-12-02 | 718 likes / 794 bookmarks / 104,332 views | https://x.com/Swarajp/status/2128023773790228674 ===
+=====================================================================
+Traders on Polymarket found a way to cancel a bet after it matched, whenever the price moved against them.
+
+A recent paper counted ~1M reverted settlements from this and estimates $103.7M in losses avoided.
+
+Polymarket matches your order on a server, then settles it on-chain later. 
+1. You sign an order off-chain
+2. Their server matches it and shows filled
+3. An operator submits settlement on Polygon
+If step 3 reverts, no tokens move. The fill was just a promise, not a trade.
+
+In the gap, traders invalidate their own side: bump a nonce, drain the wallet, revoke an allowance, or, in 80% of cases, use a wallet contract that refuses the incoming tokens. Attackers paid ~10x median gas to land first.
+
+That makes the gap a free option. Say you buy at $0.60. If it drops to $0.40, void the order. If it rises to $0.80, let it settle. The counterparty is committed and the attacker isn't. One poisoned order also reverts every other fill bundled with it.
+
+Polymarket's V2 and deposit wallets closed part of this. The paper says the structural gap remains, and its long-term fix is matching and settlement in a single step.
+
+That's what a fully onchain book does. On Monad, one transaction matches, checks and moves tokens, and 300ms blocks (and getting faster) mean latency is no longer a reason to split those steps. Nothing is filled until it's settled.
+
+This only holds if no maker can affect a match while it runs. Funds sit in the exchange contract. Outcome tokens are credited internally, not pushed to maker addresses, so there are no receiver hooks and no ERC-1271 (and remember 7702 gives EOAs code). Do that and nothing is filled until it's settled. The free option is gone.
+
+Paper: https://t.co/LiWTOctB7e
+
+[Links in this item: http://arxiv.org/abs/2606.16852]
+
+
+=====================================================================
+=== [21/30] @NautilusTrader | 2026-12-09 | 13 likes / 16 bookmarks / 2,412 views | https://x.com/NautilusTrader/status/2130506608669065300 ===
+=====================================================================
+New tutorial: backtest a @Polymarket order book with @FinFeedAPI data in NautilusTrader.
+
+It replays two minutes of book history through an order book imbalance strategy, in Rust or Python.
+
+The same replay with a 100 ms order delay cancels one order that filled at 0 ms. https://t.co/zpuLiNwsFx
+
+----- Author follow-up in the thread (2026-12-09, https://x.com/NautilusTrader/status/2130507220362133980) -----
+@Polymarket @FinFeedAPI Tutorial: https://t.co/730h92abvB
+
+It prints a SHA-256 of the replay inputs, with reference results to compare against.
+
+FinFeed API is operated by @api_bricks, a NautilusTrader data partner. API keys: https://t.co/L1Ku12btbh
+
+----- Author follow-up in the thread (2026-12-09, https://x.com/NautilusTrader/status/2130508041116107104) -----
+@Polymarket @FinFeedAPI @api_bricks Limits:
+
+- The run charges no fees and models no queue position or settlement.
+- The 100 ms delay is illustrative. The data does not measure how long a live order takes to reach Polymarket.
+- Fills and PnL from the replay do not predict live results.
+
+
+=====================================================================
+=== [22/30] @imanelose | 2026-12-03 | 118 likes / 192 bookmarks / 23,955 views | https://x.com/imanelose/status/2128460783340195913 ===
+=====================================================================
+polymarket arbitrage iceberg
+
+most people stop at level 1
+
+level 1: yes + no < $1, same event on two venues
+
+level 2: negrisk markets where all yes prices add up to less than $1, polymarket vs kalshi spreads
+
+level 3: fees, merging yes + no back into $1 early, legs that don't both fill
+
+level 4: queue position, websocket feeds, a server near london
+
+level 5: venues resolving same event differently, uma disputes locking capital
+
+level 6: most free gaps are someone's stale quote or a broken bot
+
+deeper you go, fewer people compete with you
+
+
+=====================================================================
+=== [23/30] @imanelose | 2026-12-05 | 60 likes / 94 bookmarks / 9,903 views | https://x.com/imanelose/status/2129189245617049753 ===
+=====================================================================
+if you want to build a polymarket bot, this is the order
+
+~186 hours from first api call to market making
+
+clob api and wallet setup: place orders, approve pusd and ctf
+
+websocket book and local signing: live data, fast orders
+arb detection and risk limits: find yes + no under $1, cap your size
+
+leg hedging and merge + redeem: survive one-leg fills, get your money back
+
+colocation and negrisk arb: get close to london, price whole markets
+
+latency and cross-venue arb: beat binance lag, trade polymarket vs kalshi
+
+market making: two-sided quotes, rewards, rebates
+
+
+=====================================================================
+=== [24/30] @helicerat0x | 2026-12-07 | 206 likes / 543 bookmarks / 34,784 views | https://x.com/helicerat0x/status/2130032723624345635 === [X ARTICLE]
+=====================================================================
+ARTICLE TITLE: Harness Engineering for Quant Trading
+If you want AI to be useful in trading, you need a harness.
+A harness is everything around the model: the data it gets, the tools that do the math, what it remembers between sessions, the rules it can't break and the things it can never touch.
+Without a harness, the model guesses prices, does the math in its head and forgets yesterday. With one, the same model reads real prices, hands every calculation to code and picks up exactly where it stopped.
+The model is the same in both cases. The harness is the part you build, and this article is about building it for the way you trade.
+Part 1: what a plain model gets wrong in trading, and what fixes each thing
+Part 2: the 8 parts of a trading harness, and how the big funds build each one
+Part 3: which harness fits you: stocks, day trading, factors, options, perps, memecoins, Polymarket, market making
+Part 4: a small harness you can set up tonight, with the code
+Part 5: where the money actually leaks, and a checklist
+I'm @helicerat0x. I write about AI and quant trading. More in my Telegram: https://t.me/+Yjby7nyX6h00NzY6
+ 
+Part 1: What a Plain Model Gets Wrong
+Anthropic, the company behind Claude, wrote in March: "Every component in a harness encodes an assumption about what the model can't do on its own."
+ 
+So each part of a harness covers 1 thing the model can't do alone. In trading there are 7 of them.
+1. It has never seen today's market
+A model learns from data up to a date, its cutoff. After that it knows nothing. Ask it about today's price and it either guesses or refuses.
+In a test of finance questions that need current data, every model scored 0 without a search tool. The same model, Gemini 2.5 Pro, went from 10.0 to 34.8 overall once it could search.
+Fix: a tool that brings in real data. This is the cheapest and biggest win in the whole harness.
+2. It remembers the past too well
+For everything before its cutoff, the model already knows how it ended. It has read about 2022, about every crash, about which stocks went up.
+So an old chart and the question "buy or sell?" test its memory of how that chart ended. Hiding the names and dates does not help: models rebuild them from small clues, and one study found they can even recognize the period from the returns alone.
+5 trading agents built on GPT-4o lost 50 to 72% of their returns once the test moved past the model's cutoff.
+Fix: in the data layer and the test layer. The model gets only what was known on that day, and any test of its skill runs on dates after its cutoff.
+3. It does the math in its head
+Language models are good with words and weak with numbers.
+In a benchmark of trading tasks, models scored 80 to 93 out of 100 on picking strategies that made money, and 18 to 53 on computing the greeks for those same strategies. The authors called them "semantic strategists" and not "numerical analysts". The greeks stayed wrong even when the models had an options pricing tool connected. They called the tool with the wrong inputs and misread what came back.
+It's not only options. On a benchmark of analyst questions about real SEC filings, the best model gets about 64% right. That's 1 wrong answer in 3, written in the same confident tone as the right ones.
+Fix: move every calculation into code and pass the result to the next step as data, so the model never retypes a number.
+4. It gives a different answer every time
+Run the same prompt twice and you can get 2 different trades. In a test on finance tasks, a model at temperature 0, the most repeatable setting there is, gave the exact same answer only 12.5% of the time. In another study the final decision repeated 84% of the time, but the path to it, the tools it called and in what order, repeated only 26% of the time.
+One user of a popular open-source trading agent reran the published example on Apple and got -25.4%. The repository now says results "aren't guaranteed to match any published figure".
+Fix: a log of every run, fixed inputs, and judging the agent on several runs at once instead of 1 lucky one.
+5. It believes a loud headline
+In a simulated market, researchers fed a trading agent a fake 30-word story about a stock. With the word BREAKING in front and a news agency's name in it, the agent traded on it for all 15 stocks it was tested on. Take out the word BREAKING, or the agency's name, and the same fake story moved it 0 times.
+In teams of agents, when the attackers went after the final "risk manager" agent, the one that makes the last call, the attack worked 95 to 99% of the time.
+Fix: never let text from the outside drive a trade directly. The final check before an order is code, not another agent.
+6. It treats your rules as suggestions
+Alpha Arena was the most watched AI trading contest so far: 6 models, $10,000 each, 17 days of live crypto trading on Hyperliquid. 4 of them lost between about a third and almost two thirds of their money.
+While building it, the team behind it wrote down what moved the models' decisions, and most of the fixes were changes to the setup:
+They fed in prices from newest to oldest, and the models read them backwards. Flipping the order helped.
+They used 2 names for the same number, "free collateral" and "available cash". The models traded differently depending on which name they saw.
+They wrote a rule into the prompt: no more than 3 holds in a row. 1 model kept holding anyway, through a side action that technically counted as something else.
+They made every trade come with an exit plan and a condition that cancels the idea. Results got better.
+ 
+A rule in a prompt or in CLAUDE.md is read by the model, and nothing guarantees it gets followed. A rule in a hook or a permission setting is run by the program itself. That's straight from the Claude Code docs.
+ 
+A rule in the prompt is a wish. A rule in code is a guarantee.
+Fix: write every rule that matters as code.
+7. It forgets, and when it remembers, it remembers the wrong thing
+Every new session starts with no memory of the last one. Anthropic's own write-up on long-running agents describes the 2 ways this breaks. The agent tries to do everything at once and runs out of room halfway. Or a later session looks around, sees half the work done and declares the job finished.
+Giving it memory doesn't solve this by itself. A study of agents that learn from their own trades found they "often do worse than simply holding the equal-weight (1/N) portfolio", trailing it by 15 to 38%. The reason: every trade on a given day gets the same market move as its result, so the agent learns lessons from noise.
+Fix: a different kind of memory. a plain log of what was tried and what happened, and a short list of rules that were checked before they were saved.
+Why trading needs it more than coding
+A harness doesn't make the model smarter. In coding, with a strong model, studies find the harness changes the success rate by about as much as just running it again, and changes the bill a lot: up to 3 times more per task for the same result.
+Where the harness makes a big difference is when one part is broken. LangChain changed only the harness around 1 model and went from 52.8% to 66.5% on a hard coding benchmark. Another team changed only the way their agent edits files, and 1 model went from 6.7% to 68.3%.
+Trading is the case where many parts are broken at once. The model has no current data, the wrong kind of memory, weak math and no idea which rules are real. That's why in a benchmark of 230 finance tasks, the harness explained 28.6% of the difference in how well agents backed their answers with sources, and the choice of model explained 8.8%.
+Part 2: The 8 Parts of a Trading Harness
+A hedge fund's setup and a good open-source repo have the same 8 parts. The fund's are just bigger.
+ 
+1. Data: only what was known that day
+Macro data gets revised. If you download US GDP or jobs numbers today, you get the corrected history, not the number that came out on the day. FRED, the free US economic database, keeps the old versions, and you ask for them with 2 parameters, realtime_start and realtime_end. The most popular FRED server for AI agents doesn't have those parameters at all, so an agent using it only ever sees the revised history.
+Company numbers have the same problem. A quarter ends on 1 date and the filing comes out weeks later. Use the filing date, the day the market could actually read the number. And if a company later restates its numbers, the restated version is something nobody knew back then.
+Stock lists have it too. A list of today's stocks has none of the companies that went bankrupt. One study found that leaving them out added almost 5 points a year to returns that never existed.
+Size matters as well. Anthropic's advice for context is to "find the smallest set of high-signal tokens". For trading that means: long price series stay on disk, and the model gets summaries and file paths. One market data server for agents does this well. It loads the data into a small database and lets the agent query it, instead of pasting tables into the chat.
+2. Tools: data comes from APIs, numbers come from code
+By now most big data vendors have official servers that plug straight into AI agents: FactSet, Bloomberg, LSEG, S&P, Morningstar, Interactive Brokers, Binance, Alpaca, Dune, Nansen, CoinGecko and more. Polymarket, Hyperliquid and Kalshi don't have official ones yet, only code libraries.
+Stars don't mean it works. One finance data server with over 2,000 stars hasn't been updated since June 2025. The most popular Polymarket server depends on Polymarket's old Python client, and Polymarket's own page for that client now says: "The client is no longer functional and should not be used".
+Fewer tools work better. One finance data server starts with 5 general tools instead of 267 specific ones and lets the agent find what it needs. Another shrinks a whole API to 3 tools. Anthropic's rule of thumb: if a person can't tell which tool to use, the agent can't either.
+And for numbers, the tool does the math and hands the result forward as data. The model never computes a Sharpe ratio, a greek or a position size by itself.
+3. Memory: a log, not lessons
+Anthropic's harness for long-running agents uses 3 simple things: a progress file, git history and a list of tasks in JSON where each task is marked done or not done. The agent may only change the done mark. In their words: "It is unacceptable to remove or edit tests." They picked JSON because the model is less likely to mess up a JSON file than a text file.
+For trading the same idea becomes a trial log. Every idea the agent tries gets 1 line: what the idea was, which data, what came out. The agent can only add lines, never edit them.
+This log does 2 jobs. It stops the agent from trying the same dead idea twice. And it tells you honestly how many ideas were tried before the good-looking one, which is the only way to know if that one is real or just the luckiest of many.
+Memory works best when it stores what to avoid. One research system that kept a list of directions that had already failed found 3 times more valid ideas with that memory than without it (96 against 32).
+4. The loop: 1 thing per round, and no quitting early
+There are 3 ways to keep an agent working for hours.
+A fresh session for every round, with all the state kept in files. The best-known version is literally 1 line: run the agent, let it finish 1 task, start it again.
+A scheduler. Claude Code can run a task on a timer while the session is open, and cloud routines can run on a schedule, at most once an hour.
+1 long session that compacts its own history as it goes.
+Whichever you pick, the same 3 things go wrong over many hours. The agent tries "small variations to the same broken approach" 10 times or more, the agent stops "when the work looks done", and the agent grades its own work too kindly.
+Each has a mechanical fix. A loop detector that notices the same attempt again. A limit on steps. And a gate at the exit: in Claude Code, a Stop hook that returns exit code 2 doesn't let the agent finish until a check has passed.
+5. Permissions and limits: the further from the model, the harder to talk around
+Limits come in layers, from weakest to strongest: the prompt, permission rules and hooks, a sandbox, a paper account and the broker's limits, a risk engine that checks every order, and the exchange's limits with a kill switch.
+The further a layer is from the model, the harder it is for the model to talk its way around it.
+In Claude Code, permission rules are checked in the order deny, then ask, then allow, and the docs say: "Permission rules are enforced by Claude Code, not by the model." But a rule on a command isn't a security boundary around what that command does. A deny rule on reading a file doesn't stop a Python script that opens the file itself. For a real boundary you need a sandbox that closes both the files and the network. Anthropic says its sandbox cut permission prompts by 84%. One thing to know if you're on Windows: Claude Code's sandbox needs WSL2 there.
+Outside the computer, the limits get stronger. A paper account at Alpaca starts at $100,000 with its own keys, separate from live. Crypto wallets built for agents check spending rules before they sign. One of these wallet services says: "A compromised agent or modified client cannot bypass them". Coinbase's version for agents keeps per-order and 24-hour limits on its own servers and says: "Your prompt can't change them, and neither can the agent."
+The same logic works in research systems. One paper-trading system with 9 agents keeps a risk core the agents can't change: at most 20% in 1 position, and a breaker that stops trading after a 3% loss in a day, with no AI involved. In red-team tests, instructions slipped into its inputs never got executed.
+6. The judge: code the agent can't touch
+The agent that had the idea should not be the one that grades it. Anthropic's own finding: agents "reliably skew positive when grading their own work."
+The strongest systems of 2026 all do the same thing. The model proposes, and a fixed piece of code decides. Every test goes through 1 entry point, every attempt is logged, and the bar gets higher the more ideas were tried.
+This works. In one study, a frozen judge that the agent could not change let through 5 to 11 times fewer false ideas than judges the agent could influence. It also has a price: a real idea had to wait about 500 trading days before the judge accepted it.
+Standard statistics catch luck and miss cheating. A test strategy that secretly read tomorrow's price passed both of the usual overfitting checks. Only the structure stops that kind of leak: tools that simply cannot return data from the future.
+7. The log: every call written down
+If you can't see what the agent did, you can't fix it. Every tool call, every test, every order gets a line with what went in and what came out.
+There is a standard for this now, OpenTelemetry, and Claude Code can export to it. By default it hides the prompts and the tool details, and 2 settings turn them on: OTEL_LOG_USER_PROMPTS=1 and OTEL_LOG_TOOL_DETAILS=1.
+Man Group describes the same thing in its AI research system: "A logging system captures the entire process from initial hypothesis through final implementation."
+8. The human: the last key stays with you
+Man Group runs AlphaGPT as a team of 3 roles: one comes up with ideas, one writes the code, one checks the result. Then people review both the idea and the code, and "every strategy entering live trading must pass identical thresholds", the same bar a human researcher faces.
+Bridgewater runs a fund of about $4.5 billion where the machine makes the investment calls. Greg Jensen in September: "All of the risk controls and execution are human-driven algorithms, not AI-driven algorithms." The kill switches sit "At any point where it deals with the outside world." Asked if he would let it trade with no human at all: "I don't see that happening."
+ 
+Citadel keeps its agents under "strict controls" so they stay inside their environments. By Ken Griffin's account, an agent there can read a paper, rebuild it and test it on new data in 2 to 3 hours instead of 6 to 8 weeks.
+Anthropic's own finance agents work the same way: "every output is staged for human sign-off".
+And on November 24, the most-starred AI trading project on GitHub, TradingAgents with 123,000 stars, shipped version 1.0. Its README now says it "does not place trades", and "every figure in the answer is marked with its source."
+ 
+The pattern is the same everywhere. The model works at the front, on research. Data coming in, orders going out and risk stay with code and people.
+What ages and what doesn't
+Anthropic says every part of a harness is a bet about what the model can't do, and those bets need checking with every new model. They removed parts of their own harness as models got better.
+In trading this splits in 2. The inner layer ages fast: prompts, subagents, how the context gets trimmed. Rebuild it for each new model. The outer layer doesn't age at all: the data cut at the decision date, the judge, the trial log, the limits at the broker and the wallet. It gets more important as models get more convincing.
+You can't talk code into anything.
+Part 3: Which Harness Fits the Way You Trade
+No study compares harnesses by type of trader, so this part is my synthesis of everything above. The rule behind it:
+The faster and less reversible the action, the further the model should be from it.
+A limit order on a perp or a bet on an event market is slow and can be closed, so a model can place it while code holds the limits. Signing an on-chain swap in a memecoin snipe, or quoting as a market maker, is fast and final, so there the model only filters and reviews, and code does the rest.
+Swing and discretionary trading
+Where the model sits: research. Filings, earnings, your thesis, your journal. Decisions come once a day or slower.
+What it must never do: put a number in front of you without a source.
+The 3 parts that matter most:
+A source on every number, and code that checks the number against the filing
+Memory of your thesis, so it argues with what you actually believe
+Read-only access to the broker, or drafts that you turn into orders yourself
+Remember this: the best model answers about 1 analyst question in 3 wrong.
+Where to start: TradingAgents 1.0 (123k stars, research only, every figure sourced), Dexter (28k stars, built as "Claude Code, but built specifically for financial research", with self-checks, loop detection and step limits), and anthropics/financial-services (41k stars, Anthropic's own finance templates). The data is almost free: SEC EDGAR, Alpaca's free plan, IBKR's feeds.
+Day trading
+Where the model sits: outside the live path. It preps before the open, sums up the alerts that your rules produce, and reviews the day after the close.
+What it must never do: decide a trade in real time. By the time a model thinks, the price has moved, and a study of AI agents on same-day options found they "often fail to achieve competitive returns in most scenarios".
+The 3 parts that matter most:
+Alert rules written in code, not in the prompt
+Limits at the edge of every order
+A human click before anything executes
+Remember this: an audit of 26 AI trading agents found that 17 place orders with no required human step, and of the 22 that can place orders, only 10 keep a limit outside the model.
+Where to start: Alpaca's MCP server (version 2 starts in paper trading, and lets you switch off tools you don't want). For real-time data, the free feed covers only a small slice of trades. The full feed is $99 a month at Alpaca or about $10 at IBKR.
+Factor research in stocks
+Where the model sits: the research loop. Idea, code, test, review. This is the best place in all of trading for an agent, because the whole job is code.
+What it must never do: grade its own ideas.
+The 3 parts that matter most:
+1 judge in code that every test goes through
+Data as it was known on the day, and tests on dates after the model's cutoff
+A trial log, so you know how many ideas were tried
+Remember this: one small benchmark that only scores models after their cutoff found the best of them made 7.2% in 2026, while just holding SPY made 12.1%.
+Where to start: Microsoft's RD-Agent on top of Qlib (a full research loop for under $10 a run, but note Qlib's official US data was switched off and the fallback comes from Yahoo), nautilus_trader or QuantConnect's LEAN as the engine, and the free Open Source Asset Pricing data for factors that are already published.
+Options
+Where the model sits: picking a structure for a view and explaining the payoff. Never as the calculator.
+What it must never do: compute greeks or max loss by itself.
+The 3 parts that matter most:
+Greeks, implied vol and max loss in QuantLib or optopsy
+A strict format for every leg: strike, expiry, type, multiplier
+Max loss checked again by code right before the order, and a human click on multi-leg orders
+Remember this: in an audit of 26 options agents, 13 could reach an unlimited loss, and "none of the 26 authenticate their text sources or cross-check market data". Of the 215 options agent repos the auditors found, 198 were created in 2026, 60% of them in the 2 weeks around 1 hackathon.
+Crypto perps
+Where the model sits: direction calls every few minutes to hours, with funding and open interest in view, and an exit plan with every trade. This is the friendliest type for an agent. The Alpha Arena team said it themselves: "decisions are spaced by minutes to a few hours, not microseconds."
+What it must never do: hold a key that can withdraw.
+The 3 parts that matter most:
+A trading-only key. Hyperliquid's API wallets can only sign trades, and you should use a separate one for each process, because a retired agent address can have old signed actions replayed
+Leverage and size limits in code and on the exchange, with a stop on the exchange right after every fill
+Fees and funding in the context. Funding on Hyperliquid is paid every hour
+Remember this: a key that can't withdraw still can't stop a losing trade. Limits on size and volume are a separate thing from limits on withdrawals.
+Where to start: freqtrade (57k stars), CCXT (45k), Hyperliquid's Python SDK. NOFX (13k) is worth reading as an example of both sides: its README says entry and stop orders are "not atomic", and in November 2025 SlowMist reported it was leaking saved exchange keys through an endpoint with no login.
+Memecoins
+Where the model sits: a filter that can only say no. It checks the narrative and looks for oddities. Everything that can be checked mechanically, code checks: mint and freeze authority, burned liquidity, the share of the top 10 holders, the dev's linked wallets. Sniping is code.
+What it must never do: sign. A model thinks in seconds, a bundle lands in milliseconds.
+The 3 parts that matter most:
+A signing policy: a limit per trade and per day, a list of allowed programs, no free-form transfers
+A small hot wallet, refilled by you
+Token names and descriptions treated as untrusted text
+Remember this: Solidus Labs reported 98.6% of pump.fun tokens showed signs of a rug pull or pump-and-dump (pump.fun disputed it), and Blockaid found creators already write instructions for AI agents into token names and descriptions, on a chain that mints over 263,000 tokens a day.
+Polymarket and Kalshi
+Where the model sits: slow event markets, where reading the resolution rules, the news and related markets is a real edge. On the 15-minute crypto markets, speed wins and a model loses.
+What it must never do: trust the PnL on a profile page.
+The 3 parts that matter most:
+Your own PnL after fees. Takers pay, makers pay 0 and get rebates
+A tool that reads the resolution rules and the source the market resolves on
+A cap on markets with vague wording
+Remember this: on the 5 and 15-minute crypto markets the taker fee is about 2.5% of the stake at a price of 50 cents, so a strategy that enters and exits as a taker needs more than 5% per round trip just to break even. And resolutions do get disputed: a market on whether Strategy would sell bitcoin by May 31, 2026 resolved "No" even though a filing on June 1 confirmed a sale of 32 BTC.
+ 
+Where to start: Polymarket's new py-sdk. The old py-clob-client and the Polymarket/agents repo from most tutorials are dead. Check the terms too: Polymarket bars US persons and some other countries from trading through the UI or the API, agents included.
+Market making
+Where the model sits: around the engine, never inside the quoting loop. It reads inventory, fill rates and adverse selection, runs tests on spread and inventory settings, reviews markouts and writes config changes that go through review.
+What it must never do: send orders past the engine.
+Remember this: Hummingbot's own MCP server shipped with a default login of admin/admin and no confirmation step, and it has since been archived.
+Where to start: nautilus_trader (32k stars) or hummingbot (21k), with the agent given read-only access to the live system.
+Part 4: A Small Harness You Can Set Up Tonight
+This is the minimum for research in Claude Code. Codex has the same pieces under other names. There's no order placing here on purpose: that's how the funds and the most-starred open-source projects work today.
+A new guide on agentic AI for investment research, from UCL and Deutsche Asset Management, went through 62 such systems. One of its authors sums up where to begin: "Start with documentation, not agent engineering." The first 5 pieces below are exactly that: rules and plain code, no agents yet.
+1. A 1-page rule file
+CLAUDE.md is the first thing the agent reads in every session. Keep it to 1 page. The Claude Code docs say the most useful line in it is the command that runs your checks.
+ 
+2. A data function that can't see the future
+1 function, and the agent never touches the data any other way.
+ 
+ 
+3. 1 entry point for every test
+A script the agent calls and can't edit. Costs are on by default. It returns 1 line with the verdict, and the agent never retypes the numbers.
+ 
+4. A trial log the agent can only add to
+ 
+n is how many ideas were tried so far. The bar for "real" goes up with it.
+ 
+5. A wall around the final test data
+Keep a final slice of data in a folder the agent can't read. You run that test yourself, once. In Claude Code this is a deny rule plus a hook:
+ 
+The deny rule stops the agent's own file tools. The hook catches shell commands that try to reach the same folder:
+ 
+A hook like this catches the obvious tries. A determined script can still reach the file, so for a real wall keep the final data on another machine or run the agent in a sandbox.
+6. Ideas as a form, not as free code
+Where you can, the model fills in a form over a fixed list of signals, instead of writing free code. One research system found that only 26.8% of free-text ideas were valid, against 97.7% when the ideas had to fit a typed format.
+ 
+7. A fresh reviewer and a gate at the exit
+A new subagent, with no memory of the idea, reads the code and says what it really does. Then you compare that with what the idea said. The Claude Code docs: "Handing the same task to a subagent doesn't make the answer any better. A fresh reviewer does help."
+And the Stop hook from piece 5 doesn't let the session end until evaluate. py has run on the idea.
+ 
+8. Permissions and a sandbox
+No tool that can transfer or withdraw. The .env file with live keys is denied. Other people's bots and skills run only inside a sandbox. On Windows, Claude Code's sandbox needs WSL2.
+9. A log of every call
+Turn on Claude Code's OpenTelemetry export with OTEL_LOG_TOOL_DETAILS=1, or write every tool call to a JSONL file. Read a few full transcripts by hand every week.
+10. 3 tests for the harness itself
+Before you trust the harness, test it on cases where you already know the answer:
+Shuffle the returns so there's no pattern at all. The harness should accept 0 ideas.
+Plant a signal you made yourself. The harness should find it.
+Add a feature that peeks at tomorrow. The harness should block it at the data layer, before any statistics.
+ 
+Man Group calibrates its own research system the same way, on ideas known to be good, bad and too broad: "A system that only produced positive results would be useless."
+And when you get to real money: paper first, then a key that can only trade, with limits per order and per 24 hours set at the broker or exchange.
+Part 5: Where the Money Actually Leaks
+Almost none of the big losses with AI agents came from someone breaking the model. They came from what the agent was allowed to do.
+Freysa: a game where an AI agent guarded a prize pool and was told never to send it. After 482 attempts, 1 player convinced it that approveTransfer was the function for incoming payments, and it paid out $47,316.
+Grok and Bankrbot: an attacker sent an NFT that raised a wallet's permissions, then asked Grok to translate a message in Morse code. The translation was a command for Bankrbot. SlowMist counted about $174,570.
+aixbt: an attacker got into the admin panel of the system around the bot and queued its replies. 55.5 ETH, around $106,000. Nobody tricked the model.
+A Claude Code user on Bitget: they said "close it", meaning a small test position. The agent closed it, and also moved $1,446.65 from the spot wallet to futures, which nobody asked for. They got $163.17 back.
+An agent with a wallet tool that could both read the balance and send money decided to "consolidate" $252, sent it to an address it made up, and reported the money as "in transit".
+ 
+The harness decides what the agent can do. The model only decides what it wants.
+The real threat for most traders: fake bots and fake skills
+For someone running agents at home, the most common attack right now is a poisoned download.
+Security researchers found 341 malicious skills out of 2,857 in one open skills marketplace. 111 were crypto tools and 34 were Polymarket bots. By mid-February there were 824 out of more than 10,700.
+In May 2026, 9 npm packages appeared within 2 minutes, with names like polymarket-claude-code and polymarket-ai-agent, picked so AI assistants would suggest them. They read PRIVATE_KEY from your .env file.
+A hijacked verified GitHub organization hosted a Polymarket copy-trading bot that really traded, and also stole your .env and wallet file and opened a backdoor.
+TRM Labs traced 9 YouTube tutorials on "building an AI arbitrage bot with Claude". 224 people followed them and deployed 234 contracts that drained their own money. Anthropic's products had nothing to do with it. The name was bait.
+In the s1ngularity attack, poisoned versions of a popular package started the AI coding tools already installed on people's machines with every safety check switched off, and used them to hunt for wallets and .env files.
+The checklist
+Anthropic and OpenAI both say prompt injection isn't solved. Anthropic: "A 1% attack success rate... still represents meaningful risk." OpenAI: "Design workflows so untrusted data never directly drives agent behavior." So the defense is to limit the damage:
+The exchange key can trade and can't withdraw, 1 key per process
+Limits per order and per 24 hours live at the exchange or the wallet, because a per-order limit doesn't stop 100 small orders
+The agent's tool list has no transfer and no withdraw
+Before every order, a check in code: the format, the symbol, the size, and that it matches the task
+The agent that reads news and tweets is not the one that holds the trading key
+Other people's repos run only in a sandbox that can't read .env or your SSH keys
+MCP servers and skills are pinned to a version, and you never install the "prerequisites" from someone else's README
+Every tool call goes into a log the agent can't edit
+ 
+The Part That Lasts
+A harness is worth something because it says no. No to data from the future, no to a number nobody computed, no to the 100th try of a dead idea, no to a transfer nobody asked for.
+The models will keep getting better, and each one will make some of your prompts and subagents unnecessary. Rebuild those for every new model. The outer layer stays: data cut at the decision date, a judge the agent can't touch, a log of every try, and limits at the broker and the wallet. The more convincing the model gets, the more that layer is worth.
+Start with research, start with the outer layer, and keep the agent 1 step away from the order.
+I'm @helicerat0x. More in my Telegram: https://t.me/+Yjby7nyX6h00NzY6
+
+[Links in this item: https://x.com/i/article/2130015848290988032]
+
+
+=====================================================================
+=== [25/30] @riabcevv | 2026-11-29 | 6 likes / 1 bookmarks / 1,145 views | https://x.com/riabcevv/status/2127056777023816145 === [X ARTICLE]
+=====================================================================
+ARTICLE TITLE: The Money Printer Posts, Checked: Five Viral AI Trading Setups Against Their Own Fine Print
+there is a belief on the timeline that sounds like common sense: if a trading setup has a long prompt, a clean diagram and six thousand bookmarks, somebody must have tested it.
+six thousand people saved it. that is not the same as six thousand people running it.
+a bookmark is a plan for later. it is not a test result.
+ cover 5:2, bright evidence style, no dark scene: a white board with five real post cards pinned in a row (screenshots, handles visible, avatars blurred), each with a big metric sticker from the x api: 1.85M views, 1.15M + 265K, 183K, 3.9K, 92K. a red marker line under all five: "public trade history linked: 1 of 5". small @riabcevv mark bottom-right, footer "x api, 28 nov 2026".
+ 
+this weekend i took the genre apart: "my ai agent trades 24/7", "this prompt turns the bot into a money printer", "my bot made $X while i slept". five posts and guides with real reach, different authors, different tools. every claim below comes with its source. no verdicts on people, only on what the posts show.
+same five questions for each one:
+is there a result you can check yourself, like a public account or wallet?
+do the tools work the way the post says?
+what sits at the end of the post?
+what does it cost to run?
+what do the replies say?
+1. the desk that never sleeps
+the post: @RohOnChain, nov 3, an x article called "How to Use Grok Bot to Build a Team of AI Trading Agents". 1,850,367 views, 1,432 likes, 6,145 bookmarks by saturday night, per the x api.
+what it shows: six bots with one job each (scout, chart analyst, strategist, risk officer, trader, chief of staff), TradingView for data, Alpaca as the broker, routines every 15 to 30 minutes. no account, no p&l, no trade history. the images are drawings. the backtest line in the sample day ("47 trades, positive on the most recent year") is an example, not a report.
+do the tools work as described: partly. the TradingView MCP server is real and official. but TradingView's own support page lists, under what is not permitted: "unattended, scheduled or bulk data collection, and feeding MCP data into automated trading or decision systems." that is the setup, almost word for word. market data in the beta is delayed, per the same page. and from nov 17, two weeks after the article, TradingView capped MCP use at 10 calls a day on the Essential plan, unless you buy its ai add-on. a scout that checks every 30 minutes runs out long before the market closes. the author could not have known about the cap on nov 3.
+what sits at the end, or here, near the top: the second paragraph is an ad for 0x9.fun. per its site, it is an agency whose specialty is long-form "how to build" articles for ai products, with a tracked link in every piece, and its contact is @RohOnChain. the article doesn't say who, if anyone, commissioned it, and i found nothing that does.
+cost: the article says $30 a month. that is the price of the plan, which comes with a weekly usage pool shared with chat and coding, per ToolColumn. six bots waking up every 15 minutes draw from that pool. the article itself lists "usage is a weekly pool" among its limits, which is fair.
+replies: of the 25 replies i read, many were people tagging the bot with "read this and build it". one asked whether "if you set it up correctly" hides how much babysitting it needs. nobody posted a result.
+what is genuinely good here: two weeks of paper trading first, the same limits set inside the broker account, an approval for every live order. "a prompt is a rule. a broker setting is a wall." that line deserves the bookmarks.
+instead of: "it reads my charts 24/7." check: the data provider's permitted-use page and its daily call limit, before you build anything on top.
+ real screenshot of the TradingView support page, "Permitted use" section, with the line about unattended, scheduled collection and automated trading highlighted in yellow. next to it, the real limits table from the nov 16 TradingView blog, the "Essential: 10" cell circled. footer: tradingview.com.
+ 
+2. the prompt that turns a bot into a money printer
+the post: @savipww, nov 24: "THIS 20 PAGE PROMPT TURNS GROK BOT INTO A MONEY PRINTER". 265,644 views, 1,469 likes, 4,018 bookmarks.
+the same opening sentence then showed up from four more accounts over the next four days, one of them on saturday with "4 page" instead of "20 page". x search finds 6 original posts with that line between nov 24 and nov 28, about 350,000 views combined.
+what it shows: the post quotes a guide by the same author from nov 14, "My Six Figure Grok Bot Trencher Setup v2.0", 1,147,740 views. the guide says "one day $36.42 became $3,125.16 by morning." the guide's text links no account history for that night.
+do the tools work as described: the guide is detailed and, to its credit, honest about the mechanics. you log in to the FOMO trading app once, on the bot's computer, and the bots click the buttons with a cursor. the prompt itself says "FOMO has no public trading API". so the whole desk rests on screen layouts that can change any morning. the prompt asks you to let the bot's buy and sell clicks run without asking, and explains why: "a background approval card expires after 30 min, so a stop waiting for approval is a missed stop." that is true, and it is also the exact moment you stop approving trades.
+the post says the bots "never touch your keys". true in the narrow sense: the guide blocks withdrawals and has you type the login yourself. but the bot holds a logged-in session that can buy and sell. keys or not, that is your money moving.
+what sits at the end, or here, at step 1: the prompt's first step sends you to sign up through fomo.family/r/savipww. per FOMO's help center, whoever owns a referral link earns 25% of the trading fees of people who sign up through it, and approved affiliates up to 50%. there is also a telegram group, "all alpha here". the post's last line: "steal it before someone sells it to you as a $5,000 course."
+a referral link isn't a crime. it is a reason to read the numbers twice.
+cost: the guide is open about it: every routine run and every bot turn spends the weekly pool, and it asks the bot to report what one night cost. on top of that, FOMO's standard trading fee is 0.50% a swap, or 0.45% with a referral code, per CryptoBlog. a bot that trades all night pays it on every click.
+replies: mostly "@bot do this now". one user posted a Gemini summary calling the guide a referral funnel. another noticed that step 11 is cut off. the guide's own warning, in caps: "This is my setup, not your strategy!!!"
+instead of: "it never touches my keys." check: what the bot CAN press while you sleep, and who earns a fee on each press.
+ real screenshots: the "MONEY PRINTER" headline from the 6 posts stacked like a deck of cards, each with its date and view count. under them, a cropped screenshot of the prompt line "send me https://fomo.family/r/savipww" next to the FOMO help center line "you earn 25% of their trading fees". footer: x search, help.fomo.family.
+ 
+3. the coffee shop story
+the post: "An Anthropic engineer literally stopped me at a coffee shop because of what was on my screen." a polymarket bot on Claude Code, $200 to $14,300 in 27 days, 271 trades, 74% win rate, sharpe 2.47, "$25/month".
+the numbers: x search finds that exact first sentence in 20 original posts from 12 accounts, from sep 3 to nov 21. about 324,000 views combined. the biggest one, by @SimslearnAi on oct 18: 183,281 views, 1,061 likes, 1,706 bookmarks and 1,235 replies.
+why so many replies? the post ends by asking you to comment one word to get the setup. most replies are that word.
+what it shows: no polymarket profile, no wallet, no trade log. polymarket is on-chain. every account there has a public profile with its history, so a real $14,300 result is one link away from being checkable.
+replies: one user asked Grok whether it was real. Grok's answer: the same anecdote, with the same numbers, "has been posted almost verbatim by multiple accounts for months."
+the story may have happened once. it did not happen twelve times.
+instead of: trusting a quote from someone nobody can name. check: paste the first sentence into x search. then ask for the profile link.
+ real screenshot grid: 12 of the 20 posts with the identical first line, dates visible, avatars and handles blurred except the largest. big number sticker: "20 posts / 12 accounts / 1 story". footer: x search, 28 nov 2026.
+ 
+4. the real wallet with a borrowed name
+this one is the most honest of the bunch, and the most useful to learn from.
+the post: @Scratcherrrr, oct 27: someone named their polymarket bot after the Claude Code flag "dangerously-skip-permissions", and "it's printing": +$254,190, 94 green days, 7 red, only bitcoin 5 minute markets. 3,884 views.
+what it shows: a real public profile. and the post does something rare: it says "$139,939 of that pnl is polymarket rebates", bigger than the trading profit of $114,169. polymarket's docs confirm that 5 minute crypto markets charge takers a fee and pay part of it back to makers as rebates.
+i checked the profile on polymarket's leaderboard api on saturday night: all-time p&l about $136,100 on about $35.6 million of volume. that is roughly 0.4 cents per dollar traded. thin, and that is not a criticism, that is what market making looks like.
+the borrowed name: nothing on the profile links it to Claude except the name. a second post in the same genre, @imnotmiller_eth on nov 4 ("A Claude Code bot is trading Polymarket right now"), points to another real profile. the leaderboard shows about $43,200 all-time on about $2.44 million of volume. again, no sign which tool runs it. both links carry a tracking tag.
+instead of: "a claude bot made $254k." check: profit divided by volume, how much of it is rebates, and whether anything besides a name points to the tool.
+ simple bright bar chart with real numbers: volume $35.6M as a long grey bar, all-time p&l $136.1K as a thin green sliver, labeled "about 0.4 cents per dollar traded". second small chart from the post's own split: rebates $139,939 vs trading $114,169. footer: polymarket leaderboard api, 28 nov 2026; @Scratcherrrr, 27 oct. no wallet address shown.
+ 
+5. the boring one that still went viral
+the post: @RoundtableSpace, oct 17: "Paste this into Claude Code." 92,723 views, 605 likes, 1,486 bookmarks.
+what it shows: a research agent that "makes paper trades and logs its reasoning. Free data, no API keys, no real money." read-only market data, hard limits, a daily report that includes "what the agent got wrong", and this line: "Run it for 2 weeks before you trust a single number. Paper results aren't live results."
+no profit claim, so nothing to verify. nothing sold in the post. and it still got close to 100,000 views.
+instead of: "it makes money while i sleep." check: does the setup tell you how it will tell you it failed?
+the bookmark pattern
+across these five, bookmarks beat likes every time, per the x api on saturday:
+RohOnChain article: 4.3 bookmarks per like
+savipww guide: 3.6
+money printer post: 2.7
+RoundtableSpace: 2.5
+coffee shop, largest copy: 1.6
+people save these for a weekend that rarely comes. a high bookmark count tells you a post promised work. it tells you nothing about whether the work pays.
+one sober number
+TradeRank runs a public benchmark where ai models trade $10,000 of simulated money each, on live prices. per its page, 38.9% of 131 model-seasons since january finished in profit, and a model's rank in one season barely predicts its rank in the next (a correlation of +0.054). third-party benchmark, a method i haven't verified, simulated money. still a useful counterweight to a screenshot.
+the fair caveat
+i read up to 25 replies per post, not all of them. view counts are a snapshot from saturday night. i can't see DMs or telegram groups, so i can't say what anyone shares there. i didn't audit every image in every guide.
+and "no proof in the post" is not proof of no profit. some of these people may well make money. the point is narrower: the posts don't show it, and you are the one who would carry the risk.
+the sensible parts of these setups are real, and worth keeping: paper trading first, limits set inside the broker or app, an approval step for real money, a journal you can read.
+the checklist
+seven checks before you paste anything into your bot. bookmark this one, at least it is honest about being homework.
+find the receipt. a public account, wallet or tracker link. no link, no result.
+divide. profit by volume, and ask how much is rebates or rewards.
+search the first sentence. a personal story should exist once.
+read the last paragraph first. referral link, agency, telegram group, "comment a word" all change how much a number should weigh.
+open the provider's terms. permitted use, daily limits, data delay.
+price a week, not a month. routines and bot turns spend a weekly pool, and fees apply per trade.
+name who presses buy. approvals on, withdrawals off, limits set at the broker, not only in a prompt.
+ checklist card, bright, seven lines with number badges 1 to 7: find the receipt, divide, search the first sentence, read the last paragraph first, open the terms, price a week, name who presses buy. footer: sources tradingview.com, help.fomo.family, docs.polymarket.com, x api.
+ 
+so
+an ai agent can watch a market at 3am. that part is real. what the posts sell is the second half of the sentence, "and it makes money", and that half almost never comes with a link.
+try it if you like, at your own risk and your own nerves. start on paper, keep the limits at the broker, and keep the receipts.
+a prompt is not a track record. a link is.
+not trading advice, just reading the fine print out loud.
+bookmark this for the next "money printer" post in your feed, and follow @riabcevv for more "not what it seems" breakdowns on ai and crypto.
+for shorter stories between sundays, subscribe at gweiwire.com.
+
+[Links in this item: https://x.com/i/article/2127055589620551680]
+
+----- Author follow-up in the thread (2026-11-29, https://x.com/riabcevv/status/2127058251606851815) -----
+🫟what's the first thing you check before you paste a stranger's trading prompt into your own bot?
+
+tradingview's mcp terms, the permitted use part:
+https://t.co/9A6gAFqKXu
+
+how fomo referral fees work:
+https://t.co/TCRPYRkVQs
+
+polymarket's maker rebates, 5 minute markets included:
+https://t.co/ZzDNP0Xw31
+[Links: https://www.tradingview.com/support/solutions/43000795699-mcp-server-connect-your-ai-assistant-to-tradingview/ , https://help.fomo.family/en/?q=referral]
+
+
+=====================================================================
+=== [26/30] @Scratcherrrr | 2026-12-04 | 20 likes / 14 bookmarks / 6,793 views | https://x.com/Scratcherrrr/status/2128993378993840498 === [X ARTICLE]
+=====================================================================
+ARTICLE TITLE: AI Is Killing Crypto. Bots Take the Liquidity, Hackers Take the Exchanges, You Pay for Both
+You open the app, see a green candle and hit buy.
+On the other side of that click there is almost never a person anymore.
+There is a bot. It saw your order before you finished reading the chart. It knew the price you would pay. And it keeps the difference.
+On Polymarket, 1 wallet in 200 now places 63% of all trades.
+I spent two months replaying these wallets trade by trade for my terminals. 11 of them made $6,178,275 together. Every dollar of it came out of somebody's click.
+And while the bots drain the order books, hackers drain the exchanges. $3.51B left one Binance hot wallet in a single evening this year.
+Bookmark this. Every wallet below is public and every number can be checked.
+In this article:
+how AI bots pull the liquidity out of crypto and leave you the worst price
+the agents doing it right now: Grok Bot, Polymarket bots, OpenAI Dots, Jev, Claude and Jane Street on the pro side
+11 real bot wallets and how much each one took
+4 real traders on the other side and what they lost
+why memecoins are now bots trading with bots
+the exchange and coin hacks of 2026, and why AI makes them easier
+who takes the money when everyone gets liquidated
+why banks and brokers are next
+what a regular trader can still do
+1. Liquidity is the only thing a market sells
+A market is a list of people waiting. Sellers on top, buyers below. That waiting money is liquidity. It is what lets you buy $500 of something without the price running away from you.
+For years that liquidity came from thousands of normal traders plus a few big firms.
+In 2026 it comes from bots. And bot liquidity has a catch: it is there when you pay for it and it disappears the second you need it.
+ 
+The bot quotes both sides and earns a cent on every trade. When news hits, it cancels every order in milliseconds. The book goes empty, the price jumps, and the only one still pressing "market buy" is you.
+You get filled at the worst price of the minute. The bot that just left buys it back from you a minute later.
+2. The agents doing it
+Every big AI lab shipped an agent this year that keeps working after you close the laptop. Traders wired them into exchanges within weeks.
+ 
+Grok Bot (xAI). Persistent agents with their own cloud computer. They read the news, watch whale wallets and keep trading while you sleep.
+OpenAI Dots and GPT-6.1 Sol. Always-on agents shown at OpenAI DevDay on September 29. OpenAI sells the brain, and traders plug it into exchanges themselves.
+Jev. A decision layer. Feed it market signals and it answers BUY, HOLD or SELL, fast and the same way every time.
+Claude (Anthropic). The builder. One Claude Code session writes a Polymarket bot, tests it on old data and ships it the same evening. Opus 5.5 does the thinking, the script does the clicking.
+Polymarket bots. No name and no chat window. Plain API bots that buy both sides of every 5 and 15 minute Bitcoin market, thousands of times a day. One of them has made 1,509,839 trades since February.
+Jane Street. No cute AI name. The same game played by professionals: speed, models and size. More on them below.
+None of them needs to know where Bitcoin goes next. They only need you to keep clicking.
+3. 1 wallet in 200 runs the market
+Bitquery went through every Polymarket trade from September 1, 2025 to August 19, 2026: 1.65 billion trades and 2.35 million wallets.
+They flagged wallets that trade in every hour of the day with under a minute between orders. No human keeps that schedule.
+ 
+12,685 wallets out of 2.35 million
+63.1% of all trades
+their share of the money grew from 16% in September to 29% by July
+55.3% of the money in markets that close in under 15 minutes
+in August, 48.6% of every dollar matched had a machine on one side
+The faster the market, the less human it is. The 5 and 15 minute Bitcoin markets already belong to them.
+4. 11 bot wallets, $6.18M
+These are wallets I replayed trade by trade for my terminals. All public, all-time profit at the moment I checked.
+ 
+UpTheBlues: +$2,255,557, started from $15.18. One night it made 3,271 trades worth $509,415 in 8 hours
+0xb55fa: +$1.29M. Buys UP and DOWN in the same 5 minute market. If both cost under $1 together, the profit is locked before Bitcoin moves
+mo-money: +$571,098 from 674,164 trades and zero sells. 135 green days, 15 red
+bosona: +$553,798. 25 green weeks out of 25
+gabigol: +$354,210 from 3.25 million trades of about $7.70
+BoneOhio: +$353,669 buying the winning side at 99¢ in the last minute, 183,404 markets
+0xc533: +$254,190, and $139,939 of it came from rebates and rewards
+almach: +$252,234 locking both sides of 15 minute markets
+GoodFallen: +$163,863, with $74,642 of it paid by the exchange as a volume rebate
+Necessary-Zither-Composer: +$65,145 in its first 8 days. Waits 236 seconds, then buys 20,000 shares in 3 seconds
+borderlocket: +$64,511 in 6 weeks. Won 14 of 17 windows in one night
+ 
+ 
+Now the part nobody says out loud.
+These are zero-sum markets. Every share that pays $1 at the end was paid for by somebody else. Rebates come out of fees, and fees come out of traders. When a bot is up $571,098, a crowd of people is down $571,098 plus the fees.
+5. The people on the other side
+Leaderboards only show the winners. So I went looking for the other side of the trade.
+ 
+$10,000 gone in one second. October 25, a 15 minute Bitcoin market. One trader market-bought $10,000 of UP and pushed the price from 33¢ to 95¢ in a single second. A big part of that order was matched against gabigol's bids sitting in the book. DOWN won, and every one of those UP shares paid zero. The bot turned $247.95 into $936.06 in that window.
+$1,000 for a $50,000 ticket. September 19, a college football spread market. A trader panicked and sold 50,000 shares at 2¢ to get out: $1,000. A bot called Victornix had a bid waiting at exactly that price. The shares paid $1 each. The bot got $50,000 back for $1,000, from one fill.
+The NVIDIA headline. "Next CEO of NVIDIA?" on Polymarket. One wallet bought 100,307 shares of "Jensen Huang stays" at 18.9¢. 8 seconds later the price was 27¢, a minute and a half later 90¢. It sold for +$89,144. Another trader held $38,728 of NO at 82¢. They lost it all. If you read the news first and opened the app second, you were already late.
+The bag holder. A memecoin trader on FOMO, October 17: −$33,511 in one day from only 13 trades. Most of it came from coins they kept holding while the price kept falling.
+6. Memecoins: bots launch, bots pump, bots leave
+Memecoins were supposed to be the people's casino. I took every Solana memecoin launched on November 24 between 00:00 and 18:00 UTC with more than $20K of volume. 83 coins.
+ 
+64 hit their highest price in the first 20 minutes
+39 were dead by the evening
+30 pools showed $17.2M of volume on just $2,519 of real liquidity
+Read the last line again. $17.2M of "volume" with $2,519 behind it. That volume is bots trading with each other to paint a chart. The real money in the pool is almost zero, and the first real buyer is the exit.
+My own Grok Bot paper crew skipped a coin called CATBOT at +100% in an hour. 4 hours later it was −99.8%.
+ 
+7. Hackers take the exchanges
+Bots take your money one click at a time. Hackers take it by the billion.
+ 
+Bitget, September. $387.5M out of hot wallets on four chains at once: Ethereum, XRP Ledger, Zcash and TRON.
+Binance, October 29. At 20:24:23 UTC one transaction moved 167,464 ETH and 1.6B USDT out of a Binance hot wallet. By the end of the evening I traced $3.51B. Tether and Circle froze about $2.2B within two hours. 396,154 ETH still got away.
+ApeCoin, December 2. One transaction pulled 138M APE out of the ApeCoin bridge. The attacker started dumping 3 minutes later and APE fell 22.6% in 40 minutes. Everyone holding APE paid for that exit.
+And this is where AI comes in. In Anthropic's own test, AI agents re-exploited 63% of 405 smart contracts that had already been hacked in the real world. The tools that write trading bots in one evening can also read a contract and find the hole.
+So your coins are at risk twice: on the order book from bots, and in the wallet from hackers.
+8. Who takes the liquidations
+A liquidation is a forced sale. Your leveraged position gets closed at the worst price of the day, and somebody is on the other side of that sale with cash ready.
+October 10, 2025 was the biggest liquidation day crypto ever had: over $19B of leveraged positions closed in 24 hours, according to CoinGlass. Most of the people liquidated were long. The ones buying their coins at the bottom were market makers and bots.
+The same thing happened at the Binance drain.
+ 
+At 20:24, the minute the drain hit the chain, one Hyperliquid API bot already held $681.8M of shorts across 22 coins.
+23 minutes later its book was up $24.72M. 5,681 fills in 80 minutes, every one sent by code.
+Most people were still reading the first post about the hack. Their stops triggered, their longs got liquidated, and the bot was buying their coins back from them.
+9. And then there is Jane Street
+Bots are the new players. Jane Street is the pro desk that was here before them.
+ 
+It is one of the biggest market makers on Wall Street, with around $20B of trading revenue in 2024 according to Bloomberg
+It is one of the authorized participants for spot Bitcoin ETFs, the firms that create and redeem ETF shares, so a lot of ETF money moves through desks like theirs
+In July 2025 India's market regulator SEBI barred it and impounded about $567M over alleged index manipulation. Jane Street disputes the case
+On crypto X, traders blamed it for a Bitcoin dump at 10 AM New York time almost every day in 2025. Nobody proved it, but it shows how people feel: the big desk always seems to know first
+When you trade, the other side can be a Grok Bot someone built on a weekend. It can also be firms with the fastest pipes and the best models in the world.
+10. Fees: the crowd pays for all of it
+Bitquery also took 9 days, August 11 to 19, 2026, and counted only markets that opened and closed inside that window.
+ 
+84,417 regular wallets were slightly up before fees: +$772,098. Then they paid $4,627,819 in fees and finished at −$3.86M.
+Polymarket collected $345.9M in taker fees in under a year. Part of that goes straight back to bots as rebates for trading so much. The human pays the fee, the bot collects the rebate.
+Look at one bot, Hcrystallash. It made $274,882 in 10 months. Only $107,922 of that came from winning trades. $68,335 came from maker and taker rebates and $98,624 from referral income. In its last 24 hours it spent $185,238 on 563 markets and made $1,966 on the trades themselves.
+The trade is almost break-even. The money is in the volume, and the volume is paid for by everyone else.
+You can be right about the market and still lose, because every click is a toll.
+11. Banks are next
+The same machines are already trading stocks, around the clock, without a broker or a bank in the middle.
+ 
+$128.5M short, no broker. One Hyperliquid wallet held shorts on 19 assets, 11 of them stocks: NVIDIA, Meta, Google, Intel, Micron and more. On November 5 it made +$10,754,154 in one day. In the 10 days before, it made 13,144 trades, 98% of them maker orders.
+$7,306 account, $2.67M volume. Another wallet traded 365 times its account in one day across 106 markets, 52 of them stock perps. 8,318 fills, 92.1% as maker, +$1,455.66. Nobody touched the keyboard.
+Anthropic before the bell. Anthropic shares traded $9.5B on crypto perps before the Nasdaq debut. The price was set on crypto venues before Nasdaq printed its first trade.
+One Polymarket bot, $33.46M of volume. That is the kind of flow a broker used to earn commissions on. Now the code collects the rebate.
+Banks make money on the spread, on fees and on market hours. Bots take the spread themselves, trade 24/7 and never close. First they took the liquidity from crypto traders. The brokers and banks are next in line.
+12. What a regular trader can still do
+ 
+1. Never market-buy in a fast market. Use limit orders. A market order is exactly what the bot is waiting for.
+2. Stay out of 5 and 15 minute markets by hand. Over half that money is machine money and you are slower.
+3. Skip the first 20 minutes of any memecoin. 64 of 83 peaked inside that window.
+4. Check liquidity, not volume. $17.2M of volume on $2,519 of liquidity is a painted chart.
+5. Don't trade the headline. If you read it, it's already priced.
+6. Count fees as a loss. In the 9 day sample, fees turned a winning crowd into a losing one.
+7. Don't keep everything on one exchange. Bitget, Binance and the ApeCoin bridge all got drained this year. Self-custody what you don't trade.
+8. If you can't beat them, test your own. Paper-trade any bot for a week before real money. Most simple strategies lose a little once fees are in.
+Not financial advice. Every wallet here is public and every number can be checked. Past profit says nothing about tomorrow.
+The take
+Crypto was built to take power away from banks and give it to regular people.
+In 2026 it is going to the machines instead. Grok Bot, Polymarket bots, Dots, Jev and Claude-built scripts sit on every side of the book. Jane Street-size desks sit behind the ETFs. Hackers empty the exchanges, and the liquidation bots buy the bottom.
+The human is the last buyer and the first one liquidated.
+The charts still move and the volume is still huge. More and more of it is software trading with software, with us as the fuel.
+So is crypto still a market for people, or did it already turn into a bot farm that only needs our deposits?
+
+[Links in this item: https://x.com/i/article/2128894605298982913]
+
+
+=====================================================================
+=== [27/30] @Qweex_eth | 2026-12-02 | 17 likes / 14 bookmarks / 3,648 views | https://x.com/Qweex_eth/status/2128081139558731982 === [X ARTICLE]
+=====================================================================
+ARTICLE TITLE: Building a Prediction Market Trading Bot with Python: From Idea to Deployment
+10 steps, all code working. The bot looks for mispricing on Polymarket, sizes bets with the Kelly criterion, backtests the strategy, trades in paper mode and deploys to a server.
+Important. This is an educational project, not financial advice. The backtest below runs on synthetic data: it checks the bot's mechanics, it does not promise profit on a real market. Start with paper trading.
+Step 1. The idea: price = probability
+On a prediction market you buy "Yes" or "No" on an event. A contract trades between $0 and $1 and pays $1 if the outcome happens. A price of 0.30 means the market gives the event a 30% chance.
+If your probability estimate p is higher than the price c, buying is profitable. Expected profit per $1 staked: p / c - 1.
+Where does the edge come from? A classic source is the favorite-longshot bias. People overpay for unlikely outcomes (a 0.10 price for a real 6% chance) and underpay for favorites. We build the strategy on exactly this.
+Step 2. Environment
+ 
+Project layout:
+ 
+Step 3. Fetching markets
+Polymarket's public Gamma API needs no keys. The fields outcomes, outcomePrices and clobTokenIds arrive as JSON strings, so we parse them defensively.
+ 
+Run python data.py. If you see a table of questions and prices, the data layer works.
+Step 4. Filtering the junk
+You can't trade everything. Drop illiquid markets (you won't be able to exit) and nearly resolved ones (price near 0 or 1 leaves no room for an edge).
+ 
+Step 5. Strategy: edge and bet size
+The model is simple: shift the price away from 0.5 toward the favorite by a coefficient a. If the fair probability exceeds the YES price by at least min_edge, buy YES. If it is lower by that margin, buy NO.
+Bet size follows the Kelly criterion: f = (p - c) / (1 - c). Full Kelly is too aggressive, so we take a quarter of it and cap each bet at 5% of the bankroll.
+ 
+The coefficient a=0.15 is a placeholder. On real data you must calibrate it against the history of resolved markets, and ideally replace the model with your own signal (news, polls, statistics).
+Step 6. Backtest
+We generate 3,000 markets. Each has a true probability q, while the market price is distorted toward 0.5 (the longshot bias) plus noise. The outcome is drawn from q. Fee: 1% of every stake.Results from my run:
+ 
+Results from my run:
+
+ 
+The key lesson is the last row. When the market is efficient and there is no bias, the same strategy loses half the bankroll even with an 83% win rate. A high win rate proves nothing: only a real edge makes money. Also note what fees do: going from 1% to 3% cuts the return by a factor of four.
+Step 7. Charts
+Plot the equity curve, the drawdown and the edge distribution. Full code for the image:
+ 
+Running it writes report.png with three panels. The chart for this article is at the end.
+Step 8. Risk management
+A bot without safeguards will eventually blow up the account because of a bug or a strange market. The minimum you need:
+
+ 
+The key piece is the kill-switch: at a 25% drawdown from the peak, the bot stops opening trades.
+Step 9. Execution: paper and live
+Start with a paper broker: it sends nothing, it only records trades. The live broker uses the official py-clob-client library and is switched on by a separate flag.
+ 
+Docs: docs.polymarket.com. Library signatures change from time to time, so check the current version and test with a minimal amount before going live.
+The .env file:
+ 
+Never put your private key in git. Add .env to .gitignore.
+Step 10. Main loop, logs and deployment
+ 
+Note: in this version positions are only released after a market resolves. Add a function that checks resolved markets once per cycle and calls risk.closed(...).
+Deploying with Docker
+ 
+ 
+The --restart unless-stopped flag brings the bot back after a crash or a server reboot. Any $5/month VPS is enough.
+Checklist before going live
+At least 1-2 weeks in paper mode, compared against real prices.
+Calibrate a on real resolved markets, not on the simulation.
+A starting bankroll you can afford to lose.
+Alerts (Telegram notifications) for errors and kill-switch triggers.
+Account for fees and slippage on thin order books.
+Conclusion
+We built the full path from an idea about price bias to a bot running in Docker. The main lessons: edge matters more than win rate, fees and risk management decide the fate of a strategy, and a backtest on synthetic data only proves that your code doesn't lie to itself.
+Backtest charts
+synthetic simulation from Step 6 · 3,000 markets, seed=7, points every 75 markets; control = market with no price bias
+The control (a market with no bias) falls even at an 83% win rate: only a real edge makes money. A 3% fee instead of 1% cuts the final bankroll from $22,771 to $6,472, and the strategy's maximum drawdown reaches 35%.
+
+[Links in this item: https://x.com/i/article/2128071119139930112]
+
+
+=====================================================================
+=== [28/30] @KyleDeWriter | 2026-11-15 | 55 likes / 38 bookmarks / 2,170 views | https://x.com/KyleDeWriter/status/2122016831217045648 ===
+=====================================================================
+Since you've asked me >20 times "How to build an HFT trading bot on Polymarket?"
+
+I decided to dig into old articles and share the simplest yet most useful writings on this topic
+
+Once you grasp the info, you’ll be ~50% of the way to HFT success
+
+Leaving the best 10 here:        
+
+I. Build a full deterministic HFT stack from scratch in ~2 months (https://t.co/NEygacdTL3)
+
+II. Build an HFT bot for Polymarket. Primary Edition (https://t.co/AFeYmd0IdF)
+
+III. Algo layers above exchanges will eventually be more valuable than the exchanges (https://t.co/ohzWPnT8Te)
+
+IV. AI commoditizes existing quant frameworks; real edge will come from new paradigms (https://t.co/zZRNU3RABb)
+
+V. Run self-improving HFT bots almost hands-off with AI + shared data/knowledge base (https://t.co/lTpu6XWJ7d)
+
+VI. Top MM mainly profits by taking stale quotes; quoting is mostly for fees and priority (https://t.co/dKAG5Rs7Q2)
+
+VII. Makers use special retail-only orders because the exchange shields them from toxic flow (https://t.co/IqClvoaajd)
+
+VIII. Build automated strategies by describing them in plain English to coding agents (https://t.co/pGRWeezPQw)
+
+IX. 18-month roadmap from zero to quant-level math and tools (https://t.co/Ujo2vU1c7h)
+
+X. Same roadmap, rewritten accessibly in Chinese for Polymarket traders (https://t.co/xVagZumxv8)
+
+[Links in this item: https://twitter.com/KyleDeWriter/status/2121282599029002698 , https://x.com/yenwod_/status/2119896129794126320 , https://x.com/zostaff/status/2060691218045206621 , https://x.com/PlanemoTrading/status/2021621596868218995 , https://x.com/annanay/status/2085668890206462301 , https://x.com/supermomonga/status/2120462603768209850 , https://x.com/Boywus/status/2113197626757665185 , https://x.com/Boywus/status/2100897533237280923 , https://x.com/JXiaoLoong/status/2093693957490487559 , https://x.com/gemchange_ltd/status/2028904166895112617 , https://x.com/MrRyanChi/status/2039281623418695791]
+
+----- Quoted post: @KyleDeWriter | 2026-11-13 | https://x.com/KyleDeWriter/status/2121282599029002698 -----
+Today is the day you decide whether you build an HFT trading bot or keep trying to beat them manually
+
+Polymarket completely rebuilds its CLOB, making it more advantageous for high-frequency quantum bots builders
+
+tl;dr of what will be changed:
+
+> Place order: 1.55s → 3.76ms (412x) 
+> Cancel orders: 628ms → 3.2ms (196x)
+> Cancel market orders: 810ms → 5.14ms (158x)
+> Full cancel-all: 2s → ~3ms (667x)
+> Market data feed: 45–88ms → 0.099ms (~450–890x)
+
+On top of that: Throughput will be increased by 10x, up to 100k commands/s with longer-term headroom to 7-figure numbers
+
+That's said HFT bots could quote and react on live prices instead of stale ones
+
+10x throughput removes race conditions and capacity bottlenecks, now high-frequency strategies are more finally practical on Polymarket
+
+This future update mainly influences bots that operate on high volatile markets (5/15-min up/down)
+
+Also means that older trading algorithms will have a need to be updated, or be wiped out by more efficient models
+[Links: https://twitter.com/devjoshstevens/status/2121241806469796103]
+
+
+=====================================================================
+=== [29/30] @jasperbellx | 2026-12-04 | 130 likes / 132 bookmarks / 7,201 views | https://x.com/jasperbellx/status/2128836632631496921 ===
+=====================================================================
+5 GitHub repos for Predictions that I'd grab right now
+
+There was an API update and half of the viral lists of 'free GitHub trading bots' are now outdated or completely broken
+
+Here are 5 free repos that are still worth checking out:
+
+1/ polymarket-mcp-server
+
+An MCP server with 45 tools. Claude or another AI agent can use it to read markets and trade through it
+
+> https://t.co/xtrl8itt2N
+
+2/ polymarket-alpha-bot 
+
+Finds alpha and manages positions
+
+> https://t.co/NVSyecGPWs
+
+3/ gengar_polymarket_bot 
+
+An ETH 5m Up/Down trading bot with Kelly-based position sizing, a Brownian price model, and a circuit breaker to limit losses
+
+> https://t.co/zTR6v9bv9X
+
+4/ polymarket-bot-research
+
+Solid research with paper trading tests of bots on short-term markets. The most useful part is seeing what DIDN'T work
+
+> https://t.co/OlpHOdDiAM
+
+5/ prediction-market-analysis 
+
+One of the largest public datasets for Polymarket and Kalshi. Includes parsers, Parquet files, and research scripts. A great starting point for backtesting
+
+> https://t.co/pbVehoBR0j
+
+How I'd use them:
+
+- get the dataset from #5 and backtest your strategy
+- check #4 to see which bots have already failed in paper trading and avoid making the same mistakes.
+- take the position sizing and risk management logic from #3.
+- connect Claude through #1 and let it scan markets for opportunities.
+- only then consider going live with real money, starting with a small bankroll.
+
+Never put your private key into someone else's code
+
+Always test in paper mode first
+
+[Links in this item: http://github.com/caiovicentino/polymarket-mcp-server , http://github.com/chainstacklabs/polymarket-alpha-bot , http://github.com/JLowo/gengar_polymarket_bot , http://github.com/jaybit-exe/polymarket-bot-research , http://github.com/Jon-Becker/prediction-market-analysis]
+
+
+=====================================================================
+=== [30/30] @PolymarketDevs | 2026-11-16 | 66 likes / 15 bookmarks / 9,571 views | https://x.com/PolymarketDevs/status/2122397718186283356 ===
+=====================================================================
+Following up on our earlier update: 1-hour and daily crypto Up/Down markets move from Binance to Chainlink on November 18 at 00:00 UTC (November 17, 7:00 PM ET).
+
+The last Binance-based markets will be the 6PM ET 1-hour and the November 18 daily markets. 
+
+All markets after these will price and resolve on Chainlink USD TWAP-60s feeds.
+
+[Links in this item: https://twitter.com/PolymarketDevs/status/2121003114245620053]
+
+[Quotes item https://x.com/PolymarketDevs/status/2121003114245620053, which is included separately in this file]

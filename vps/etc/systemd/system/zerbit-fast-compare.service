@@ -1,0 +1,15 @@
+[Unit]
+Description=Compare BTC paper trades with Binance candle controls
+ConditionPathExists=!/var/lib/zerbit-fast-compare/complete
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/python3 /opt/zerbit-fast-compare/report.py
+StateDirectory=zerbit-fast-compare
+PrivateNetwork=yes
+ProtectSystem=strict
+ProtectHome=yes
+NoNewPrivileges=yes
+PrivateTmp=yes
+UMask=0077
+Nice=10
+MemoryMax=160M

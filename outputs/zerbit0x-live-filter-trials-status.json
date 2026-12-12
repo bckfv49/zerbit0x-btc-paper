@@ -1,0 +1,627 @@
+{
+  "maker": {
+    "status": {
+      "mode": "paper_only",
+      "version": "m-15to75-25s",
+      "phase": "collecting",
+      "startedAt": "2026-12-11T08:55:00Z",
+      "endsAt": "2026-12-13T08:55:00Z",
+      "lastUpdated": "2026-12-11T09:03:20.406Z",
+      "virtualStartingCash": 4114,
+      "virtualCash": 4105.26,
+      "realizedPnl": 0,
+      "maxRealizedDrawdown": 0,
+      "fees": 0,
+      "filled": 5,
+      "settled": 0,
+      "wins": 0,
+      "kindFills": {
+        "maker": 5
+      },
+      "marketsSeenThisProcess": 3,
+      "framesThisProcess": 476298,
+      "fullBookSnapshotsThisProcess": 5483,
+      "currentMarket": "btc-updown-5m-1796979600",
+      "bookSource": "Polymarket CLOB market WebSocket",
+      "bookAvailable": true,
+      "signalAvailable": true,
+      "upAsk": 0.55,
+      "downAsk": 0.49,
+      "spotFeed": null,
+      "spotAgeMs": null,
+      "unsettled": 2,
+      "virtualBalanceAtCost": 4114,
+      "virtualReservedForLimit": 0,
+      "entryWindowOpen": true,
+      "configuredEvaluationDelayMs": 750,
+      "attempts": 2,
+      "latencyMs": {
+        "bookRestToVps": {
+          "samples": 22,
+          "p50UpperBoundMs": 50,
+          "p95UpperBoundMs": 158,
+          "maxMs": 158,
+          "negativeClockSamples": 0
+        },
+        "bookAgeAtSample": {
+          "samples": 1056,
+          "p50UpperBoundMs": 30,
+          "p95UpperBoundMs": 450,
+          "maxMs": 1945,
+          "negativeClockSamples": 0
+        },
+        "bookWebSocketToVps": {
+          "samples": 1034,
+          "p50UpperBoundMs": 30,
+          "p95UpperBoundMs": 50,
+          "maxMs": 298,
+          "negativeClockSamples": 0
+        },
+        "polymarketWebSocketPingRtt": {
+          "samples": 82,
+          "p50UpperBoundMs": 50,
+          "p95UpperBoundMs": 50,
+          "maxMs": 171,
+          "negativeClockSamples": 0
+        },
+        "decisionToEvaluation": {
+          "samples": 2,
+          "p50UpperBoundMs": 750,
+          "p95UpperBoundMs": 750.0181169999996,
+          "maxMs": 750,
+          "negativeClockSamples": 0
+        },
+        "bookAgeAtEvaluation": {
+          "samples": 2,
+          "p50UpperBoundMs": 20,
+          "p95UpperBoundMs": 21,
+          "maxMs": 21,
+          "negativeClockSamples": 0
+        },
+        "makerPostToPrint": {
+          "samples": 5,
+          "p50UpperBoundMs": 17655,
+          "p95UpperBoundMs": 17655,
+          "maxMs": 17655,
+          "negativeClockSamples": 0
+        },
+        "makerTradePrintToVps": {
+          "samples": 5,
+          "p50UpperBoundMs": 30,
+          "p95UpperBoundMs": 47,
+          "maxMs": 47,
+          "negativeClockSamples": 0
+        }
+      }
+    },
+    "recentEvents": [
+      {
+        "time": "2026-12-11T08:57:27.832Z",
+        "type": "health",
+        "phase": "collecting",
+        "market": "btc-updown-5m-1796979300",
+        "cash": 4113.08,
+        "fills": 1,
+        "book": true
+      },
+      {
+        "time": "2026-12-11T08:58:27.895Z",
+        "type": "health",
+        "phase": "collecting",
+        "market": "btc-updown-5m-1796979300",
+        "cash": 4113.08,
+        "fills": 1,
+        "book": true
+      },
+      {
+        "time": "2026-12-11T08:58:47.398Z",
+        "type": "book_resync",
+        "market": "btc-updown-5m-1796979300"
+      },
+      {
+        "time": "2026-12-11T08:58:59.505Z",
+        "type": "book_resync",
+        "market": "btc-updown-5m-1796979300"
+      },
+      {
+        "time": "2026-12-11T08:59:11.6Z",
+        "type": "book_resync",
+        "market": "btc-updown-5m-1796979300"
+      },
+      {
+        "time": "2026-12-11T08:59:23.711Z",
+        "type": "book_resync",
+        "market": "btc-updown-5m-1796979300"
+      },
+      {
+        "time": "2026-12-11T08:59:28.046Z",
+        "type": "health",
+        "phase": "collecting",
+        "market": "btc-updown-5m-1796979300",
+        "cash": 4113.08,
+        "fills": 1,
+        "book": false
+      },
+      {
+        "time": "2026-12-11T08:59:35.809Z",
+        "type": "book_resync",
+        "market": "btc-updown-5m-1796979300"
+      },
+      {
+        "time": "2026-12-11T08:59:47.912Z",
+        "type": "book_resync",
+        "market": "btc-updown-5m-1796979300"
+      },
+      {
+        "time": "2026-12-11T09:00:00.075Z",
+        "type": "market",
+        "market": "btc-updown-5m-1796979600",
+        "feeRate": 0.05,
+        "source": "wss://ws-subscriptions-clob.polymarket.com/ws/market"
+      },
+      {
+        "time": "2026-12-11T09:00:00.387Z",
+        "type": "book_ready",
+        "market": "btc-updown-5m-1796979600",
+        "source": "Polymarket CLOB market WebSocket",
+        "up": 0.55,
+        "down": 0.46
+      },
+      {
+        "time": "2026-12-11T09:00:00.388Z",
+        "type": "signal_ready",
+        "market": "btc-updown-5m-1796979600",
+        "impulseBps": null
+      },
+      {
+        "time": "2026-12-11T09:00:16.643Z",
+        "type": "virtual_attempt",
+        "market": "btc-updown-5m-1796979600",
+        "leg": "maker",
+        "decisionAt": "2026-12-11T09:00:16.643Z",
+        "side": "Up",
+        "priceLimit": 0.46,
+        "impulseBps": null,
+        "book": "Polymarket CLOB market WebSocket",
+        "exchangeToVpsMs": 23,
+        "bookAgeMs": 25
+      },
+      {
+        "time": "2026-12-11T09:00:17.393Z",
+        "type": "virtual_limit_post",
+        "market": "btc-updown-5m-1796979600",
+        "side": "Up",
+        "price": 0.46,
+        "shares": 50,
+        "book": "Polymarket CLOB market WebSocket",
+        "expires": "2026-12-11T09:00:42.393Z",
+        "decisionAt": "2026-12-11T09:00:16.643Z",
+        "evaluatedAt": "2026-12-11T09:00:17.393Z",
+        "decisionToEvaluationMs": 750.0181169999996,
+        "decisionBookAgeMs": 25,
+        "exchangeToVpsMs": 20,
+        "bookAgeMs": 20
+      },
+      {
+        "time": "2026-12-11T09:00:28.199Z",
+        "type": "health",
+        "phase": "collecting",
+        "market": "btc-updown-5m-1796979600",
+        "cash": 4113.08,
+        "fills": 1,
+        "book": true
+      },
+      {
+        "time": "2026-12-11T09:00:32.293Z",
+        "type": "fill",
+        "seq": 2,
+        "market": "btc-updown-5m-1796979600",
+        "side": "Up",
+        "kind": "maker",
+        "price": 0.46,
+        "shares": 5,
+        "cost": 2.3,
+        "fee": 0,
+        "cash": 4110.78,
+        "book": "Polymarket CLOB market WebSocket trade print",
+        "timing": {
+          "exchangeEventAt": "2026-12-11T09:00:32.27Z",
+          "receivedAt": "2026-12-11T09:00:32.292Z",
+          "exchangeToVpsMs": 22,
+          "postToPrintMs": 14899,
+          "decisionToFillMs": 15649
+        }
+      },
+      {
+        "time": "2026-12-11T09:00:32.495Z",
+        "type": "fill",
+        "seq": 3,
+        "market": "btc-updown-5m-1796979600",
+        "side": "Up",
+        "kind": "maker",
+        "price": 0.46,
+        "shares": 2,
+        "cost": 0.92,
+        "fee": 0,
+        "cash": 4109.86,
+        "book": "Polymarket CLOB market WebSocket trade print",
+        "timing": {
+          "exchangeEventAt": "2026-12-11T09:00:32.473Z",
+          "receivedAt": "2026-12-11T09:00:32.494Z",
+          "exchangeToVpsMs": 21,
+          "postToPrintMs": 15101,
+          "decisionToFillMs": 15851
+        }
+      },
+      {
+        "time": "2026-12-11T09:00:33.651Z",
+        "type": "fill",
+        "seq": 4,
+        "market": "btc-updown-5m-1796979600",
+        "side": "Up",
+        "kind": "maker",
+        "price": 0.46,
+        "shares": 5,
+        "cost": 2.3,
+        "fee": 0,
+        "cash": 4107.56,
+        "book": "Polymarket CLOB market WebSocket trade print",
+        "timing": {
+          "exchangeEventAt": "2026-12-11T09:00:33.629Z",
+          "receivedAt": "2026-12-11T09:00:33.65Z",
+          "exchangeToVpsMs": 21,
+          "postToPrintMs": 16257,
+          "decisionToFillMs": 17007
+        }
+      },
+      {
+        "time": "2026-12-11T09:00:35.049Z",
+        "type": "fill",
+        "seq": 5,
+        "market": "btc-updown-5m-1796979600",
+        "side": "Up",
+        "kind": "maker",
+        "price": 0.46,
+        "shares": 5,
+        "cost": 2.3,
+        "fee": 0,
+        "cash": 4105.26,
+        "book": "Polymarket CLOB market WebSocket trade print",
+        "timing": {
+          "exchangeEventAt": "2026-12-11T09:00:35.029Z",
+          "receivedAt": "2026-12-11T09:00:35.048Z",
+          "exchangeToVpsMs": 19,
+          "postToPrintMs": 17655,
+          "decisionToFillMs": 18405
+        }
+      },
+      {
+        "time": "2026-12-11T09:00:42.458Z",
+        "type": "virtual_limit_end",
+        "market": "btc-updown-5m-1796979600",
+        "reason": "expired",
+        "remaining": 33
+      },
+      {
+        "time": "2026-12-11T09:01:28.31Z",
+        "type": "health",
+        "phase": "collecting",
+        "market": "btc-updown-5m-1796979600",
+        "cash": 4105.26,
+        "fills": 5,
+        "book": true
+      },
+      {
+        "time": "2026-12-11T09:01:35.164Z",
+        "type": "book_resync",
+        "market": "btc-updown-5m-1796979600"
+      },
+      {
+        "time": "2026-12-11T09:02:28.412Z",
+        "type": "health",
+        "phase": "collecting",
+        "market": "btc-updown-5m-1796979600",
+        "cash": 4105.26,
+        "fills": 5,
+        "book": true
+      },
+      {
+        "time": "2026-12-11T09:02:37.255Z",
+        "type": "book_resync",
+        "market": "btc-updown-5m-1796979600"
+      }
+    ]
+  },
+  "taker": {
+    "status": {
+      "mode": "paper_only",
+      "version": "t-2bp-priceband",
+      "phase": "collecting",
+      "startedAt": "2026-12-11T08:55:00Z",
+      "endsAt": "2026-12-13T08:55:00Z",
+      "lastUpdated": "2026-12-11T09:03:20.51Z",
+      "virtualStartingCash": 4114,
+      "virtualCash": 4108.87,
+      "realizedPnl": 0,
+      "maxRealizedDrawdown": 0,
+      "fees": 0.13,
+      "filled": 1,
+      "settled": 0,
+      "wins": 0,
+      "kindFills": {
+        "addition": 1
+      },
+      "marketsSeenThisProcess": 3,
+      "framesThisProcess": 468257,
+      "fullBookSnapshotsThisProcess": 5371,
+      "currentMarket": "btc-updown-5m-1796979600",
+      "bookSource": "Polymarket CLOB market WebSocket",
+      "bookAvailable": true,
+      "signalAvailable": true,
+      "upAsk": 0.55,
+      "downAsk": 0.49,
+      "spotFeed": "Binance BTCUSDT public 1s closes",
+      "spotAgeMs": 510,
+      "unsettled": 1,
+      "virtualBalanceAtCost": 4114,
+      "virtualReservedForLimit": 0,
+      "entryWindowOpen": true,
+      "configuredEvaluationDelayMs": 750,
+      "attempts": 2,
+      "latencyMs": {
+        "bookRestToVps": {
+          "samples": 42,
+          "p50UpperBoundMs": 50,
+          "p95UpperBoundMs": 100,
+          "maxMs": 107,
+          "negativeClockSamples": 0
+        },
+        "bookAgeAtSample": {
+          "samples": 1056,
+          "p50UpperBoundMs": 30,
+          "p95UpperBoundMs": 600,
+          "maxMs": 2136,
+          "negativeClockSamples": 0
+        },
+        "bookWebSocketToVps": {
+          "samples": 1014,
+          "p50UpperBoundMs": 30,
+          "p95UpperBoundMs": 50,
+          "maxMs": 373,
+          "negativeClockSamples": 0
+        },
+        "polymarketWebSocketPingRtt": {
+          "samples": 78,
+          "p50UpperBoundMs": 50,
+          "p95UpperBoundMs": 75,
+          "maxMs": 190,
+          "negativeClockSamples": 0
+        },
+        "decisionToEvaluation": {
+          "samples": 2,
+          "p50UpperBoundMs": 750.6289260000922,
+          "p95UpperBoundMs": 750.6289260000922,
+          "maxMs": 751,
+          "negativeClockSamples": 0
+        },
+        "bookAgeAtEvaluation": {
+          "samples": 2,
+          "p50UpperBoundMs": 30,
+          "p95UpperBoundMs": 31,
+          "maxMs": 31,
+          "negativeClockSamples": 0
+        }
+      }
+    },
+    "recentEvents": [
+      {
+        "time": "2026-12-11T08:59:23.621Z",
+        "type": "book_resync",
+        "market": "btc-updown-5m-1796979300"
+      },
+      {
+        "time": "2026-12-11T08:59:28.138Z",
+        "type": "health",
+        "phase": "collecting",
+        "market": "btc-updown-5m-1796979300",
+        "cash": 4114,
+        "fills": 0,
+        "book": false
+      },
+      {
+        "time": "2026-12-11T08:59:35.713Z",
+        "type": "book_resync",
+        "market": "btc-updown-5m-1796979300"
+      },
+      {
+        "time": "2026-12-11T08:59:47.816Z",
+        "type": "book_resync",
+        "market": "btc-updown-5m-1796979300"
+      },
+      {
+        "time": "2026-12-11T08:59:59.922Z",
+        "type": "book_resync",
+        "market": "btc-updown-5m-1796979300"
+      },
+      {
+        "time": "2026-12-11T09:00:00.14Z",
+        "type": "market",
+        "market": "btc-updown-5m-1796979600",
+        "feeRate": 0.05,
+        "source": "wss://ws-subscriptions-clob.polymarket.com/ws/market"
+      },
+      {
+        "time": "2026-12-11T09:00:00.466Z",
+        "type": "book_ready",
+        "market": "btc-updown-5m-1796979600",
+        "source": "Polymarket CLOB market WebSocket",
+        "up": 0.55,
+        "down": 0.46
+      },
+      {
+        "time": "2026-12-11T09:00:00.466Z",
+        "type": "signal_ready",
+        "market": "btc-updown-5m-1796979600",
+        "impulseBps": 0.32033566017330983
+      },
+      {
+        "time": "2026-12-11T09:00:19.049Z",
+        "type": "book_resync",
+        "market": "btc-updown-5m-1796979600"
+      },
+      {
+        "time": "2026-12-11T09:00:28.278Z",
+        "type": "health",
+        "phase": "collecting",
+        "market": "btc-updown-5m-1796979600",
+        "cash": 4114,
+        "fills": 0,
+        "book": true
+      },
+      {
+        "time": "2026-12-11T09:00:41.092Z",
+        "type": "book_resync",
+        "market": "btc-updown-5m-1796979600"
+      },
+      {
+        "time": "2026-12-11T09:00:55.548Z",
+        "type": "book_resync",
+        "market": "btc-updown-5m-1796979600"
+      },
+      {
+        "time": "2026-12-11T09:01:28.384Z",
+        "type": "health",
+        "phase": "collecting",
+        "market": "btc-updown-5m-1796979600",
+        "cash": 4114,
+        "fills": 0,
+        "book": true
+      },
+      {
+        "time": "2026-12-11T09:01:35.237Z",
+        "type": "book_resync",
+        "market": "btc-updown-5m-1796979600"
+      },
+      {
+        "time": "2026-12-11T09:02:28.498Z",
+        "type": "health",
+        "phase": "collecting",
+        "market": "btc-updown-5m-1796979600",
+        "cash": 4114,
+        "fills": 0,
+        "book": true
+      },
+      {
+        "time": "2026-12-11T09:02:37.163Z",
+        "type": "book_resync",
+        "market": "btc-updown-5m-1796979600"
+      },
+      {
+        "time": "2026-12-11T09:02:45.299Z",
+        "type": "virtual_attempt",
+        "market": "btc-updown-5m-1796979600",
+        "leg": "taker",
+        "decisionAt": "2026-12-11T09:02:45.299Z",
+        "side": "Up",
+        "priceLimit": 0.42000000000000004,
+        "impulseBps": 2.049814140148154,
+        "book": "Polymarket CLOB market WebSocket",
+        "exchangeToVpsMs": 52,
+        "bookAgeMs": 146
+      },
+      {
+        "time": "2026-12-11T09:02:46.05Z",
+        "type": "virtual_unfilled",
+        "market": "btc-updown-5m-1796979600",
+        "leg": "taker",
+        "reason": "depth_or_funds",
+        "decisionAt": "2026-12-11T09:02:45.299Z",
+        "evaluatedAt": "2026-12-11T09:02:46.05Z",
+        "decisionToEvaluationMs": 750.6289260000922,
+        "decisionBookAgeMs": 146,
+        "exchangeToVpsMs": 31,
+        "bookAgeMs": 31
+      },
+      {
+        "time": "2026-12-11T09:02:52.335Z",
+        "type": "virtual_attempt",
+        "market": "btc-updown-5m-1796979600",
+        "leg": "taker",
+        "decisionAt": "2026-12-11T09:02:52.335Z",
+        "side": "Up",
+        "priceLimit": 0.51,
+        "impulseBps": 3.2971301417905607,
+        "book": "Polymarket CLOB market WebSocket",
+        "exchangeToVpsMs": 23,
+        "bookAgeMs": 23
+      },
+      {
+        "time": "2026-12-11T09:02:53.086Z",
+        "type": "fill",
+        "seq": 1,
+        "market": "btc-updown-5m-1796979600",
+        "side": "Up",
+        "kind": "addition",
+        "price": 0.4799999999999999,
+        "shares": 10.416667,
+        "cost": 5.13,
+        "fee": 0.13,
+        "cash": 4108.87,
+        "book": "Polymarket CLOB market WebSocket",
+        "timing": {
+          "decisionAt": "2026-12-11T09:02:52.335Z",
+          "evaluatedAt": "2026-12-11T09:02:53.085Z",
+          "decisionToEvaluationMs": 750.1317220000783,
+          "decisionBookAgeMs": 23,
+          "exchangeToVpsMs": 22,
+          "bookAgeMs": 22
+        }
+      },
+      {
+        "time": "2026-12-11T09:02:54.139Z",
+        "type": "book_resync",
+        "market": "btc-updown-5m-1796979600"
+      },
+      {
+        "time": "2026-12-11T09:03:08.781Z",
+        "type": "book_resync",
+        "market": "btc-updown-5m-1796979600"
+      },
+      {
+        "time": "2026-12-11T09:03:22.317Z",
+        "type": "virtual_attempt",
+        "market": "btc-updown-5m-1796979600",
+        "leg": "taker",
+        "decisionAt": "2026-12-11T09:03:22.317Z",
+        "side": "Up",
+        "priceLimit": 0.6,
+        "impulseBps": 2.2232041015324278,
+        "book": "Polymarket CLOB market WebSocket",
+        "exchangeToVpsMs": 26,
+        "bookAgeMs": 356
+      },
+      {
+        "time": "2026-12-11T09:03:23.067Z",
+        "type": "fill",
+        "seq": 2,
+        "market": "btc-updown-5m-1796979600",
+        "side": "Up",
+        "kind": "addition",
+        "price": 0.58,
+        "shares": 8.62069,
+        "cost": 5.105,
+        "fee": 0.105,
+        "cash": 4103.765,
+        "book": "Polymarket CLOB market WebSocket",
+        "timing": {
+          "decisionAt": "2026-12-11T09:03:22.317Z",
+          "evaluatedAt": "2026-12-11T09:03:23.067Z",
+          "decisionToEvaluationMs": 750.0290870000608,
+          "decisionBookAgeMs": 356,
+          "exchangeToVpsMs": 26,
+          "bookAgeMs": 1106
+        }
+      }
+    ]
+  }
+}

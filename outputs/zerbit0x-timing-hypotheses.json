@@ -1,0 +1,2326 @@
+{
+  "timezone": "UTC",
+  "wallet": "0xfffac3b4d2db94d7c61a67bef8ac6542d48becfe",
+  "sources": {
+    "fills": "https://data-api.polymarket.com/v2/activity?user=0xfffac3b4d2db94d7c61a67bef8ac6542d48becfe",
+    "mogBook": "https://github.com/Szarbon/mogbot-clob-data",
+    "fullBookAndChainlink": "https://github.com/Ligengxin96/polymarket-data-samples/releases/tag/samples-2026-12-09",
+    "binanceSpot": "https://data.binance.vision/?prefix=data/spot/daily/klines/BTCUSDT/1s/",
+    "fees": "https://docs.polymarket.com/trading/fees"
+  },
+  "methodology": {
+    "sizing": "Independent $4,114 start for each run. Early entries use 50 shares with a $0.46 price cap; late entries use $5 gross before fees. Coverage and feature requirements differ by model. New variants with late legs cap these at two per market.",
+    "matching": "Taker fills of 50 shares in seconds 10 to <150 and approximately $5 in seconds 150 to 290. One other second from the same market, side and phase, picked by increasing absolute separation in a preset order within 15 to 55 seconds. Ask prices differ by at most $0.04 and wallet actions of either clip size are excluded near the control. Denominators vary with data availability. Counts are descriptive, with repeated fills in some five-minute markets.",
+    "timestamp": "The Dec 9 matched observations use wallet transaction joins to exchange WebSocket prints and sample 250 ms before the print. Other matched observations use the public trade elapsed second minus 3 seconds. Dec 10 is a PnL holdout; its overlap fields only include wallet history available through part of that day.",
+    "simulation": "Historical Polymarket order book, only snapshots observed at or before decision and at or before simulated arrival, max 3.25 s old. All-or-none fills, latest available arrival depth, fees and settled market outcome. No passive fills or rebate inference. The same snapshot sometimes supplies the decision and the arrival ladder; the data do not establish that the real order would have executed at modeled prices.",
+    "periods": "Nov 23–Dec 2 for development; Dec 3–8 is the previously studied holdout; Dec 9 is a separate higher-resolution diagnostic day; Dec 10 is an additional holdout for primary rules. Momentum-only follow-ups are exploratory on all available data.",
+    "drawdown": "Maximum drop in cumulative realized equity from its prior high after settlement, including the initial balance as the first high. Intramarket marks are omitted."
+  },
+  "results": {
+    "train": {
+      "phase": "train",
+      "period": [
+        "2026-11-23T00:00:00.000Z",
+        "2026-12-03T00:00:00.000Z"
+      ],
+      "dataStats": {
+        "archive": 2460,
+        "earlyBook": 1198,
+        "lateBook": 1917,
+        "earlyCasesWithControl": 128,
+        "lateCasesWithControl": 568,
+        "preciseWalletTradesUsed": 0
+      },
+      "tests": {
+        "early": {
+          "crossed 46c in 5s": {
+            "matched": 119,
+            "atEntry": 0,
+            "atControl": 6
+          },
+          "price went down >= 3c in 5s": {
+            "matched": 119,
+            "atEntry": 14,
+            "atControl": 47
+          },
+          "fast BTC >= 1 bp toward side": {
+            "matched": 128,
+            "atEntry": 68,
+            "atControl": 20
+          },
+          "reversal after contrary 12s": {
+            "matched": 128,
+            "atEntry": 25,
+            "atControl": 8
+          },
+          "top bid depth >= 65%": {
+            "matched": 128,
+            "atEntry": 74,
+            "atControl": 39
+          },
+          "model edge >= 4c": {
+            "matched": 128,
+            "atEntry": 25,
+            "atControl": 5
+          }
+        },
+        "late": {
+          "price went down >= 3c in 5s": {
+            "matched": 547,
+            "atEntry": 169,
+            "atControl": 292
+          },
+          "fast BTC >= 1 bp toward side": {
+            "matched": 568,
+            "atEntry": 169,
+            "atControl": 26
+          },
+          "reversal after contrary 12s": {
+            "matched": 568,
+            "atEntry": 40,
+            "atControl": 12
+          },
+          "top bid depth >= 65%": {
+            "matched": 568,
+            "atEntry": 203,
+            "atControl": 226
+          },
+          "model edge >= 4c": {
+            "matched": 568,
+            "atEntry": 154,
+            "atControl": 91
+          }
+        }
+      },
+      "configurations": [
+        {
+          "id": "control-none"
+        },
+        {
+          "id": "current",
+          "baseline": true
+        },
+        {
+          "id": "timer-80",
+          "early": "timer",
+          "late": "none"
+        },
+        {
+          "id": "fresh-cross",
+          "early": "cross",
+          "late": "none"
+        },
+        {
+          "id": "fast-reversal",
+          "early": "reversal",
+          "late": "reversal"
+        },
+        {
+          "id": "bid-pressure",
+          "early": "pressure",
+          "late": "pressure"
+        },
+        {
+          "id": "edge-filter",
+          "early": "edge",
+          "late": "edge"
+        },
+        {
+          "id": "edge-and-lock",
+          "early": "edge",
+          "late": "lock"
+        },
+        {
+          "id": "fast-reversal-2s",
+          "early": "reversal",
+          "late": "reversal",
+          "delay": 2000
+        },
+        {
+          "id": "edge-filter-2s",
+          "early": "edge",
+          "late": "edge",
+          "delay": 2000
+        },
+        {
+          "id": "momentum-50-only",
+          "early": "momentum",
+          "late": "none",
+          "exploratory": true
+        },
+        {
+          "id": "momentum-50-and-5",
+          "early": "momentum",
+          "late": "momentum",
+          "exploratory": true
+        },
+        {
+          "id": "momentum-50-and-5-2s",
+          "early": "momentum",
+          "late": "momentum",
+          "delay": 2000,
+          "exploratory": true
+        }
+      ],
+      "strategies": [
+        {
+          "id": "control-none",
+          "cash": 4114,
+          "pnl": 0,
+          "dd": 0,
+          "fees": 0,
+          "cost": 0,
+          "fills": 0,
+          "windows": 0,
+          "notFunded": 0,
+          "unfilled": 0,
+          "reusedArrivalSnapshot": 0,
+          "fillsByKind": {},
+          "profitsByKind": {},
+          "daily": {},
+          "timing": {
+            "entries": 0,
+            "walletOverlap": 0,
+            "sameSide": 0,
+            "within10SecAndSameSide": 0,
+            "medianGapSec": null
+          }
+        },
+        {
+          "id": "current",
+          "cash": 1919.89,
+          "pnl": -2194.11,
+          "dd": 2737.14,
+          "fees": 1417.26,
+          "cost": 38692.34,
+          "fills": 5731,
+          "windows": 1780,
+          "notFunded": 0,
+          "unfilled": 1147,
+          "reusedArrivalSnapshot": 1542,
+          "fillsByKind": {
+            "addition": 4692,
+            "opening": 1039
+          },
+          "profitsByKind": {
+            "addition": -3266.267274398671,
+            "opening": 1072.1556973385
+          },
+          "daily": {
+            "2026-11-23": -453.3246198492642,
+            "2026-11-24": -291.54670681799803,
+            "2026-11-25": 80.58588121361447,
+            "2026-11-26": -927.1434921798276,
+            "2026-11-27": 245.40364764024895,
+            "2026-11-28": -186.46839521469718,
+            "2026-11-29": 941.9064130409434,
+            "2026-11-30": -832.1166722251894,
+            "2026-12-01": -1132.4179270229413,
+            "2026-12-02": 361.0102943549192
+          },
+          "timing": {
+            "entries": 1039,
+            "walletOverlap": 354,
+            "sameSide": 288,
+            "within10SecAndSameSide": 98,
+            "medianGapSec": 35.75
+          }
+        },
+        {
+          "id": "timer-80",
+          "cash": 3938.43,
+          "pnl": -175.57,
+          "dd": 699.55,
+          "fees": 522.06,
+          "cost": 15975.57,
+          "fills": 1193,
+          "windows": 1193,
+          "notFunded": 0,
+          "unfilled": 50,
+          "reusedArrivalSnapshot": 322,
+          "fillsByKind": {
+            "opening": 1193
+          },
+          "profitsByKind": {
+            "opening": -175.5684399974987
+          },
+          "daily": {
+            "2026-11-23": 190.76796445000002,
+            "2026-11-24": 199.633242,
+            "2026-11-25": -32.899829750000016,
+            "2026-11-26": -18.365017750000014,
+            "2026-11-27": -77.66431500000003,
+            "2026-11-28": -212.56824390000023,
+            "2026-11-29": 290.1955036025001,
+            "2026-11-30": -155.1874496499999,
+            "2026-12-01": -15.204140349999957,
+            "2026-12-02": -344.27615364999986
+          },
+          "timing": {
+            "entries": 1193,
+            "walletOverlap": 390,
+            "sameSide": 291,
+            "within10SecAndSameSide": 43,
+            "medianGapSec": 40.75
+          }
+        },
+        {
+          "id": "fresh-cross",
+          "cash": 3212.25,
+          "pnl": -901.75,
+          "dd": 977.81,
+          "fees": 316.08,
+          "cost": 11301.75,
+          "fills": 522,
+          "windows": 522,
+          "notFunded": 0,
+          "unfilled": 61,
+          "reusedArrivalSnapshot": 137,
+          "fillsByKind": {
+            "opening": 522
+          },
+          "profitsByKind": {
+            "opening": -901.7500724499982
+          },
+          "daily": {
+            "2026-11-23": -45.263894749999984,
+            "2026-11-24": -158.03312399999996,
+            "2026-11-25": 104.83253000000003,
+            "2026-11-26": -152.14585920000007,
+            "2026-11-27": -286.15389760000005,
+            "2026-11-28": -230.22748245000002,
+            "2026-11-29": 18.91433305000003,
+            "2026-11-30": 200.91299930000002,
+            "2026-12-01": -113.6571939,
+            "2026-12-02": -240.9284829
+          },
+          "timing": {
+            "entries": 522,
+            "walletOverlap": 239,
+            "sameSide": 136,
+            "within10SecAndSameSide": 13,
+            "medianGapSec": 38.75
+          }
+        },
+        {
+          "id": "fast-reversal",
+          "cash": 4742.46,
+          "pnl": 628.46,
+          "dd": 454.06,
+          "fees": 341.44,
+          "cost": 11057.86,
+          "fills": 1070,
+          "windows": 694,
+          "notFunded": 0,
+          "unfilled": 454,
+          "reusedArrivalSnapshot": 331,
+          "fillsByKind": {
+            "addition": 678,
+            "opening": 392
+          },
+          "profitsByKind": {
+            "addition": 332.02196150232766,
+            "opening": 296.43717745000083
+          },
+          "daily": {
+            "2026-11-23": 385.90399316580925,
+            "2026-11-24": 46.00491496326856,
+            "2026-11-25": 61.22214334642756,
+            "2026-11-26": -94.8643831782904,
+            "2026-11-27": -128.61372934437804,
+            "2026-11-28": 29.31921888465609,
+            "2026-11-29": -2.1423268283326955,
+            "2026-11-30": 293.7534425372039,
+            "2026-12-01": 178.26307380369656,
+            "2026-12-02": -140.38720839773362
+          },
+          "timing": {
+            "entries": 392,
+            "walletOverlap": 182,
+            "sameSide": 138,
+            "within10SecAndSameSide": 43,
+            "medianGapSec": 33.75
+          }
+        },
+        {
+          "id": "bid-pressure",
+          "cash": 2208.29,
+          "pnl": -1905.71,
+          "dd": 2612.5,
+          "fees": 1058.87,
+          "cost": 30211.81,
+          "fills": 3876,
+          "windows": 1713,
+          "notFunded": 0,
+          "unfilled": 521,
+          "reusedArrivalSnapshot": 1056,
+          "fillsByKind": {
+            "addition": 2823,
+            "opening": 1053
+          },
+          "profitsByKind": {
+            "addition": -1171.2838735769328,
+            "opening": -734.4244004000008
+          },
+          "daily": {
+            "2026-11-23": -112.9015368568725,
+            "2026-11-24": -91.51649037006774,
+            "2026-11-25": 388.23117080165264,
+            "2026-11-26": -568.6011602586887,
+            "2026-11-27": -268.73986307079457,
+            "2026-11-28": -647.0169094194862,
+            "2026-11-29": 790.1882114789821,
+            "2026-11-30": -390.9146617191809,
+            "2026-12-01": -877.87437881027,
+            "2026-12-02": -126.56265575220998
+          },
+          "timing": {
+            "entries": 1053,
+            "walletOverlap": 355,
+            "sameSide": 262,
+            "within10SecAndSameSide": 37,
+            "medianGapSec": 40.75
+          }
+        },
+        {
+          "id": "edge-filter",
+          "cash": 6558.61,
+          "pnl": 2444.61,
+          "dd": 308.55,
+          "fees": 561.75,
+          "cost": 20845.12,
+          "fills": 2856,
+          "windows": 1413,
+          "notFunded": 0,
+          "unfilled": 1299,
+          "reusedArrivalSnapshot": 839,
+          "fillsByKind": {
+            "addition": 2298,
+            "opening": 558
+          },
+          "profitsByKind": {
+            "addition": 923.0566196305704,
+            "opening": 1521.5544874000009
+          },
+          "daily": {
+            "2026-11-23": 421.4476675097385,
+            "2026-11-24": 442.7692699566524,
+            "2026-11-25": 317.9823883204732,
+            "2026-11-26": 345.5763137531053,
+            "2026-11-27": 145.51690177494459,
+            "2026-11-28": 203.54707401816177,
+            "2026-11-29": 190.24782959812222,
+            "2026-11-30": 380.8912196651345,
+            "2026-12-01": 79.42973742904256,
+            "2026-12-02": -82.79729499481218
+          },
+          "timing": {
+            "entries": 558,
+            "walletOverlap": 239,
+            "sameSide": 180,
+            "within10SecAndSameSide": 74,
+            "medianGapSec": 36.75
+          }
+        },
+        {
+          "id": "edge-and-lock",
+          "cash": 5370.74,
+          "pnl": 1256.74,
+          "dd": 154.16,
+          "fees": 383.21,
+          "cost": 13716.58,
+          "fills": 1466,
+          "windows": 558,
+          "notFunded": 0,
+          "unfilled": 201,
+          "reusedArrivalSnapshot": 360,
+          "fillsByKind": {
+            "opening": 558,
+            "addition": 908
+          },
+          "profitsByKind": {
+            "opening": 1521.5544874000009,
+            "addition": -264.8135706632833
+          },
+          "daily": {
+            "2026-11-23": 181.58249623651506,
+            "2026-11-24": 95.89649383570044,
+            "2026-11-25": 8.608670167496754,
+            "2026-11-26": 167.72773643745873,
+            "2026-11-27": 3.3521126975492344,
+            "2026-11-28": 96.40517719386295,
+            "2026-11-29": 208.31500561436505,
+            "2026-11-30": 317.49726041326613,
+            "2026-12-01": 140.96396753885136,
+            "2026-12-02": 36.39199660165113
+          },
+          "timing": {
+            "entries": 558,
+            "walletOverlap": 239,
+            "sameSide": 180,
+            "within10SecAndSameSide": 74,
+            "medianGapSec": 36.75
+          }
+        },
+        {
+          "id": "fast-reversal-2s",
+          "cash": 3699.43,
+          "pnl": -414.57,
+          "dd": 682.81,
+          "fees": 306.11,
+          "cost": 9945.24,
+          "fills": 904,
+          "windows": 609,
+          "notFunded": 0,
+          "unfilled": 841,
+          "reusedArrivalSnapshot": 0,
+          "fillsByKind": {
+            "addition": 536,
+            "opening": 368
+          },
+          "profitsByKind": {
+            "addition": -291.53112247046556,
+            "opening": -123.03732074999978
+          },
+          "daily": {
+            "2026-11-23": 172.24927402575142,
+            "2026-11-24": -206.48289883966243,
+            "2026-11-25": 132.01266946812834,
+            "2026-11-26": -128.7594924574041,
+            "2026-11-27": -178.81927796215462,
+            "2026-11-28": -107.384019739916,
+            "2026-11-29": -72.96662392470022,
+            "2026-11-30": 54.43243692771593,
+            "2026-12-01": 164.65342703173945,
+            "2026-12-02": -243.50393774996445
+          },
+          "timing": {
+            "entries": 368,
+            "walletOverlap": 170,
+            "sameSide": 132,
+            "within10SecAndSameSide": 45,
+            "medianGapSec": 33
+          }
+        },
+        {
+          "id": "edge-filter-2s",
+          "cash": 4197.63,
+          "pnl": 83.63,
+          "dd": 787.92,
+          "fees": 509.48,
+          "cost": 18974.98,
+          "fills": 2561,
+          "windows": 1321,
+          "notFunded": 0,
+          "unfilled": 3130,
+          "reusedArrivalSnapshot": 0,
+          "fillsByKind": {
+            "addition": 2058,
+            "opening": 503
+          },
+          "profitsByKind": {
+            "addition": 20.859380863227436,
+            "opening": 62.77258684999998
+          },
+          "daily": {
+            "2026-11-23": 110.7755537720223,
+            "2026-11-24": 157.6216314566414,
+            "2026-11-25": 187.7222725238418,
+            "2026-11-26": -166.41066751987978,
+            "2026-11-27": -103.22664774562453,
+            "2026-11-28": 45.6148883619817,
+            "2026-11-29": -124.5110994145447,
+            "2026-11-30": 54.21615475623388,
+            "2026-12-01": -229.89504052321365,
+            "2026-12-02": 151.7249220457703
+          },
+          "timing": {
+            "entries": 503,
+            "walletOverlap": 213,
+            "sameSide": 167,
+            "within10SecAndSameSide": 71,
+            "medianGapSec": 38
+          }
+        },
+        {
+          "id": "momentum-50-only",
+          "cash": 5533.16,
+          "pnl": 1419.16,
+          "dd": 360.48,
+          "fees": 434.53,
+          "cost": 13230.84,
+          "fills": 1009,
+          "windows": 1009,
+          "notFunded": 0,
+          "unfilled": 69,
+          "reusedArrivalSnapshot": 279,
+          "fillsByKind": {
+            "opening": 1009
+          },
+          "profitsByKind": {
+            "opening": 1419.1635877149988
+          },
+          "daily": {
+            "2026-11-23": 276.79629572299996,
+            "2026-11-24": 217.7108288849999,
+            "2026-11-25": 40.23786555,
+            "2026-11-26": 128.91987239999997,
+            "2026-11-27": 24.396871899999923,
+            "2026-11-28": 0.5024994999999777,
+            "2026-11-29": 469.482634957,
+            "2026-11-30": 34.50478174999997,
+            "2026-12-01": 136.39852449999998,
+            "2026-12-02": 90.21341255000007
+          },
+          "timing": {
+            "entries": 1009,
+            "walletOverlap": 350,
+            "sameSide": 276,
+            "within10SecAndSameSide": 95,
+            "medianGapSec": 37.75
+          }
+        },
+        {
+          "id": "momentum-50-and-5",
+          "cash": 4753.66,
+          "pnl": 639.66,
+          "dd": 956.7,
+          "fees": 900.2,
+          "cost": 27791.51,
+          "fills": 3828,
+          "windows": 1725,
+          "notFunded": 0,
+          "unfilled": 1291,
+          "reusedArrivalSnapshot": 1093,
+          "fillsByKind": {
+            "addition": 2819,
+            "opening": 1009
+          },
+          "profitsByKind": {
+            "addition": -779.4989545518976,
+            "opening": 1419.1635877149988
+          },
+          "daily": {
+            "2026-11-23": 167.13916999374499,
+            "2026-11-24": -92.72178232331544,
+            "2026-11-25": -145.2046497226518,
+            "2026-11-26": -37.6315426009349,
+            "2026-11-27": 97.15372023509035,
+            "2026-11-28": 16.85863281495032,
+            "2026-11-29": 928.1307884126674,
+            "2026-11-30": -410.2369449736281,
+            "2026-12-01": -299.72363478641904,
+            "2026-12-02": 415.9008761135904
+          },
+          "timing": {
+            "entries": 1009,
+            "walletOverlap": 350,
+            "sameSide": 276,
+            "within10SecAndSameSide": 95,
+            "medianGapSec": 37.75
+          }
+        },
+        {
+          "id": "momentum-50-and-5-2s",
+          "cash": 2160.37,
+          "pnl": -1953.63,
+          "dd": 2387.37,
+          "fees": 867.63,
+          "cost": 26672.42,
+          "fills": 3601,
+          "windows": 1663,
+          "notFunded": 0,
+          "unfilled": 2901,
+          "reusedArrivalSnapshot": 0,
+          "fillsByKind": {
+            "addition": 2622,
+            "opening": 979
+          },
+          "profitsByKind": {
+            "addition": -2330.7894538786327,
+            "opening": 377.16323422700015
+          },
+          "daily": {
+            "2026-11-23": -237.61520575046026,
+            "2026-11-24": -148.02086114984058,
+            "2026-11-25": -76.09661553411068,
+            "2026-11-26": -466.62950202205514,
+            "2026-11-27": -166.55528006886584,
+            "2026-11-28": -347.64282917265166,
+            "2026-11-29": 308.43286844391616,
+            "2026-11-30": -793.7328859571445,
+            "2026-12-01": -314.6332637252773,
+            "2026-12-02": 288.8673552848443
+          },
+          "timing": {
+            "entries": 979,
+            "walletOverlap": 342,
+            "sameSide": 273,
+            "within10SecAndSameSide": 100,
+            "medianGapSec": 36
+          }
+        }
+      ],
+      "source": "Binance BTCUSDT 1s closes",
+      "bankroll": 4114,
+      "execution": "Recorded L2 snapshots only, recheck all size and limits after simulated latency, official outcome, no maker fill inference"
+    },
+    "holdout": {
+      "phase": "holdout",
+      "period": [
+        "2026-12-03T00:00:00.000Z",
+        "2026-12-09T00:00:00.000Z"
+      ],
+      "dataStats": {
+        "archive": 1504,
+        "earlyBook": 724,
+        "lateBook": 1184,
+        "earlyCasesWithControl": 65,
+        "lateCasesWithControl": 139,
+        "preciseWalletTradesUsed": 0
+      },
+      "tests": {
+        "early": {
+          "fast BTC >= 1 bp toward side": {
+            "matched": 65,
+            "atEntry": 37,
+            "atControl": 22
+          },
+          "reversal after contrary 12s": {
+            "matched": 65,
+            "atEntry": 17,
+            "atControl": 15
+          },
+          "top bid depth >= 65%": {
+            "matched": 65,
+            "atEntry": 34,
+            "atControl": 17
+          },
+          "model edge >= 4c": {
+            "matched": 65,
+            "atEntry": 18,
+            "atControl": 2
+          },
+          "crossed 46c in 5s": {
+            "matched": 52,
+            "atEntry": 5,
+            "atControl": 7
+          },
+          "price went down >= 3c in 5s": {
+            "matched": 52,
+            "atEntry": 13,
+            "atControl": 22
+          }
+        },
+        "late": {
+          "price went down >= 3c in 5s": {
+            "matched": 131,
+            "atEntry": 48,
+            "atControl": 54
+          },
+          "fast BTC >= 1 bp toward side": {
+            "matched": 139,
+            "atEntry": 49,
+            "atControl": 28
+          },
+          "reversal after contrary 12s": {
+            "matched": 139,
+            "atEntry": 17,
+            "atControl": 14
+          },
+          "top bid depth >= 65%": {
+            "matched": 139,
+            "atEntry": 68,
+            "atControl": 61
+          },
+          "model edge >= 4c": {
+            "matched": 139,
+            "atEntry": 41,
+            "atControl": 24
+          }
+        }
+      },
+      "configurations": [
+        {
+          "id": "control-none"
+        },
+        {
+          "id": "current",
+          "baseline": true
+        },
+        {
+          "id": "timer-80",
+          "early": "timer",
+          "late": "none"
+        },
+        {
+          "id": "fresh-cross",
+          "early": "cross",
+          "late": "none"
+        },
+        {
+          "id": "fast-reversal",
+          "early": "reversal",
+          "late": "reversal"
+        },
+        {
+          "id": "bid-pressure",
+          "early": "pressure",
+          "late": "pressure"
+        },
+        {
+          "id": "edge-filter",
+          "early": "edge",
+          "late": "edge"
+        },
+        {
+          "id": "edge-and-lock",
+          "early": "edge",
+          "late": "lock"
+        },
+        {
+          "id": "fast-reversal-2s",
+          "early": "reversal",
+          "late": "reversal",
+          "delay": 2000
+        },
+        {
+          "id": "edge-filter-2s",
+          "early": "edge",
+          "late": "edge",
+          "delay": 2000
+        },
+        {
+          "id": "momentum-50-only",
+          "early": "momentum",
+          "late": "none",
+          "exploratory": true
+        },
+        {
+          "id": "momentum-50-and-5",
+          "early": "momentum",
+          "late": "momentum",
+          "exploratory": true
+        },
+        {
+          "id": "momentum-50-and-5-2s",
+          "early": "momentum",
+          "late": "momentum",
+          "delay": 2000,
+          "exploratory": true
+        }
+      ],
+      "strategies": [
+        {
+          "id": "control-none",
+          "cash": 4114,
+          "pnl": 0,
+          "dd": 0,
+          "fees": 0,
+          "cost": 0,
+          "fills": 0,
+          "windows": 0,
+          "notFunded": 0,
+          "unfilled": 0,
+          "reusedArrivalSnapshot": 0,
+          "fillsByKind": {},
+          "profitsByKind": {},
+          "daily": {},
+          "timing": {
+            "entries": 0,
+            "walletOverlap": 0,
+            "sameSide": 0,
+            "within10SecAndSameSide": 0,
+            "medianGapSec": null
+          }
+        },
+        {
+          "id": "current",
+          "cash": 402.96,
+          "pnl": -3711.04,
+          "dd": 4341.81,
+          "fees": 1002.04,
+          "cost": 27374.98,
+          "fills": 4009,
+          "windows": 1136,
+          "notFunded": 0,
+          "unfilled": 753,
+          "reusedArrivalSnapshot": 1047,
+          "fillsByKind": {
+            "opening": 672,
+            "addition": 3337
+          },
+          "profitsByKind": {
+            "opening": 494.57942610000094,
+            "addition": -4205.6198598258525
+          },
+          "daily": {
+            "2026-12-03": 242.44170858627308,
+            "2026-12-04": -1338.3362608250595,
+            "2026-12-05": -1194.799439276595,
+            "2026-12-06": -696.1036233345077,
+            "2026-12-07": 189.93743350594372,
+            "2026-12-08": -888.678002381946,
+            "2026-12-09": -25.50225
+          },
+          "timing": {
+            "entries": 672,
+            "walletOverlap": 253,
+            "sameSide": 186,
+            "within10SecAndSameSide": 40,
+            "medianGapSec": 43.75
+          }
+        },
+        {
+          "id": "timer-80",
+          "cash": 4264.47,
+          "pnl": 150.47,
+          "dd": 908.06,
+          "fees": 330.7,
+          "cost": 10249.53,
+          "fills": 722,
+          "windows": 722,
+          "notFunded": 0,
+          "unfilled": 28,
+          "reusedArrivalSnapshot": 187,
+          "fillsByKind": {
+            "opening": 722
+          },
+          "profitsByKind": {
+            "opening": 150.4738566000001
+          },
+          "daily": {
+            "2026-12-03": 398.4067671500001,
+            "2026-12-04": -587.4919353499996,
+            "2026-12-05": 23.95658894999997,
+            "2026-12-06": -287.98921179999996,
+            "2026-12-07": 443.9808377000003,
+            "2026-12-08": 174.11480995000002,
+            "2026-12-09": -14.504000000000001
+          },
+          "timing": {
+            "entries": 722,
+            "walletOverlap": 271,
+            "sameSide": 184,
+            "within10SecAndSameSide": 14,
+            "medianGapSec": 46.75
+          }
+        },
+        {
+          "id": "fresh-cross",
+          "cash": 2624.09,
+          "pnl": -1489.91,
+          "dd": 1641.85,
+          "fees": 201.03,
+          "cost": 7239.91,
+          "fills": 331,
+          "windows": 331,
+          "notFunded": 0,
+          "unfilled": 28,
+          "reusedArrivalSnapshot": 98,
+          "fillsByKind": {
+            "opening": 331
+          },
+          "profitsByKind": {
+            "opening": -1489.9141615999986
+          },
+          "daily": {
+            "2026-12-03": -196.55331925000004,
+            "2026-12-04": -485.0745529999999,
+            "2026-12-05": -99.12295379999983,
+            "2026-12-06": -588.87712465,
+            "2026-12-07": -36.255391549999985,
+            "2026-12-08": -60.44879394999998,
+            "2026-12-09": -23.5820254
+          },
+          "timing": {
+            "entries": 331,
+            "walletOverlap": 162,
+            "sameSide": 92,
+            "within10SecAndSameSide": 16,
+            "medianGapSec": 28.75
+          }
+        },
+        {
+          "id": "fast-reversal",
+          "cash": 4538.4,
+          "pnl": 424.4,
+          "dd": 570.29,
+          "fees": 382.46,
+          "cost": 12414.38,
+          "fills": 1251,
+          "windows": 663,
+          "notFunded": 0,
+          "unfilled": 373,
+          "reusedArrivalSnapshot": 364,
+          "fillsByKind": {
+            "opening": 415,
+            "addition": 836
+          },
+          "profitsByKind": {
+            "opening": 606.600404100001,
+            "addition": -182.19663580181924
+          },
+          "daily": {
+            "2026-12-03": 407.7342783910433,
+            "2026-12-04": -320.6065259994266,
+            "2026-12-05": 7.880634019270175,
+            "2026-12-06": -162.8830658689697,
+            "2026-12-07": 315.448500377727,
+            "2026-12-08": 150.45094737853623,
+            "2026-12-09": 26.379
+          },
+          "timing": {
+            "entries": 415,
+            "walletOverlap": 195,
+            "sameSide": 131,
+            "within10SecAndSameSide": 43,
+            "medianGapSec": 30.75
+          }
+        },
+        {
+          "id": "bid-pressure",
+          "cash": 773.52,
+          "pnl": -3340.48,
+          "dd": 3678.78,
+          "fees": 667.3,
+          "cost": 19353.75,
+          "fills": 2386,
+          "windows": 1025,
+          "notFunded": 0,
+          "unfilled": 312,
+          "reusedArrivalSnapshot": 629,
+          "fillsByKind": {
+            "opening": 647,
+            "addition": 1739
+          },
+          "profitsByKind": {
+            "opening": -1264.5923090500003,
+            "addition": -2075.890170008326
+          },
+          "daily": {
+            "2026-12-03": 65.22394996051769,
+            "2026-12-04": -1210.8272458670433,
+            "2026-12-05": -833.6593020775331,
+            "2026-12-06": -644.1269502925066,
+            "2026-12-07": 143.95281598542238,
+            "2026-12-08": -879.5009967671832,
+            "2026-12-09": 18.45525
+          },
+          "timing": {
+            "entries": 647,
+            "walletOverlap": 248,
+            "sameSide": 171,
+            "within10SecAndSameSide": 25,
+            "medianGapSec": 38.75
+          }
+        },
+        {
+          "id": "edge-filter",
+          "cash": 5920.01,
+          "pnl": 1806.01,
+          "dd": 523.66,
+          "fees": 475.85,
+          "cost": 15049.44,
+          "fills": 1932,
+          "windows": 917,
+          "notFunded": 0,
+          "unfilled": 1063,
+          "reusedArrivalSnapshot": 566,
+          "fillsByKind": {
+            "addition": 1445,
+            "opening": 487
+          },
+          "profitsByKind": {
+            "addition": 247.3112420658145,
+            "opening": 1558.7007906499985
+          },
+          "daily": {
+            "2026-12-03": 872.5955898602118,
+            "2026-12-04": 108.70759138506338,
+            "2026-12-05": -70.15073156868718,
+            "2026-12-06": -64.95697884262069,
+            "2026-12-07": 812.8988050766775,
+            "2026-12-08": 169.0305068051697,
+            "2026-12-09": -22.11275
+          },
+          "timing": {
+            "entries": 487,
+            "walletOverlap": 191,
+            "sameSide": 140,
+            "within10SecAndSameSide": 47,
+            "medianGapSec": 41.75
+          }
+        },
+        {
+          "id": "edge-and-lock",
+          "cash": 4934.49,
+          "pnl": 820.49,
+          "dd": 307.19,
+          "fees": 318.44,
+          "cost": 11527.03,
+          "fills": 1259,
+          "windows": 487,
+          "notFunded": 0,
+          "unfilled": 134,
+          "reusedArrivalSnapshot": 336,
+          "fillsByKind": {
+            "opening": 487,
+            "addition": 772
+          },
+          "profitsByKind": {
+            "opening": 1558.7007906499985,
+            "addition": -738.2058998542426
+          },
+          "daily": {
+            "2026-12-03": 363.76551167958735,
+            "2026-12-04": -218.61048569515577,
+            "2026-12-05": 193.19133733142834,
+            "2026-12-06": -22.264567629608024,
+            "2026-12-07": 449.5047620070286,
+            "2026-12-08": 76.03948671693462,
+            "2026-12-09": -21.13115361445783
+          },
+          "timing": {
+            "entries": 487,
+            "walletOverlap": 191,
+            "sameSide": 140,
+            "within10SecAndSameSide": 47,
+            "medianGapSec": 41.75
+          }
+        },
+        {
+          "id": "fast-reversal-2s",
+          "cash": 4003.28,
+          "pnl": -110.72,
+          "dd": 746.83,
+          "fees": 366.05,
+          "cost": 11917.17,
+          "fills": 1158,
+          "windows": 637,
+          "notFunded": 0,
+          "unfilled": 884,
+          "reusedArrivalSnapshot": 0,
+          "fillsByKind": {
+            "opening": 408,
+            "addition": 750
+          },
+          "profitsByKind": {
+            "opening": 360.3609932000003,
+            "addition": -471.07766247387787
+          },
+          "daily": {
+            "2026-12-03": 234.83849931921105,
+            "2026-12-04": -325.4332671929721,
+            "2026-12-05": -49.74614773150346,
+            "2026-12-06": -293.82491453333256,
+            "2026-12-07": 294.2215615784726,
+            "2026-12-08": 2.3463492862459994,
+            "2026-12-09": 26.88125
+          },
+          "timing": {
+            "entries": 408,
+            "walletOverlap": 191,
+            "sameSide": 134,
+            "within10SecAndSameSide": 40,
+            "medianGapSec": 32
+          }
+        },
+        {
+          "id": "edge-filter-2s",
+          "cash": 3611.19,
+          "pnl": -502.81,
+          "dd": 1092.95,
+          "fees": 442.66,
+          "cost": 13817.31,
+          "fills": 1680,
+          "windows": 848,
+          "notFunded": 0,
+          "unfilled": 3051,
+          "reusedArrivalSnapshot": 0,
+          "fillsByKind": {
+            "addition": 1215,
+            "opening": 465
+          },
+          "profitsByKind": {
+            "addition": -1066.0962293874904,
+            "opening": 563.2886450500004
+          },
+          "daily": {
+            "2026-12-03": 364.245228642521,
+            "2026-12-04": -533.5158430134206,
+            "2026-12-05": -159.86167922520013,
+            "2026-12-06": -351.62985623032915,
+            "2026-12-07": 398.5244494967001,
+            "2026-12-08": -197.4511340077654,
+            "2026-12-09": -23.11875
+          },
+          "timing": {
+            "entries": 465,
+            "walletOverlap": 180,
+            "sameSide": 131,
+            "within10SecAndSameSide": 42,
+            "medianGapSec": 46
+          }
+        },
+        {
+          "id": "momentum-50-only",
+          "cash": 4572.12,
+          "pnl": 458.12,
+          "dd": 556.4,
+          "fees": 328.85,
+          "cost": 10341.88,
+          "fills": 697,
+          "windows": 697,
+          "notFunded": 0,
+          "unfilled": 27,
+          "reusedArrivalSnapshot": 183,
+          "fillsByKind": {
+            "opening": 697
+          },
+          "profitsByKind": {
+            "opening": 458.11718405000033
+          },
+          "daily": {
+            "2026-12-03": 451.98216115,
+            "2026-12-04": -376.92376989999985,
+            "2026-12-05": 38.907957749999944,
+            "2026-12-06": -59.784668950000054,
+            "2026-12-07": 465.1551046500002,
+            "2026-12-08": -43.150850650000024,
+            "2026-12-09": -18.06875
+          },
+          "timing": {
+            "entries": 697,
+            "walletOverlap": 262,
+            "sameSide": 190,
+            "within10SecAndSameSide": 46,
+            "medianGapSec": 40.75
+          }
+        },
+        {
+          "id": "momentum-50-and-5",
+          "cash": 2726.78,
+          "pnl": -1387.22,
+          "dd": 2133.21,
+          "fees": 674.05,
+          "cost": 21117.08,
+          "fills": 2783,
+          "windows": 1140,
+          "notFunded": 0,
+          "unfilled": 600,
+          "reusedArrivalSnapshot": 773,
+          "fillsByKind": {
+            "opening": 697,
+            "addition": 2086
+          },
+          "profitsByKind": {
+            "opening": 458.11718405000033,
+            "addition": -1845.341377314603
+          },
+          "daily": {
+            "2026-12-03": 489.857463505771,
+            "2026-12-04": -794.3314975617841,
+            "2026-12-05": -775.0702772006915,
+            "2026-12-06": -270.717041076868,
+            "2026-12-07": 616.7417318419198,
+            "2026-12-08": -631.3749191585022,
+            "2026-12-09": -22.329653614457833
+          },
+          "timing": {
+            "entries": 697,
+            "walletOverlap": 262,
+            "sameSide": 190,
+            "within10SecAndSameSide": 46,
+            "medianGapSec": 40.75
+          }
+        },
+        {
+          "id": "momentum-50-and-5-2s",
+          "cash": 1460.66,
+          "pnl": -2653.34,
+          "dd": 3028.5,
+          "fees": 674.22,
+          "cost": 21019.05,
+          "fills": 2745,
+          "windows": 1122,
+          "notFunded": 0,
+          "unfilled": 1426,
+          "reusedArrivalSnapshot": 0,
+          "fillsByKind": {
+            "opening": 694,
+            "addition": 2051
+          },
+          "profitsByKind": {
+            "opening": -219.95705704999992,
+            "addition": -2433.384659179795
+          },
+          "daily": {
+            "2026-12-03": 295.34529814147703,
+            "2026-12-04": -958.4973033875872,
+            "2026-12-05": -998.9172645948746,
+            "2026-12-06": -736.8270821763894,
+            "2026-12-07": 528.1328988796301,
+            "2026-12-08": -760.2486094775998,
+            "2026-12-09": -22.329653614457833
+          },
+          "timing": {
+            "entries": 694,
+            "walletOverlap": 261,
+            "sameSide": 190,
+            "within10SecAndSameSide": 47,
+            "medianGapSec": 42
+          }
+        }
+      ],
+      "source": "Binance BTCUSDT 1s closes",
+      "bankroll": 4114,
+      "execution": "Recorded L2 snapshots only, recheck all size and limits after simulated latency, official outcome, no maker fill inference"
+    },
+    "oracle": {
+      "phase": "oracle",
+      "period": [
+        "2026-12-09T00:00:00.000Z",
+        "2026-12-10T00:00:00.000Z"
+      ],
+      "dataStats": {
+        "archive": 288,
+        "earlyBook": 288,
+        "lateBook": 285,
+        "earlyCasesWithControl": 79,
+        "lateCasesWithControl": 89,
+        "preciseWalletTradesUsed": 168
+      },
+      "tests": {
+        "early": {
+          "crossed 46c in 5s": {
+            "matched": 79,
+            "atEntry": 0,
+            "atControl": 15
+          },
+          "price went down >= 3c in 5s": {
+            "matched": 79,
+            "atEntry": 3,
+            "atControl": 32
+          },
+          "fast BTC >= 1 bp toward side": {
+            "matched": 79,
+            "atEntry": 32,
+            "atControl": 12
+          },
+          "reversal after contrary 12s": {
+            "matched": 79,
+            "atEntry": 19,
+            "atControl": 7
+          },
+          "top bid depth >= 65%": {
+            "matched": 79,
+            "atEntry": 35,
+            "atControl": 30
+          },
+          "model edge >= 4c": {
+            "matched": 79,
+            "atEntry": 3,
+            "atControl": 0
+          }
+        },
+        "late": {
+          "price went down >= 3c in 5s": {
+            "matched": 88,
+            "atEntry": 20,
+            "atControl": 41
+          },
+          "fast BTC >= 1 bp toward side": {
+            "matched": 89,
+            "atEntry": 26,
+            "atControl": 14
+          },
+          "reversal after contrary 12s": {
+            "matched": 89,
+            "atEntry": 13,
+            "atControl": 5
+          },
+          "top bid depth >= 65%": {
+            "matched": 89,
+            "atEntry": 46,
+            "atControl": 32
+          },
+          "model edge >= 4c": {
+            "matched": 89,
+            "atEntry": 5,
+            "atControl": 8
+          }
+        }
+      },
+      "configurations": [
+        {
+          "id": "control-none"
+        },
+        {
+          "id": "current",
+          "baseline": true
+        },
+        {
+          "id": "timer-80",
+          "early": "timer",
+          "late": "none"
+        },
+        {
+          "id": "fresh-cross",
+          "early": "cross",
+          "late": "none"
+        },
+        {
+          "id": "fast-reversal",
+          "early": "reversal",
+          "late": "reversal"
+        },
+        {
+          "id": "bid-pressure",
+          "early": "pressure",
+          "late": "pressure"
+        },
+        {
+          "id": "edge-filter",
+          "early": "edge",
+          "late": "edge"
+        },
+        {
+          "id": "edge-and-lock",
+          "early": "edge",
+          "late": "lock"
+        },
+        {
+          "id": "fast-reversal-2s",
+          "early": "reversal",
+          "late": "reversal",
+          "delay": 2000
+        },
+        {
+          "id": "edge-filter-2s",
+          "early": "edge",
+          "late": "edge",
+          "delay": 2000
+        },
+        {
+          "id": "momentum-50-only",
+          "early": "momentum",
+          "late": "none",
+          "exploratory": true
+        },
+        {
+          "id": "momentum-50-and-5",
+          "early": "momentum",
+          "late": "momentum",
+          "exploratory": true
+        },
+        {
+          "id": "momentum-50-and-5-2s",
+          "early": "momentum",
+          "late": "momentum",
+          "delay": 2000,
+          "exploratory": true
+        }
+      ],
+      "strategies": [
+        {
+          "id": "control-none",
+          "cash": 4114,
+          "pnl": 0,
+          "dd": 0,
+          "fees": 0,
+          "cost": 0,
+          "fills": 0,
+          "windows": 0,
+          "notFunded": 0,
+          "unfilled": 0,
+          "reusedArrivalSnapshot": 0,
+          "fillsByKind": {},
+          "profitsByKind": {},
+          "daily": {},
+          "timing": {
+            "entries": 0,
+            "walletOverlap": 0,
+            "sameSide": 0,
+            "within10SecAndSameSide": 0,
+            "medianGapSec": null
+          }
+        },
+        {
+          "id": "current",
+          "cash": 2467.14,
+          "pnl": -1646.86,
+          "dd": 1646.86,
+          "fees": 343.56,
+          "cost": 10020.82,
+          "fills": 1216,
+          "windows": 288,
+          "notFunded": 0,
+          "unfilled": 114,
+          "reusedArrivalSnapshot": 171,
+          "fillsByKind": {
+            "opening": 287,
+            "addition": 929
+          },
+          "profitsByKind": {
+            "opening": -88.42732770000003,
+            "addition": -1558.4331375823215
+          },
+          "daily": {
+            "2026-12-09": -1606.5389652823237,
+            "2026-12-10": -40.3215
+          },
+          "timing": {
+            "entries": 287,
+            "walletOverlap": 111,
+            "sameSide": 96,
+            "within10SecAndSameSide": 34,
+            "medianGapSec": 27.81
+          }
+        },
+        {
+          "id": "timer-80",
+          "cash": 3915.95,
+          "pnl": -198.05,
+          "dd": 376.82,
+          "fees": 136.28,
+          "cost": 4298.05,
+          "fills": 288,
+          "windows": 288,
+          "notFunded": 0,
+          "unfilled": 18,
+          "reusedArrivalSnapshot": 39,
+          "fillsByKind": {
+            "opening": 288
+          },
+          "profitsByKind": {
+            "opening": -198.04522465000042
+          },
+          "daily": {
+            "2026-12-09": -185.54276950000045,
+            "2026-12-10": -12.50245515
+          },
+          "timing": {
+            "entries": 288,
+            "walletOverlap": 111,
+            "sameSide": 92,
+            "within10SecAndSameSide": 17,
+            "medianGapSec": 37.47
+          }
+        },
+        {
+          "id": "fresh-cross",
+          "cash": 3831.76,
+          "pnl": -282.24,
+          "dd": 689.65,
+          "fees": 135.19,
+          "cost": 4882.24,
+          "fills": 222,
+          "windows": 222,
+          "notFunded": 0,
+          "unfilled": 28,
+          "reusedArrivalSnapshot": 20,
+          "fillsByKind": {
+            "opening": 222
+          },
+          "profitsByKind": {
+            "opening": -282.24266379999904
+          },
+          "daily": {
+            "2026-12-09": -260.63366379999906,
+            "2026-12-10": -21.609
+          },
+          "timing": {
+            "entries": 222,
+            "walletOverlap": 98,
+            "sameSide": 65,
+            "within10SecAndSameSide": 7,
+            "medianGapSec": 39.4
+          }
+        },
+        {
+          "id": "fast-reversal",
+          "cash": 3755.65,
+          "pnl": -358.35,
+          "dd": 542.68,
+          "fees": 178.99,
+          "cost": 5953.93,
+          "fills": 460,
+          "windows": 248,
+          "notFunded": 0,
+          "unfilled": 51,
+          "reusedArrivalSnapshot": 36,
+          "fillsByKind": {
+            "opening": 242,
+            "addition": 218
+          },
+          "profitsByKind": {
+            "opening": -176.93320149999965,
+            "addition": -181.4126546235788
+          },
+          "daily": {
+            "2026-12-09": -342.1161061235786,
+            "2026-12-10": -16.22975
+          },
+          "timing": {
+            "entries": 242,
+            "walletOverlap": 107,
+            "sameSide": 91,
+            "within10SecAndSameSide": 38,
+            "medianGapSec": 27.03
+          }
+        },
+        {
+          "id": "bid-pressure",
+          "cash": 3107.82,
+          "pnl": -1006.18,
+          "dd": 1056.71,
+          "fees": 259.9,
+          "cost": 8051.05,
+          "fills": 768,
+          "windows": 288,
+          "notFunded": 0,
+          "unfilled": 85,
+          "reusedArrivalSnapshot": 74,
+          "fillsByKind": {
+            "opening": 288,
+            "addition": 480
+          },
+          "profitsByKind": {
+            "opening": -305.98157460000004,
+            "addition": -700.1982845755439
+          },
+          "daily": {
+            "2026-12-09": -977.547173025543,
+            "2026-12-10": -28.632686149999994
+          },
+          "timing": {
+            "entries": 288,
+            "walletOverlap": 111,
+            "sameSide": 94,
+            "within10SecAndSameSide": 22,
+            "medianGapSec": 45.44
+          }
+        },
+        {
+          "id": "edge-filter",
+          "cash": 3932.57,
+          "pnl": -181.43,
+          "dd": 364.65,
+          "fees": 105.94,
+          "cost": 4593.24,
+          "fills": 523,
+          "windows": 231,
+          "notFunded": 0,
+          "unfilled": 64,
+          "reusedArrivalSnapshot": 46,
+          "fillsByKind": {
+            "opening": 129,
+            "addition": 394
+          },
+          "profitsByKind": {
+            "opening": -192.27400660000012,
+            "addition": 10.839312519854818
+          },
+          "daily": {
+            "2026-12-09": -183.23696784036935,
+            "2026-12-10": 1.8022737602240904
+          },
+          "timing": {
+            "entries": 129,
+            "walletOverlap": 58,
+            "sameSide": 39,
+            "within10SecAndSameSide": 8,
+            "medianGapSec": 34.11
+          }
+        },
+        {
+          "id": "edge-and-lock",
+          "cash": 3753.56,
+          "pnl": -360.44,
+          "dd": 434.55,
+          "fees": 96.74,
+          "cost": 3689.05,
+          "fills": 344,
+          "windows": 129,
+          "notFunded": 0,
+          "unfilled": 32,
+          "reusedArrivalSnapshot": 24,
+          "fillsByKind": {
+            "opening": 129,
+            "addition": 215
+          },
+          "profitsByKind": {
+            "opening": -192.27400660000012,
+            "addition": -168.16999511778766
+          },
+          "daily": {
+            "2026-12-09": -360.4440017177876
+          },
+          "timing": {
+            "entries": 129,
+            "walletOverlap": 58,
+            "sameSide": 39,
+            "within10SecAndSameSide": 8,
+            "medianGapSec": 34.11
+          }
+        },
+        {
+          "id": "fast-reversal-2s",
+          "cash": 3999.06,
+          "pnl": -114.94,
+          "dd": 529.81,
+          "fees": 177.59,
+          "cost": 5866.25,
+          "fills": 455,
+          "windows": 247,
+          "notFunded": 0,
+          "unfilled": 96,
+          "reusedArrivalSnapshot": 1,
+          "fillsByKind": {
+            "opening": 241,
+            "addition": 214
+          },
+          "profitsByKind": {
+            "opening": 40.66946590000001,
+            "addition": -155.60868862088654
+          },
+          "daily": {
+            "2026-12-09": -105.29575497895095,
+            "2026-12-10": -9.643467741935485
+          },
+          "timing": {
+            "entries": 241,
+            "walletOverlap": 106,
+            "sameSide": 89,
+            "within10SecAndSameSide": 38,
+            "medianGapSec": 26.56
+          }
+        },
+        {
+          "id": "edge-filter-2s",
+          "cash": 3960.74,
+          "pnl": -153.26,
+          "dd": 366.15,
+          "fees": 100.16,
+          "cost": 4332,
+          "fills": 505,
+          "windows": 230,
+          "notFunded": 0,
+          "unfilled": 167,
+          "reusedArrivalSnapshot": 6,
+          "fillsByKind": {
+            "opening": 122,
+            "addition": 383
+          },
+          "profitsByKind": {
+            "opening": -136.80346275000016,
+            "addition": -16.457203122422563
+          },
+          "daily": {
+            "2026-12-09": -155.01789976597976,
+            "2026-12-10": 1.7572338935574239
+          },
+          "timing": {
+            "entries": 122,
+            "walletOverlap": 55,
+            "sameSide": 37,
+            "within10SecAndSameSide": 6,
+            "medianGapSec": 34.32
+          }
+        },
+        {
+          "id": "momentum-50-only",
+          "cash": 3999.6,
+          "pnl": -114.4,
+          "dd": 504.43,
+          "fees": 158.34,
+          "cost": 5264.4,
+          "fills": 285,
+          "windows": 285,
+          "notFunded": 0,
+          "unfilled": 14,
+          "reusedArrivalSnapshot": 28,
+          "fillsByKind": {
+            "opening": 285
+          },
+          "profitsByKind": {
+            "opening": -114.39823044999974
+          },
+          "daily": {
+            "2026-12-09": -93.29348044999975,
+            "2026-12-10": -21.10475
+          },
+          "timing": {
+            "entries": 285,
+            "walletOverlap": 111,
+            "sameSide": 95,
+            "within10SecAndSameSide": 38,
+            "medianGapSec": 28.4
+          }
+        },
+        {
+          "id": "momentum-50-and-5",
+          "cash": 3548.99,
+          "pnl": -565.01,
+          "dd": 855.25,
+          "fees": 241.97,
+          "cost": 8048.03,
+          "fills": 825,
+          "windows": 288,
+          "notFunded": 0,
+          "unfilled": 70,
+          "reusedArrivalSnapshot": 108,
+          "fillsByKind": {
+            "opening": 285,
+            "addition": 540
+          },
+          "profitsByKind": {
+            "opening": -114.39823044999974,
+            "addition": -450.6167239841868
+          },
+          "daily": {
+            "2026-12-09": -539.3570226160056,
+            "2026-12-10": -25.657931818181815
+          },
+          "timing": {
+            "entries": 285,
+            "walletOverlap": 111,
+            "sameSide": 95,
+            "within10SecAndSameSide": 38,
+            "medianGapSec": 28.4
+          }
+        },
+        {
+          "id": "momentum-50-and-5-2s",
+          "cash": 3578.94,
+          "pnl": -535.06,
+          "dd": 794.97,
+          "fees": 239.55,
+          "cost": 7890.04,
+          "fills": 817,
+          "windows": 288,
+          "notFunded": 0,
+          "unfilled": 174,
+          "reusedArrivalSnapshot": 8,
+          "fillsByKind": {
+            "opening": 284,
+            "addition": 533
+          },
+          "profitsByKind": {
+            "opening": -41.567855600000144,
+            "addition": -493.4921313834929
+          },
+          "daily": {
+            "2026-12-09": -510.0998399246682,
+            "2026-12-10": -24.96014705882353
+          },
+          "timing": {
+            "entries": 284,
+            "walletOverlap": 111,
+            "sameSide": 94,
+            "within10SecAndSameSide": 36,
+            "medianGapSec": 27.45
+          }
+        }
+      ],
+      "source": "Chainlink BTC/USD spot and official TWAP60 start",
+      "bankroll": 4114,
+      "execution": "Recorded L2 snapshots only, recheck all size and limits after simulated latency, official outcome, no maker fill inference"
+    },
+    "fresh": {
+      "phase": "fresh",
+      "period": [
+        "2026-12-10T00:00:00.000Z",
+        "2026-12-11T00:00:00.000Z"
+      ],
+      "dataStats": {
+        "archive": 250,
+        "earlyBook": 127,
+        "lateBook": 193,
+        "earlyCasesWithControl": 0,
+        "lateCasesWithControl": 0,
+        "preciseWalletTradesUsed": 0
+      },
+      "tests": {
+        "early": {},
+        "late": {}
+      },
+      "configurations": [
+        {
+          "id": "control-none"
+        },
+        {
+          "id": "current",
+          "baseline": true
+        },
+        {
+          "id": "timer-80",
+          "early": "timer",
+          "late": "none"
+        },
+        {
+          "id": "fresh-cross",
+          "early": "cross",
+          "late": "none"
+        },
+        {
+          "id": "fast-reversal",
+          "early": "reversal",
+          "late": "reversal"
+        },
+        {
+          "id": "bid-pressure",
+          "early": "pressure",
+          "late": "pressure"
+        },
+        {
+          "id": "edge-filter",
+          "early": "edge",
+          "late": "edge"
+        },
+        {
+          "id": "edge-and-lock",
+          "early": "edge",
+          "late": "lock"
+        },
+        {
+          "id": "fast-reversal-2s",
+          "early": "reversal",
+          "late": "reversal",
+          "delay": 2000
+        },
+        {
+          "id": "edge-filter-2s",
+          "early": "edge",
+          "late": "edge",
+          "delay": 2000
+        },
+        {
+          "id": "momentum-50-only",
+          "early": "momentum",
+          "late": "none",
+          "exploratory": true
+        },
+        {
+          "id": "momentum-50-and-5",
+          "early": "momentum",
+          "late": "momentum",
+          "exploratory": true
+        },
+        {
+          "id": "momentum-50-and-5-2s",
+          "early": "momentum",
+          "late": "momentum",
+          "delay": 2000,
+          "exploratory": true
+        }
+      ],
+      "strategies": [
+        {
+          "id": "control-none",
+          "cash": 4114,
+          "pnl": 0,
+          "dd": 0,
+          "fees": 0,
+          "cost": 0,
+          "fills": 0,
+          "windows": 0,
+          "notFunded": 0,
+          "unfilled": 0,
+          "reusedArrivalSnapshot": 0,
+          "fillsByKind": {},
+          "profitsByKind": {},
+          "daily": {},
+          "timing": {
+            "entries": 0,
+            "walletOverlap": 0,
+            "sameSide": 0,
+            "within10SecAndSameSide": 0,
+            "medianGapSec": null
+          }
+        },
+        {
+          "id": "current",
+          "cash": 2594.25,
+          "pnl": -1519.75,
+          "dd": 1519.75,
+          "fees": 154.06,
+          "cost": 4280.24,
+          "fills": 609,
+          "windows": 187,
+          "notFunded": 0,
+          "unfilled": 105,
+          "reusedArrivalSnapshot": 160,
+          "fillsByKind": {
+            "opening": 117,
+            "addition": 492
+          },
+          "profitsByKind": {
+            "opening": -620.9263575500001,
+            "addition": -898.8203997012299
+          },
+          "daily": {
+            "2026-12-10": -1477.894507251231,
+            "2026-12-11": -41.85225
+          },
+          "timing": {
+            "entries": 117,
+            "walletOverlap": 42,
+            "sameSide": 33,
+            "within10SecAndSameSide": 8,
+            "medianGapSec": 50.25
+          }
+        },
+        {
+          "id": "timer-80",
+          "cash": 3618.09,
+          "pnl": -495.91,
+          "dd": 554.58,
+          "fees": 58.28,
+          "cost": 1845.91,
+          "fills": 127,
+          "windows": 127,
+          "notFunded": 0,
+          "unfilled": 9,
+          "reusedArrivalSnapshot": 32,
+          "fillsByKind": {
+            "opening": 127
+          },
+          "profitsByKind": {
+            "opening": -495.91378265
+          },
+          "daily": {
+            "2026-12-10": -474.80903264999995,
+            "2026-12-11": -21.10475
+          },
+          "timing": {
+            "entries": 127,
+            "walletOverlap": 45,
+            "sameSide": 33,
+            "within10SecAndSameSide": 4,
+            "medianGapSec": 53.75
+          }
+        },
+        {
+          "id": "fresh-cross",
+          "cash": 3870,
+          "pnl": -244,
+          "dd": 297.76,
+          "fees": 33.43,
+          "cost": 1194,
+          "fills": 56,
+          "windows": 56,
+          "notFunded": 0,
+          "unfilled": 5,
+          "reusedArrivalSnapshot": 16,
+          "fillsByKind": {
+            "opening": 56
+          },
+          "profitsByKind": {
+            "opening": -244.00189755000002
+          },
+          "daily": {
+            "2026-12-10": -244.00189755000002
+          },
+          "timing": {
+            "entries": 56,
+            "walletOverlap": 22,
+            "sameSide": 12,
+            "within10SecAndSameSide": 4,
+            "medianGapSec": 30.75
+          }
+        },
+        {
+          "id": "fast-reversal",
+          "cash": 3862.12,
+          "pnl": -251.88,
+          "dd": 274.56,
+          "fees": 53.79,
+          "cost": 1725.09,
+          "fills": 174,
+          "windows": 103,
+          "notFunded": 0,
+          "unfilled": 58,
+          "reusedArrivalSnapshot": 56,
+          "fillsByKind": {
+            "opening": 58,
+            "addition": 116
+          },
+          "profitsByKind": {
+            "opening": -175.0284465500001,
+            "addition": -76.8494577406392
+          },
+          "daily": {
+            "2026-12-10": -241.48790429063922,
+            "2026-12-11": -10.39
+          },
+          "timing": {
+            "entries": 58,
+            "walletOverlap": 27,
+            "sameSide": 21,
+            "within10SecAndSameSide": 7,
+            "medianGapSec": 19.75
+          }
+        },
+        {
+          "id": "bid-pressure",
+          "cash": 3311.6,
+          "pnl": -802.4,
+          "dd": 850.38,
+          "fees": 109.03,
+          "cost": 3145.94,
+          "fills": 392,
+          "windows": 177,
+          "notFunded": 0,
+          "unfilled": 39,
+          "reusedArrivalSnapshot": 106,
+          "fillsByKind": {
+            "opening": 106,
+            "addition": 286
+          },
+          "profitsByKind": {
+            "opening": -509.0398853500001,
+            "addition": -293.36329521326354
+          },
+          "daily": {
+            "2026-12-10": -802.7264784356031,
+            "2026-12-11": 0.32329787234042406
+          },
+          "timing": {
+            "entries": 106,
+            "walletOverlap": 40,
+            "sameSide": 27,
+            "within10SecAndSameSide": 6,
+            "medianGapSec": 43.75
+          }
+        },
+        {
+          "id": "edge-filter",
+          "cash": 3791.79,
+          "pnl": -322.21,
+          "dd": 417.34,
+          "fees": 66.93,
+          "cost": 2298.44,
+          "fills": 295,
+          "windows": 143,
+          "notFunded": 0,
+          "unfilled": 160,
+          "reusedArrivalSnapshot": 86,
+          "fillsByKind": {
+            "addition": 225,
+            "opening": 70
+          },
+          "profitsByKind": {
+            "addition": -79.91482039077991,
+            "opening": -242.29627999999997
+          },
+          "daily": {
+            "2026-12-10": -289.26260039077954,
+            "2026-12-11": -32.948499999999996
+          },
+          "timing": {
+            "entries": 70,
+            "walletOverlap": 31,
+            "sameSide": 24,
+            "within10SecAndSameSide": 13,
+            "medianGapSec": 23.75
+          }
+        },
+        {
+          "id": "edge-and-lock",
+          "cash": 4022.66,
+          "pnl": -91.34,
+          "dd": 131.3,
+          "fees": 48.17,
+          "cost": 1719.67,
+          "fills": 183,
+          "windows": 70,
+          "notFunded": 0,
+          "unfilled": 19,
+          "reusedArrivalSnapshot": 50,
+          "fillsByKind": {
+            "opening": 70,
+            "addition": 113
+          },
+          "profitsByKind": {
+            "opening": -242.29627999999997,
+            "addition": 150.95609939489492
+          },
+          "daily": {
+            "2026-12-10": -76.01179354593862,
+            "2026-12-11": -15.328387059166426
+          },
+          "timing": {
+            "entries": 70,
+            "walletOverlap": 31,
+            "sameSide": 24,
+            "within10SecAndSameSide": 13,
+            "medianGapSec": 23.75
+          }
+        },
+        {
+          "id": "fast-reversal-2s",
+          "cash": 3701.85,
+          "pnl": -412.15,
+          "dd": 412.15,
+          "fees": 51.51,
+          "cost": 1656.12,
+          "fills": 162,
+          "windows": 99,
+          "notFunded": 0,
+          "unfilled": 112,
+          "reusedArrivalSnapshot": 0,
+          "fillsByKind": {
+            "opening": 57,
+            "addition": 105
+          },
+          "profitsByKind": {
+            "opening": -262.8448974000001,
+            "addition": -149.3010756467993
+          },
+          "daily": {
+            "2026-12-10": -401.7784730467994,
+            "2026-12-11": -10.3675
+          },
+          "timing": {
+            "entries": 57,
+            "walletOverlap": 27,
+            "sameSide": 20,
+            "within10SecAndSameSide": 8,
+            "medianGapSec": 26
+          }
+        },
+        {
+          "id": "edge-filter-2s",
+          "cash": 3602.28,
+          "pnl": -511.72,
+          "dd": 624.86,
+          "fees": 61.58,
+          "cost": 2098.18,
+          "fills": 260,
+          "windows": 135,
+          "notFunded": 0,
+          "unfilled": 395,
+          "reusedArrivalSnapshot": 0,
+          "fillsByKind": {
+            "addition": 197,
+            "opening": 63
+          },
+          "profitsByKind": {
+            "addition": -177.01568239484806,
+            "opening": -334.7059599999999
+          },
+          "daily": {
+            "2026-12-10": -501.38729239484843,
+            "2026-12-11": -10.33435
+          },
+          "timing": {
+            "entries": 63,
+            "walletOverlap": 29,
+            "sameSide": 23,
+            "within10SecAndSameSide": 12,
+            "medianGapSec": 25
+          }
+        },
+        {
+          "id": "momentum-50-only",
+          "cash": 3727.79,
+          "pnl": -386.21,
+          "dd": 396.2,
+          "fees": 51.43,
+          "cost": 1586.21,
+          "fills": 115,
+          "windows": 115,
+          "notFunded": 0,
+          "unfilled": 7,
+          "reusedArrivalSnapshot": 31,
+          "fillsByKind": {
+            "opening": 115
+          },
+          "profitsByKind": {
+            "opening": -386.21067789999995
+          },
+          "daily": {
+            "2026-12-10": -362.64434989999995,
+            "2026-12-11": -23.566328000000002
+          },
+          "timing": {
+            "entries": 115,
+            "walletOverlap": 41,
+            "sameSide": 35,
+            "within10SecAndSameSide": 8,
+            "medianGapSec": 39.25
+          }
+        },
+        {
+          "id": "momentum-50-and-5",
+          "cash": 3553.6,
+          "pnl": -560.4,
+          "dd": 835.48,
+          "fees": 104.45,
+          "cost": 3254.23,
+          "fills": 438,
+          "windows": 188,
+          "notFunded": 0,
+          "unfilled": 90,
+          "reusedArrivalSnapshot": 116,
+          "fillsByKind": {
+            "opening": 115,
+            "addition": 323
+          },
+          "profitsByKind": {
+            "opening": -386.21067789999995,
+            "addition": -174.19383358167585
+          },
+          "daily": {
+            "2026-12-10": -533.414940238432,
+            "2026-12-11": -26.989571243243248
+          },
+          "timing": {
+            "entries": 115,
+            "walletOverlap": 41,
+            "sameSide": 35,
+            "within10SecAndSameSide": 8,
+            "medianGapSec": 39.25
+          }
+        },
+        {
+          "id": "momentum-50-and-5-2s",
+          "cash": 3177.56,
+          "pnl": -936.44,
+          "dd": 952.78,
+          "fees": 102.01,
+          "cost": 3231.48,
+          "fills": 431,
+          "windows": 185,
+          "notFunded": 0,
+          "unfilled": 238,
+          "reusedArrivalSnapshot": 0,
+          "fillsByKind": {
+            "opening": 114,
+            "addition": 317
+          },
+          "profitsByKind": {
+            "opening": -395.93579699999975,
+            "addition": -540.5000986489542
+          },
+          "daily": {
+            "2026-12-10": -909.9740095730049,
+            "2026-12-11": -26.461886075949366
+          },
+          "timing": {
+            "entries": 114,
+            "walletOverlap": 41,
+            "sameSide": 34,
+            "within10SecAndSameSide": 10,
+            "medianGapSec": 42
+          }
+        }
+      ],
+      "source": "Binance BTCUSDT 1s closes",
+      "bankroll": 4114,
+      "execution": "Recorded L2 snapshots only, recheck all size and limits after simulated latency, official outcome, no maker fill inference"
+    }
+  }
+}

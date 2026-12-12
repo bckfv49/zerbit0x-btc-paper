@@ -1,0 +1,80 @@
+{
+  "mode": "paper_only",
+  "version": "t-2bp-priceband",
+  "phase": "collecting",
+  "startedAt": "2026-12-11T08:55:00.000Z",
+  "endsAt": "2026-12-13T08:55:00.000Z",
+  "lastUpdated": "2026-12-12T21:18:36.020Z",
+  "virtualStartingCash": 4114,
+  "virtualCash": 4230.443396,
+  "realizedPnl": 121.560896,
+  "maxRealizedDrawdown": 66.696275,
+  "fees": 29.092056,
+  "filled": 214,
+  "settled": 152,
+  "wins": 75,
+  "kindFills": {
+    "addition": 214
+  },
+  "marketsSeenThisProcess": 438,
+  "framesThisProcess": 76421985,
+  "fullBookSnapshotsThisProcess": 1009720,
+  "currentMarket": "btc-updown-5m-1797110100",
+  "bookSource": "Polymarket CLOB market WebSocket",
+  "bookAvailable": true,
+  "signalAvailable": true,
+  "upAsk": 0.29,
+  "downAsk": 0.73,
+  "spotFeed": "Binance BTCUSDT public 1s closes",
+  "spotAgeMs": 1020,
+  "unsettled": 1,
+  "virtualBalanceAtCost": 4235.560896,
+  "virtualReservedForLimit": 0,
+  "entryWindowOpen": true,
+  "configuredEvaluationDelayMs": 750,
+  "attempts": 354,
+  "latencyMs": {
+    "bookRestToVps": {
+      "samples": 5596,
+      "p50UpperBoundMs": 50,
+      "p95UpperBoundMs": 150,
+      "maxMs": 4374,
+      "negativeClockSamples": 0
+    },
+    "bookAgeAtSample": {
+      "samples": 191390,
+      "p50UpperBoundMs": 30,
+      "p95UpperBoundMs": 600,
+      "maxMs": 4498,
+      "negativeClockSamples": 0
+    },
+    "bookWebSocketToVps": {
+      "samples": 185794,
+      "p50UpperBoundMs": 30,
+      "p95UpperBoundMs": 100,
+      "maxMs": 4090,
+      "negativeClockSamples": 0
+    },
+    "polymarketWebSocketPingRtt": {
+      "samples": 13840,
+      "p50UpperBoundMs": 50,
+      "p95UpperBoundMs": 100,
+      "maxMs": 2853,
+      "negativeClockSamples": 0
+    },
+    "decisionToEvaluation": {
+      "samples": 354,
+      "p50UpperBoundMs": 768.5341410040855,
+      "p95UpperBoundMs": 768.5341410040855,
+      "maxMs": 769,
+      "negativeClockSamples": 0
+    },
+    "bookAgeAtEvaluation": {
+      "samples": 350,
+      "p50UpperBoundMs": 50,
+      "p95UpperBoundMs": 1000,
+      "maxMs": 2201,
+      "negativeClockSamples": 0
+    }
+  }
+}

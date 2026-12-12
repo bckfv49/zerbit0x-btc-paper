@@ -1,0 +1,94 @@
+{
+  "mode": "paper_only",
+  "version": "m-15to75-25s",
+  "phase": "collecting",
+  "startedAt": "2026-12-11T08:55:00.000Z",
+  "endsAt": "2026-12-13T08:55:00.000Z",
+  "lastUpdated": "2026-12-12T21:18:35.724Z",
+  "virtualStartingCash": 4114,
+  "virtualCash": 4087.9668,
+  "realizedPnl": -26.0332,
+  "maxRealizedDrawdown": 242.5226,
+  "fees": 0,
+  "filled": 267,
+  "settled": 109,
+  "wins": 50,
+  "kindFills": {
+    "maker": 267
+  },
+  "marketsSeenThisProcess": 438,
+  "framesThisProcess": 76473231,
+  "fullBookSnapshotsThisProcess": 1010955,
+  "currentMarket": "btc-updown-5m-1797110100",
+  "bookSource": "Polymarket CLOB market WebSocket",
+  "bookAvailable": true,
+  "signalAvailable": true,
+  "upAsk": 0.29,
+  "downAsk": 0.73,
+  "spotFeed": null,
+  "spotAgeMs": null,
+  "unsettled": 0,
+  "virtualBalanceAtCost": 4087.9668,
+  "virtualReservedForLimit": 0,
+  "entryWindowOpen": true,
+  "configuredEvaluationDelayMs": 750,
+  "attempts": 287,
+  "latencyMs": {
+    "bookRestToVps": {
+      "samples": 5390,
+      "p50UpperBoundMs": 50,
+      "p95UpperBoundMs": 200,
+      "maxMs": 4207,
+      "negativeClockSamples": 0
+    },
+    "bookAgeAtSample": {
+      "samples": 191374,
+      "p50UpperBoundMs": 30,
+      "p95UpperBoundMs": 600,
+      "maxMs": 4469,
+      "negativeClockSamples": 0
+    },
+    "bookWebSocketToVps": {
+      "samples": 185984,
+      "p50UpperBoundMs": 30,
+      "p95UpperBoundMs": 100,
+      "maxMs": 4465,
+      "negativeClockSamples": 0
+    },
+    "polymarketWebSocketPingRtt": {
+      "samples": 13879,
+      "p50UpperBoundMs": 50,
+      "p95UpperBoundMs": 100,
+      "maxMs": 1810,
+      "negativeClockSamples": 0
+    },
+    "decisionToEvaluation": {
+      "samples": 287,
+      "p50UpperBoundMs": 759.8313490003347,
+      "p95UpperBoundMs": 759.8313490003347,
+      "maxMs": 760,
+      "negativeClockSamples": 0
+    },
+    "bookAgeAtEvaluation": {
+      "samples": 284,
+      "p50UpperBoundMs": 30,
+      "p95UpperBoundMs": 200,
+      "maxMs": 1088,
+      "negativeClockSamples": 0
+    },
+    "makerPostToPrint": {
+      "samples": 267,
+      "p50UpperBoundMs": 24950,
+      "p95UpperBoundMs": 24950,
+      "maxMs": 24950,
+      "negativeClockSamples": 0
+    },
+    "makerTradePrintToVps": {
+      "samples": 267,
+      "p50UpperBoundMs": 30,
+      "p95UpperBoundMs": 150,
+      "maxMs": 441,
+      "negativeClockSamples": 0
+    }
+  }
+}

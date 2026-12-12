@@ -1,0 +1,66 @@
+{
+  "mode": "paper_only",
+  "version": "taker-latency-v1-750",
+  "phase": "collecting",
+  "startedAt": "2026-12-11T18:35:00.000Z",
+  "endsAt": "2026-12-13T18:35:00.000Z",
+  "lastUpdated": "2026-12-12T21:18:38.379Z",
+  "virtualStartingCash": 4114,
+  "virtualCash": 4182.145144,
+  "realizedPnl": 73.267644,
+  "maxRealizedDrawdown": 51.451088,
+  "fees": 16.980992,
+  "filled": 126,
+  "settled": 104,
+  "wins": 50,
+  "kindFills": {
+    "addition": 126
+  },
+  "marketsSeenThisProcess": 322,
+  "framesThisProcess": 52354193,
+  "fullBookSnapshotsThisProcess": 723017,
+  "currentMarket": "btc-updown-5m-1797110100",
+  "bookSource": "Polymarket CLOB market WebSocket",
+  "bookAvailable": true,
+  "signalAvailable": true,
+  "upAsk": 0.28,
+  "downAsk": 0.76,
+  "spotFeed": "Binance BTCUSDT public 1s closes",
+  "spotAgeMs": 379,
+  "unsettled": 1,
+  "virtualBalanceAtCost": 4187.267644,
+  "virtualReservedForLimit": 0,
+  "entryWindowOpen": true,
+  "configuredEvaluationDelayMs": 750,
+  "attempts": 201,
+  "latencyMs": {
+    "bookWebSocketToVps": {
+      "samples": 138340,
+      "p50UpperBoundMs": 30,
+      "p95UpperBoundMs": 100,
+      "maxMs": 3463,
+      "negativeClockSamples": 0
+    },
+    "bookAgeAtSample": {
+      "samples": 142278,
+      "p50UpperBoundMs": 30,
+      "p95UpperBoundMs": 600,
+      "maxMs": 4492,
+      "negativeClockSamples": 0
+    },
+    "polymarketWebSocketPingRtt": {
+      "samples": 10214,
+      "p50UpperBoundMs": 50,
+      "p95UpperBoundMs": 75,
+      "maxMs": 1873,
+      "negativeClockSamples": 0
+    },
+    "bookRestToVps": {
+      "samples": 3938,
+      "p50UpperBoundMs": 50,
+      "p95UpperBoundMs": 150,
+      "maxMs": 4398,
+      "negativeClockSamples": 0
+    }
+  }
+}

@@ -1,0 +1,10 @@
+work/github-audit/git/
+.env*
+*.pem
+*.key
+node_modules/
+/audit-cache.tar
+/work/zerbit-signal/aug/2026-08-15-part-0.parquet
+/work/zerbit-signal/aug/2026-08-16-part-0.parquet
+/work/zerbit-signal/aug/2026-08-17-part-0.parquet
+/work/zerbit-signal/dec09/BTC-5m-book-2026-12-09.jsonl.gz

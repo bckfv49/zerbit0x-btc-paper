@@ -1,0 +1,7 @@
+[Unit]
+Description=Update the 24h Binance trade comparison
+[Timer]
+OnCalendar=*-*-* *:*:15
+AccuracySec=3s
+[Install]
+WantedBy=timers.target
