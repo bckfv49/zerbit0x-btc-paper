@@ -1,3 +1,4 @@
+import {failure} from './nex-book.mjs';
 import {follow} from './public-feed.mjs';
 // Public data only. No signing, wallet access or order endpoints.
 import fs from 'node:fs';
@@ -67,6 +68,7 @@ function reject(reason,info){
   fs.appendFileSync(dir+'/skips.jsonl',JSON.stringify({...info,reason})+'\n',{mode:0o600});
 }
 function decide({t,move},at,started){
+  const decisionBook=book, initialBreaks=book?.broken;
   const start=windowAt(at),sec=t/1000-start,side=move>0?0:1,leg=select(sec,move);
   if(!leg)return;
   const prior=currentSignals.get(start+':'+leg)??[];
@@ -86,7 +88,7 @@ function decide({t,move},at,started){
   function delayed(lag){
     const stamp=now(),ms=Math.floor(performance.now()-started);
     if(ms<lag)return setTimeout(delayed,lag-ms,lag);
-    const later=meta?.condition===condition?book?.levels(side,stamp):null;
+    const later=book===decisionBook&&book?.broken===initialBreaks&&meta?.condition===condition&&windowAt(stamp)===start?book?.levels(side,stamp):null;
     row[lag]={at:stamp,ms,age:book?.age(stamp)??null,...(ms>lag+25?{reason:'timer_late'}:probe(later,order,rate,min))};
     recordFill(row,lag);write(row);dirty=true;
     if(lag===175||lag===750)mark(row,lag);
@@ -122,6 +124,7 @@ function connectSpot(){
   };
   s.onclose=s.onerror=()=>{if(s===spot)disconnectSpot('spot_disconnect')};
 }
+let nextResync = 0;
 function connectMarket(){
   const s=market=follow(meta,'wss://ws-subscriptions-clob.polymarket.com/ws/market');
   book=new Books(meta,maxAge);marketOpened=now();marketRx=0;
@@ -133,7 +136,7 @@ function connectMarket(){
       const data=JSON.parse(e.data);
       for(const x of Array.isArray(data)?data:[data])book.read(x,at);
       marketRx=book.last;
-    }catch(err){disconnectBook(err.message==='best_mismatch'?'best_mismatch':'bad_book')}
+    }catch(err){disconnectBook(failure(err))}
   };
   s.onclose=s.onerror=()=>{if(s===market)disconnectBook('book_disconnect')};
 }
@@ -210,6 +213,11 @@ function tick(){
     if(meta&&!market&&t>=marketNext)connectMarket();
     if(!spot&&t>=binanceNext)connectSpot();
     if(spot&&t-(spotRx||binanceOpened)>10000)disconnectSpot('spot_stale');
+    // A connected socket can still deliver obsolete quotes for seconds.
+    if (book?.staleSince && t - book.staleSince > 1500 && t >= nextResync && book.age(t) > maxAge) {
+      nextResync = t + 8000 + Math.floor(Math.random()*2000);
+      disconnectBook('nex_backlog');
+    }
     if(market&&t-(marketRx||marketOpened)>12000)disconnectBook('book_idle');
     if(book?.blocked&&t-book.blocked>3000)disconnectBook('resync_timeout');
     if(t>pulse&&market?.readyState===1){pulse=t+8000;market.send('PING')}

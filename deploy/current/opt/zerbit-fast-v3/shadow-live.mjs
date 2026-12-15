@@ -1,3 +1,4 @@
+import {failure} from './nex-book.mjs';
 import {follow} from './public-feed.mjs';
 import {TradeWindow} from './trade-window.mjs';
 // Public data only. No signing, wallet access or order endpoints.
@@ -72,6 +73,7 @@ function reject(reason,info){
   fs.appendFileSync(dir+'/skips.jsonl',JSON.stringify({...info,reason})+'\n',{mode:0o600});
 }
 function decide({t,move},at,started){
+  const decisionBook=book, initialBreaks=book?.broken;
   const start=windowAt(at),sec=t/1000-start,side=move>0?0:1,leg=select(sec,move);
   if(!leg)return;
   const prior=currentSignals.get(start+':'+leg)??[];
@@ -91,7 +93,7 @@ function decide({t,move},at,started){
   function delayed(lag){
     const stamp=now(),ms=Math.floor(performance.now()-started);
     if(ms<lag)return setTimeout(delayed,lag-ms,lag);
-    const later=meta?.condition===condition?book?.levels(side,stamp):null;
+    const later=book===decisionBook&&book?.broken===initialBreaks&&meta?.condition===condition&&windowAt(stamp)===start?book?.levels(side,stamp):null;
     row[lag]={at:stamp,ms,age:book?.age(stamp)??null,...(ms>lag+25?{reason:'timer_late'}:probe(later,order,rate,min))};
     recordFill(row,lag);write(row);dirty=true;
     if(lag===175||lag===750)mark(row,lag);
@@ -133,7 +135,8 @@ function connectSpot(){
   };
   s.onclose=s.onerror=()=>{if(s===spot)disconnectSpot('spot_disconnect')};
 }
-let rxLag=null,backlogNext=0;
+let rxLag=null;
+let nextResync = 0;
 function connectMarket(){
   rxLag=null;
   const s=market=follow(meta,'wss://ws-subscriptions-clob.polymarket.com/ws/market');
@@ -147,7 +150,7 @@ function connectMarket(){
       for(const x of Array.isArray(data)?data:[data])book.read(x,at);
       marketRx=book.last;
       if(book.books.every(Boolean))rxLag=at-Math.min(...book.books.map(b=>b.t));
-    }catch(err){disconnectBook(err.message==='best_mismatch'?'best_mismatch':'bad_book')}
+    }catch(err){disconnectBook(failure(err))}
   };
   s.onclose=s.onerror=()=>{if(s===market)disconnectBook('book_disconnect')};
 }
@@ -224,8 +227,9 @@ function tick(){
     if(meta&&!market&&t>=marketNext)connectMarket();
     if(!spot&&t>=binanceNext)connectSpot();
     if(spot&&t-(spotRx||binanceOpened)>10000)disconnectSpot('spot_stale');
-    if(market?.source==='direct'&&book?.staleSince&&t-book.staleSince>1500&&t>=backlogNext&&book.age(t)>maxAge){
-      backlogNext=t+15000;
+    // A connected socket can still deliver obsolete quotes for seconds.
+    if (book?.staleSince && t - book.staleSince > 1500 && t >= nextResync && book.age(t) > maxAge) {
+      nextResync = t + 8000 + Math.floor(Math.random()*2000);
       disconnectBook('nex_backlog');
     }
     if(market&&t-(marketRx||marketOpened)>12000)disconnectBook('book_idle');

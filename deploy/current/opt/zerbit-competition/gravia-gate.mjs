@@ -4,6 +4,7 @@ const path='/opt/zerbit-competition/twap60.jsonl';
 const reports=new Map();
 let offset=0,partial='',inode;
 let newest = 0;
+let lastPrune=0;
 function refresh(at) {
  try{
   const stat=fs.statSync(path);
@@ -25,6 +26,8 @@ function refresh(at) {
   }
 
  } catch { return false; }
+ if(at-lastPrune<60000)return true;
+ lastPrune=at;
  for (const t of reports.keys()) {
    if (t < at - 7300000) reports.delete(t);
  }

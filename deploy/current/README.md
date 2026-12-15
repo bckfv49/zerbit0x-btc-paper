@@ -1,11 +1,33 @@
-# VPS snapshot, 15 December 2026
+# BTC 5m · версия с VPS на 15 декабря 2026 года, 19:24 МСК
 
-This directory contains the deployed BTC paper trading sources, service definitions, and the Pulse dashboard. Historical replay data remains in the existing repository. The deployment snapshot excludes credentials, service environment files, private links, and operational databases.
+Здесь собран код, по которому работают виртуальные счета на сервере. Для проверки начните с [настроек запуска](etc/systemd/system/) и следуйте по пути из `ExecStart` в [opt](opt/). Рабочие настройки включают файлы из каталогов `.service.d`. Одноимённые шаблоны в `opt`, папки `backup-*` и `review1` сохранены для истории. Код в корневых `vps/` и `work/` относится к более ранним версиям.
 
-The chart plateau came from the original timed trials ending. Replica stopped at 08:35 Moscow time on December 14, V3 at 07:57, and both Fast trials at 19:10 on December 13. The four services resumed at 23:27 Moscow time on December 14. They now run continuously.
+## Что запущено
 
-The Vega Paper experiment uses virtual funds, one attempt per market, a $20 target, a 3–10 cent ask and seconds 200–285, with modeled 175 ms execution and available book depth. It tests a visible price and time pattern. The original trader's selection signal is unknown.
+На дашборде 15 основных виртуальных счетов и 55 сценариев конкуренции. У каждого старт $4 114. Отдельно отображаются два публичных кошелька и сравнение шести стратегий с расчётным фильтром. Счета используют одни и те же рынки. Их доходности нельзя складывать.
 
-Thirty days before the restart showed 1,715 Vega7 BTC 5m trade records across 1,099 markets, including 552 sales. In the late 1–10 cent purchase subset there were 363 records across 334 markets. The nine post-restart buys observed during the audit ranged from 3 to 10 cents, around $21 median. These describe the account's activity and are not an execution backtest.
+| Модели | Точка входа внутри opt |
+| --- | --- |
+| Replica и Replica Fast | [Replica](opt/zerbit-replica/replica-live.mjs), [Fast](opt/zerbit-fast-replica/replica-live.mjs) |
+| V3 и V3 Fast | [V3](opt/zerbit-latency-v3/shadow-live.mjs), [Fast](opt/zerbit-fast-v3/shadow-live.mjs) |
+| Replica и V3 с Gravia | [Replica](opt/zerbit-gravia-paper/replica/replica-live.mjs), [V3](opt/zerbit-gravia-paper/v3/shadow-live.mjs) |
+| Late Control, $5, $6, $5 и $6 с Gravia | [Late](opt/zerbit-late/live.mjs) |
+| Replica Down | [Down](opt/zerbit-down/replica-live.mjs) |
+| TWAP Confirmed и Retry | [TWAP](opt/zerbit-replica-twap/replica-live.mjs) |
+| Vega Paper | [Vega](opt/zerbit-vega-paper/live.mjs) |
+| 11 моделей × 5 сценариев доступности объёма и задержки | [Competition](opt/zerbit-competition/live.mjs) |
 
-Pulse aligns selected wallet and model PnL and drawdown by a common date range. Wallet estimates use public trade cash flows and resolved outcomes. Rebates and non-trade activity are excluded.
+## Что проверять
+
+1. Сравните [обработку стакана NEX](opt/zerbit-replica/nex-book.mjs) с [правилами последовательности Polymarket](https://docs.polymarket.com/nex/market-feed-sequencing). Проверьте устаревшие сообщения, смену рынка и переподключение в промежутке между сигналом и виртуальным исполнением. У разных служб есть отдельные копии модулей.
+2. Проверьте цены по глубине, минимальный остаток лимитки, порядок в очереди и [комиссии](https://docs.polymarket.com/trading/fees). Задержка 175 мс моделируется. Возраст стакана отличается от задержки реальной заявки. Симулятор не подтверждает фактическую очередь или окончательный расчёт реальных ордеров.
+3. [Pulse](opt/pulse-dashboard/) собирает графики из журналов. [coverage.py](opt/pulse-dashboard/coverage.py) отмечает исторические паузы шести служб по журналу запуска и новые пропуски статуса. [read.py](opt/pulse-dashboard/read.py) группирует исполнения по времени окончания рынка. [wallets.py](opt/pulse-dashboard/wallets.py) оценивает публичные сделки BTC 5m без вознаграждений. Сигналы и отменённые ордера владельцев неизвестны.
+4. «Тест · первая минута» исключает крупные сигналы до 60-й секунды, сохраняя остальные зарегистрированные исполнения. Это пересчёт истории без новых заявок и повторных попыток. Для проверки на новых данных в интерфейсе выделен период с 15 декабря 19:20 МСК. В [отчёте](review/Pulse-2026-12-15.html) срез на 19:00 МСК, до начала этой проверки. [Метрики](review/metrics.json) доступны без подключения к VPS. В каждом массиве tests идут вся история, до перезапуска, после перезапуска, от перезапуска до 11:55 и с 11:55 до 19:00. В каждой паре сначала исходная серия, затем вариант с фильтром. Внутри указаны число исполнений, прибыль и максимальная просадка в долларах. Для кошельков обе серии совпадают.
+
+## Условия запуска и ограничения
+
+- На VPS установлены Node.js 24.24.0 с `node:sqlite` и WebSocket, Python 3.12.3, systemd и Caddy. Путь Node в службах — `/opt/zerbit-paper/bin/node`. Пакеты SDK в [zerbit-chain](opt/zerbit-chain/) не являются источником текущего потока Gravia.
+- Группа `zerbit-books` используется для общего локального сокета `/run/zerbit-competition/public-feed.sock`. Для доступа к TWAP используется группа `zerbit-gravia-readers`. Важны права чтения на поток и права прохода по родительским каталогам. Точки монтирования `twap60.jsonl` задаются в `BindReadOnlyPaths`. В репозитории нет данных этого потока.
+- [Сборщик Gravia](opt/zerbit-paper-filters/gravia-twap-collector.mjs) получает ключ через systemd LoadCredential. На момент снимка действовала [временная настройка](run/systemd/system/zerbit-gravia-twap.service.d/nex.conf.example) в /run с окончанием 15 декабря в 19:40:22 МСК. После истечения TRIAL_END_MS процесс завершится. Временный файл исчезает после перезагрузки. Исторические значения времени в примерах не подходят для нового запуска. Проверьте непрерывность TWAP отдельно от статуса торговых служб.
+- Pulse пишет в `/var/cache/pulse-dashboard`. Для [шаблона Caddy](etc/caddy/Caddyfile.example) задайте собственный PULSE_HOST и закрытый PULSE_ROUTE без слешей. На сервере используются приватные значения. Файлы текущих счетов, история журналов, секреты и установленные бинарники не публикуются в этом снимке. Восстановление старого архива из корня не восстанавливает текущие балансы.
+- Файлы в [SHA256SUMS](SHA256SUMS) проверяются из этого каталога командой `sha256sum -c SHA256SUMS`. Список охватывает исходники, определения служб и обезличенные шаблоны. Для локального запуска тестов без подключения к торговле выполните `python3 review/check.py`.

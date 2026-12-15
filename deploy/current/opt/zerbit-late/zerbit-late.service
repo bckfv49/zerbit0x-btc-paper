@@ -1,0 +1,27 @@
+[Unit]
+Description=BTC 5m paper zerbit historical replica, no orders
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+DynamicUser=yes
+SupplementaryGroups=zerbit-gravia-readers
+BindReadOnlyPaths=/var/lib/zerbit-gravia-twap/twap60.jsonl:/opt/zerbit-late/twap60.jsonl
+StateDirectory=zerbit-late
+WorkingDirectory=/opt/zerbit-late
+ExecStart=/opt/zerbit-paper/bin/node /opt/zerbit-late/live.mjs
+Restart=on-failure
+RestartSec=8
+UMask=0077
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=yes
+RestrictSUIDSGID=yes
+MemoryMax=245M
+CPUQuota=40%
+Nice=5
+
+[Install]
+WantedBy=multi-user.target

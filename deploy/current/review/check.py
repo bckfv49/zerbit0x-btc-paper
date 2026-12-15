@@ -1,0 +1,30 @@
+"""Verify the deployment export offline. No trading services are started."""
+from pathlib import Path
+import hashlib
+import json
+import subprocess
+
+root = Path(__file__).resolve().parents[1]
+entries = (root / 'SHA256SUMS').read_text(encoding='utf-8').splitlines()
+for line in entries:
+    expected, name = line.split('  ', 1)
+    if hashlib.sha256((root / name).read_bytes()).hexdigest() != expected:
+        raise ValueError(f'Checksum mismatch: {name}')
+
+tests = []
+for path in sorted((root / 'opt').rglob('*')):
+    if not path.is_file():
+        continue
+    if path.suffix == '.py':
+        compile(path.read_bytes(), str(path), 'exec')
+    if path.suffix == '.json':
+        json.loads(path.read_bytes())
+    if path.suffix == '.mjs':
+        subprocess.run(['node', '--check', str(path)], check=True)
+        if path.name.endswith('test.mjs') and not {'review1', 'zerbit-paired-v2'}.intersection(path.parts):
+            tests.append(path)
+if len(tests) != 10:
+    raise ValueError(f'Unexpected test inventory: {len(tests)}')
+for test in tests:
+    subprocess.run(['node', test.name], cwd=test.parent, check=True, timeout=30)
+print(f'Verified {len(entries)} files and {len(tests)} test programs.')

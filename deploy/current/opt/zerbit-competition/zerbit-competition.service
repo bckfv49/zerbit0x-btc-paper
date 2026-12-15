@@ -1,0 +1,27 @@
+[Unit]
+Description=BTC 5m paper zerbit queue simulation, no orders
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+DynamicUser=yes
+SupplementaryGroups=zerbit-gravia-readers
+BindReadOnlyPaths=/var/lib/zerbit-gravia-twap/twap60.jsonl:/opt/zerbit-competition/twap60.jsonl
+StateDirectory=zerbit-competition
+WorkingDirectory=/opt/zerbit-competition
+ExecStart=/opt/zerbit-paper/bin/node /opt/zerbit-competition/live.mjs
+Restart=on-failure
+RestartSec=8
+UMask=0077
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=yes
+RestrictSUIDSGID=yes
+MemoryMax=245M
+CPUQuota=70%
+Nice=5
+
+[Install]
+WantedBy=multi-user.target

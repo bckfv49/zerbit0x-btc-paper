@@ -263,6 +263,7 @@ function connectSpot(){
   };
   s.onclose=s.onerror=()=>{if(s===spot)disconnectSpot('spot_disconnect')};
 }
+let nextResync = 0;
 function connectMarket(){
   const s=market=new WebSocket('wss://ws-subscriptions-clob.polymarket.com/ws/market');
   book=new Books(meta,maxAge);marketOpened=now();marketRx=0;
@@ -353,8 +354,13 @@ function tick(){
     if(fast&&t-fastRx>10000){const old=fast;fast=null;old.close();fault('fast_stale')}
     if(!spot&&t>=binanceNext)connectSpot();
     if(spot&&t-(spotRx||binanceOpened)>10000)disconnectSpot('spot_stale');
+    // A connected socket can still deliver obsolete quotes for seconds.
+    if (book?.staleSince && t - book.staleSince > 1500 && t >= nextResync && book.age(t) > maxAge) {
+      nextResync = t + 8000 + Math.floor(Math.random()*2000);
+      disconnectBook('nex_backlog');
+    }
     if(market&&t-(marketRx||marketOpened)>12000)disconnectBook('book_idle');
-    if(book?.staleSince&&t-book.staleSince>1500)disconnectBook('nex_backlog');
+
     if(book?.blocked&&t-book.blocked>3000)disconnectBook('resync_timeout');
     if(t>pulse&&market?.readyState===1){pulse=t+8000;market.send('PING')}
   }

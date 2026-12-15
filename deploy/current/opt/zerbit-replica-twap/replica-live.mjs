@@ -1,3 +1,5 @@
+import {remainder} from './nex-book.mjs';
+import {failure} from './nex-book.mjs';
 import {follow} from './public-feed.mjs';
 import {oracleDecision, health, largeEntryDecision, retryAfterSeconds} from './twap-gate.mjs';
 // Public data only. No signing, wallet access or order endpoints.
@@ -80,6 +82,7 @@ function print(event, at) {
 }
 
 function decide({t}, at, started) {
+  const decisionBook=book, initialBreaks=book?.broken;
   const start = windowAt(at), sec = t / 1000 - start;
   if (meta?.start !== start || windowAt(t) !== start) return;
   const {rate, min, condition} = meta;
@@ -132,7 +135,7 @@ function decide({t}, at, started) {
       setTimeout(function execute() {
         const stamp = now(), ms = Math.floor(performance.now() - started);
         if (ms < 175) return setTimeout(execute, 175 - ms);
-        const later = meta?.condition === condition ? book?.levels(side, stamp) : null;
+        const later = book === decisionBook && book?.broken === initialBreaks && meta?.condition === condition ? book?.levels(side, stamp) : null;
         const trade = row.trade = {at:stamp, ms, age:book?.age(stamp)};
         if (windowAt(stamp) !== start || meta?.condition !== condition) trade.reason = 'expired';
         else if (ms > 200 || !later) trade.reason = ms > 200 ? 'timer_late' : 'no_book';
@@ -140,7 +143,7 @@ function decide({t}, at, started) {
         else {
           trade.fill = take(later, rate);
           trade.takerQty = trade.fill?.qty ?? 0;
-          if (trade.takerQty < 50) {
+          if (remainder(trade.takerQty,min)) {
             account.resting = row;
             trade.resting = true;
             trade.until = stamp + 3000;
@@ -181,6 +184,7 @@ function connectSpot(){
   };
   s.onclose=s.onerror=()=>{if(s===spot)disconnectSpot('spot_disconnect')};
 }
+let nextResync = 0;
 function connectMarket(){
   const s=market=follow(meta,'wss://ws-subscriptions-clob.polymarket.com/ws/market');
   book=new Books(meta,maxAge);marketOpened=now();marketRx=0;
@@ -190,9 +194,13 @@ function connectMarket(){
     const at=now();
     try{
       const data=JSON.parse(e.data);
-      for(const x of Array.isArray(data)?data:[data]){book.read(x,at);print(x,at)}
+      for(const x of Array.isArray(data)?data:[data]){
+        book.read(x,at);
+        if(book.blocked){for (const account of accounts) closeRest(account,'quarantine')}
+        else print(x,at);
+      }
       marketRx=book.last;
-    }catch(err){disconnectBook(err.message==='best_mismatch'?'best_mismatch':'bad_book')}
+    }catch(err){disconnectBook(failure(err))}
   };
   s.onclose=s.onerror=()=>{if(s===market)disconnectBook('book_disconnect')};
 }
@@ -293,6 +301,11 @@ function tick(){
     if(meta&&!market&&t>=marketNext)connectMarket();
     if(!spot&&t>=binanceNext)connectSpot();
     if(spot&&t-(spotRx||binanceOpened)>10000)disconnectSpot('spot_stale');
+    // A connected socket can still deliver obsolete quotes for seconds.
+    if (book?.staleSince && t - book.staleSince > 1500 && t >= nextResync && book.age(t) > maxAge) {
+      nextResync = t + 8000 + Math.floor(Math.random()*2000);
+      disconnectBook('nex_backlog');
+    }
     if(market&&t-(marketRx||marketOpened)>12000)disconnectBook('book_idle');
     if(book?.blocked&&t-book.blocked>3000)disconnectBook('resync_timeout');
     if(t>pulse&&market?.readyState===1){pulse=t+8000;market.send('PING')}

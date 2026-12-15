@@ -1,3 +1,5 @@
+import {remainder} from './nex-book.mjs';
+import {failure} from './nex-book.mjs';
 import {follow} from './public-feed.mjs';
 import {TradeWindow} from './trade-window.mjs';
 // Public data only. No signing, wallet access or order endpoints.
@@ -51,7 +53,7 @@ function closeRest(reason){
  write(resting);resting=null;seen.clear();
 }
 function print(x,at){
- if(!resting||x.event_type!=='last_trade_price'||x.market!==resting.condition||+x.timestamp>at||at>resting.trade.until+1000)return;
+ if(!resting||!book?.synced(at)||x.event_type!=='last_trade_price'||x.market!==resting.condition||+x.timestamp>at||at>resting.trade.until+1000)return;
  if(passive(resting.trade,x,meta.tokens[resting.side],seen)){
    write(resting);dirty=true;
    if(resting.trade.fill.qty>=50)closeRest('full');
@@ -65,13 +67,15 @@ function noteSignal(r){
 }
 rows.forEach(noteSignal);
 function decide({t},at,started){
+  const decisionBook=book, initialBreaks=book?.broken;
  const start=windowAt(at),sec=t/1000-start;
- if(meta?.start!==start)return;
+ if(meta?.start!==start||windowAt(t)!==start)return;
  for(const leg of ['big','small']){
   const prior=fastSignals.get(start+leg)??[];
   const a=signal(leg,sec,closes,prior);
   if(!a)continue;
   const {side,move,cap}=a,{rate,min,condition}=meta;
+  if(book?.ready(at)&&book.books[side].ask>cap){inc(state.skips,'price');continue}
   const levels=book?.levels(side,at);
   if(!levels){inc(state.skips,'book');continue}
   if(levels[0][0]>cap){inc(state.skips,'price');continue}
@@ -83,13 +87,13 @@ function decide({t},at,started){
   function execute(){
    const stamp=now(),ms=Math.floor(performance.now()-started);
    if(ms<175)return setTimeout(execute,175-ms);
-   const later=meta?.condition===condition?book?.levels(side,stamp):null;
+   const later=book===decisionBook&&book?.broken===initialBreaks&&meta?.condition===condition&&windowAt(stamp)===start?book?.levels(side,stamp):null;
    const tr=row.trade={at:stamp,ms,age:book?.age(stamp)};
    if(ms>200||!later)tr.reason=ms>200?'timer_late':'no_book';
    else if(!big)Object.assign(tr,probe(later,order,rate,min));
    else{
      tr.fill=take(later,rate);tr.takerQty=tr.fill?.qty??0;
-     if(tr.takerQty<50){resting=row;tr.resting=true;tr.until=stamp+3000}
+     if(remainder(tr.takerQty,min)){resting=row;tr.resting=true;tr.until=stamp+3000}
    }
    write(row);dirty=true;
   }
@@ -130,7 +134,8 @@ function connectSpot(){
   };
   s.onclose=s.onerror=()=>{if(s===spot)disconnectSpot('spot_disconnect')};
 }
-let rxLag=null,backlogNext=0;
+let rxLag=null;
+let nextResync = 0;
 function connectMarket(){
   rxLag=null;
   const s=market=follow(meta,'wss://ws-subscriptions-clob.polymarket.com/ws/market');
@@ -141,10 +146,14 @@ function connectMarket(){
     const at=now();
     try{
       const data=JSON.parse(e.data);
-      for(const x of Array.isArray(data)?data:[data]){book.read(x,at);print(x,at)}
+      for(const x of Array.isArray(data)?data:[data]){
+        book.read(x,at);
+        if(book.blocked){closeRest('quarantine')}
+        else print(x,at);
+      }
       marketRx=book.last;
       if(book.books.every(Boolean))rxLag=at-Math.min(...book.books.map(b=>b.t));
-    }catch(err){disconnectBook(err.message==='best_mismatch'?'best_mismatch':'bad_book')}
+    }catch(err){disconnectBook(failure(err))}
   };
   s.onclose=s.onerror=()=>{if(s===market)disconnectBook('book_disconnect')};
 }
@@ -220,8 +229,9 @@ function tick(){
     if(meta&&!market&&t>=marketNext)connectMarket();
     if(!spot&&t>=binanceNext)connectSpot();
     if(spot&&t-(spotRx||binanceOpened)>10000)disconnectSpot('spot_stale');
-    if(market?.source==='direct'&&book?.staleSince&&t-book.staleSince>1500&&t>=backlogNext&&book.age(t)>maxAge){
-      backlogNext=t+15000;
+    // A connected socket can still deliver obsolete quotes for seconds.
+    if (book?.staleSince && t - book.staleSince > 1500 && t >= nextResync && book.age(t) > maxAge) {
+      nextResync = t + 8000 + Math.floor(Math.random()*2000);
       disconnectBook('nex_backlog');
     }
     if(market&&t-(marketRx||marketOpened)>12000)disconnectBook('book_idle');
