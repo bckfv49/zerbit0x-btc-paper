@@ -1,0 +1,88 @@
+<!doctype html><html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Pulse · BTC 5m</title>
+<style>
+*{box-sizing:border-box}body{margin:auto;max-width:1260px;padding:24px;background:#0a1019;color:#e9eff8;font:14px system-ui;font-variant-numeric:tabular-nums}header,.bar,.row{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}h1{font-size:23px;margin:0}b,.pos{color:#52e0bd}.neg{color:#ff8493}small,.muted,th{color:#98a9c1;font-size:12px;font-weight:450}header{margin-bottom:24px}select,button{font:inherit;color:inherit;background:#182435;border:1px solid #293950;padding:8px 12px;border-radius:9px;cursor:pointer}button.active{background:#324e74}section,article{background:#101b2a;border:1px solid #213047;border-radius:16px;padding:18px;margin-top:14px}article{flex:1;min-width:160px}strong{display:block;font-size:23px;margin:5px 0}#chart{position:relative}canvas{width:100%;height:315px;display:block}#tip{position:absolute;background:#060d19eb;pointer-events:none;padding:10px;border-radius:9px;line-height:1.75}table{width:100%;border-collapse:collapse;white-space:nowrap}td,th{text-align:right;padding:11px 9px;border-bottom:1px solid #213047}td:first-child,th:first-child{text-align:left}tr:hover,.picked{background:#17273a}tr,th{cursor:pointer}input{accent-color:#53deb9;margin-right:10px}#legend{display:flex;gap:15px;flex-wrap:wrap;margin:8px}footer{color:#9eafc5;line-height:1.7;margin:16px 0}#feed{margin-top:12px;font-size:13px} @media(max-width:650px){body{padding:10px}section,article{padding:10px}strong{font-size:18px}article{min-width:135px}canvas{height:250px}}
+</style>
+<header><h1><b>∿ Pulse</b>　 BTC / 5 мин</h1><span class="muted">POLYMARKET　·　ВИРТУАЛЬНЫЕ СЧЕТА</span><span id="live">Подключение…</span></header>
+<div class="bar"><select id="group"><option value="">Основные · 15</option><option value="control|">Конкуренция · контроль</option><option value="queue|">Очередь · 100%</option><option value="half|">Объём · 50%</option><option value="thin|">Объём · 10%</option><option value="slowHalf|">Объём · 50% / 350 мс</option></select>
+<div id="ranges"><button data-h="1">1 ч</button> <button data-h="6">6 ч</button> <button data-h="24">24 ч</button> <button data-h="168">7 д</button> <button data-h="0" class="active">Всё время</button></div>
+<select id="metric"><option>Прибыль, $</option><option>Просадка, $</option><option>Баланс, $</option></select></div>
+<div id="compare" class="muted" style="margin-top:12px"></div><div class="row" id="cards"></div>
+<section><div class="bar"><div id="legend"></div><small>Время Москвы · USD</small></div><div id="chart"><canvas></canvas><div hidden id="tip"></div></div></section>
+<div class="row" id="feed"></div>
+<section><div class="bar"><h3>Результаты моделей</h3><span class="muted">Выберите до 6 линий · нажмите заголовок для сортировки</span><button id="reset">Только лидер</button></div><div style="overflow:auto"><table><thead><tr></tr></thead><tbody></tbody></table></div></section>
+<footer>Старт каждого счёта — $4 114. Прибыль после комиссий и просадка от пика за выбранный период учитывают только рассчитанные рынки по времени окончания. Баланс за всё время равен старту плюс реализованная прибыль. Открытые покупки показаны по себестоимости. Пропуски торговли отображаются ровной линией. Даты запуска различаются. Прогоны 13–14 декабря останавливались по старому таймеру. Четыре основные линии возобновились 14 декабря в 23:27 МСК.<br>Данные обновляются примерно каждые 12 секунд. Возраст стакана указан на момент записи статуса. Счета моделируют одни и те же рынки, их прибыль не суммируется.</footer>
+<script>
+const $=s=>document.querySelector(s),cv=$('canvas'),ctx=cv.getContext('2d'),colors=['#52e0bd','#80adff','#ffa95e','#df95ff','#ffee81','#ff8096'],money=x=>x.toLocaleString('ru-RU',{style:'currency',currency:'USD'}),date=t=>new Date(t*1000).toLocaleString('ru-RU',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit',timeZone:'Europe/Moscow'}),sign=x=>x<0?'neg':'pos'
+let data,rows=[],hours=0,sort=1,dir=-1,picks=['Replica','V3','Replica Fast','V3 Fast','zerbit0x','vega7'],last=0,begin,end,lines=[]
+const heads=['Модель','PnL периода','Макс. просадка','Сделок','Баланс всего','Открыто','Последний расчёт']
+function render(){
+ if(!data)return
+ const g=$('#group').value,met=$('#metric').selectedIndex
+ end=data.now
+ const accounts=Object.entries(data.accounts).filter(([k])=>g?k.startsWith(g)||data.accounts[k].external:!k.includes('|'))
+ begin=hours?end-hours*3600:Math.min(end-60,...accounts.map(([,a])=>a.points[0]?.[0]||end))-1
+ const label=([k,a])=>a.external?k:k.slice(g.length)
+ const comparable=accounts.filter(x=>picks.includes(label(x)))
+ const wallets=accounts.filter(x=>x[1].external)
+ const comparing=comparable.some(x=>x[1].external)&&met!==2
+ $('#compare').textContent=''
+ if(comparing){
+   end=Math.min(end,...wallets.map(([,a])=>a.coveredTo))
+   begin=Math.max(hours?end-hours*3600:0,...comparable.map(([,a])=>a.external?a.coveredFrom:(a.started??a.points[0]?.[0]*1000??end*1000)/1000))
+   $('#compare').textContent='Общий период '+date(begin)+' → '+date(end)+' МСК · кошельки: по публичным сделкам, без ребейтов'
+ }
+ if(begin>=end)begin=end-1
+ rows=accounts.filter(([,a])=>met!==2||!a.external).map(([k,a])=>{
+ let name=label([k,a]),sum=0,pnl=0,peak=0,dd=0,n=0,pts=[]
+ for(let [t,p,c] of a.points){
+ if(t>end)break
+ if(t<begin){sum+=p;continue}
+ if(!pts.length)pts.push([hours||comparing?begin:t-1,met===2?4114+sum:0])
+ sum+=p;pnl+=p;n+=c;peak=Math.max(peak,pnl);dd=Math.max(dd,peak-pnl)
+ pts.push([t,[pnl,pnl-peak,4114+sum][met]])
+ }
+ if(!pts.length)pts.push([begin,met===2?4114+sum:0])
+ pts.push([end,pts.at(-1)[1]])
+ return {name,pts,vals:[name,pnl,dd,n,a.external?null:4114+sum,a.open,a.points.filter(p=>p[0]<=end).at(-1)?.[0]||0],stale:!a.external&&data.now-a.time/1000>25}
+ })
+ const best=rows.filter(r=>r.vals[3]).sort((a,b)=>b.vals[1]-a.vals[1])[0]
+ if(!picks.some(n=>rows.some(r=>r.name===n)))picks=[(best||rows[0]).name]
+ lines=picks.map(n=>rows.find(r=>r.name===n)).filter(Boolean)
+ const lead=lines[0]||rows[0],v=lead.vals
+ $('#cards').innerHTML=[['Лидер периода',best?.name||'—',best?money(best.vals[1]):'Нет расчётов'],[lead.name,money(v[1]),'PnL периода'],['Макс. просадка',money(v[2]),lead.name],['Баланс всего',(v[4]==null?'—':money(v[4])),lead.name]].map(([a,b,c])=>'<article><small>'+a+'</small><strong>'+b+'</strong><small>'+c+'</small></article>').join('')
+ $('#legend').innerHTML=lines.map((r,i)=>'<span style="color:'+colors[i]+'">● '+r.name+'</span>').join('')
+ $('#feed').innerHTML=['Replica Fast','V3 Fast'].map(n=>{let a=data.accounts[n];return '<span>'+n+' · '+(end-a.time/1000>20?'нет связи':(a.ready?'стакан готов':'ожидание стакана')+' · '+(a.age??'—')+' мс · '+(a.source==='shared'?'общий поток':a.source==='direct'?'прямой поток':'подключение'))+'</span>'}).join('')
+ rows.sort((a,b)=>dir*(sort?a.vals[sort]-b.vals[sort]:a.name.localeCompare(b.name)))
+ $('thead tr').innerHTML=heads.map((h,i)=>'<th>'+h+(i===sort?(dir<0?' ↓':' ↑'):'')+'</th>').join('')
+ $('tbody').innerHTML=rows.map(({name,vals:v,stale})=>'<tr class="'+(picks.includes(name)?'picked':'')+'"><td><input type=checkbox '+(picks.includes(name)?'checked':'')+'>'+name+(stale?' ⚠':'')+'</td><td class="'+sign(v[1])+'">'+money(v[1])+'</td><td>'+money(v[2])+'</td><td>'+v[3]+'</td><td>'+(v[4]==null?'—':money(v[4]))+'</td><td>'+(v[5]==null?'—':money(v[5]))+'</td><td>'+(v[6]?date(v[6]):'—')+'</td></tr>').join('')
+ draw()
+}
+function draw(mx){
+ if(!lines.length)return
+ let w=cv.clientWidth,h=cv.clientHeight,d=devicePixelRatio
+ cv.width=w*d;cv.height=h*d;ctx.scale(d,d)
+ let values=lines.flatMap(r=>r.pts.map(p=>p[1])),lo=Math.min(...values),hi=Math.max(...values),pad=Math.max(1,(hi-lo)*.08)
+ lo-=pad;hi+=pad
+ let x=t=>62+(w-76)*(t-begin)/(end-begin),y=p=>12+(hi-p)*(h-48)/(hi-lo)
+ ctx.font='11px system-ui';ctx.fillStyle='#92a7c3'
+ function grid(p){ctx.strokeStyle=p===0?'#697994':'#24354a';ctx.beginPath();ctx.moveTo(62,y(p));ctx.lineTo(w-14,y(p));ctx.stroke()}
+ for(let i=0;i<6;i++){let p=lo+(hi-lo)*i/5;grid(p);ctx.fillText(p.toFixed(hi-lo<10?2:0),4,y(p)+4)}
+ if(lo<0&&hi>0)grid(0)
+ for(let i=0,N=w>700?6:2;i<N;i++){let u=i/(N-1);ctx.fillText(date(begin+u*(end-begin)),55+u*(w-141),h-9)}
+ let tip=$('#tip');tip.hidden=mx==null
+ let t=begin+Math.max(0,Math.min(1,(mx-62)/(w-76)))*(end-begin)
+ if(mx!=null){tip.style.left=Math.max(0,Math.min(mx+10,w-230))+'px';tip.style.top='12px';tip.innerHTML=date(t);ctx.fillRect(x(t),10,1,h-42)}
+ lines.forEach(({name,pts},i)=>{ctx.beginPath();ctx.strokeStyle=colors[i];ctx.lineWidth=2;let prev,at
+ for(let [s,p] of pts){if(s<=t)at=p;if(prev==null)ctx.moveTo(x(s),y(p));else{ctx.lineTo(x(s),y(prev));ctx.lineTo(x(s),y(p))}prev=p}ctx.stroke()
+ if(mx!=null)tip.innerHTML+='<br><span style="color:'+colors[i]+'">'+name+'　'+(at==null?'—':money(at))+'</span>'})
+}
+cv.onpointermove=e=>draw(e.offsetX);cv.onpointerleave=()=>draw();window.onresize=()=>draw()
+$('tbody').onclick=e=>{let n=rows[e.target.closest('tr').sectionRowIndex].name;if(picks.includes(n)){if(picks.length>1)picks=picks.filter(k=>k!==n)}else{if(picks.length>=6)picks.pop();picks.push(n)}render()}
+$('thead').onclick=e=>{let i=e.target.cellIndex;dir=i===sort?-dir:-1;sort=i;render()}
+$('#group').onchange=()=>{picks=picks.filter(n=>!['Replica Down','TWAP Confirmed','TWAP Retry'].includes(n));render()}
+$('#reset').onclick=()=>{picks=[];render()};$('#metric').onchange=render
+$('#ranges').onclick=e=>{if(e.target.dataset.h==null)return;hours=+e.target.dataset.h;$('#ranges .active').className='';e.target.className='active';render()}
+async function poll(){try{let r=await(await fetch('./data')).json();if(r.now&&r.now!==data?.now){data=r;last=Date.now();render()}}catch{}
+ $('#live').innerHTML=!data?'Ожидание VPS…':(Date.now()-last>30000?'<span class="neg">Данные устарели</span>':'<b>● Онлайн</b>')+'　'+date(data.now)+' МСК'}
+poll();setInterval(poll,3000)
+</script></html>

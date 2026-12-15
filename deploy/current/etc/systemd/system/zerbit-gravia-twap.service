@@ -1,0 +1,22 @@
+[Unit]
+Description=Read-only Gravia Chainlink BTC TWAP60 recorder
+Wants=network-online.target
+After=network-online.target
+ConditionPathExists=/etc/zerbit-gravia-key
+
+[Service]
+Type=simple
+DynamicUser=yes
+StateDirectory=zerbit-gravia-twap
+LoadCredential=gravia-key:/etc/zerbit-gravia-key
+ExecStart=/opt/zerbit-paper/bin/node /opt/zerbit-paper-filters/gravia-twap-collector.mjs
+UMask=0077
+Restart=on-failure
+RestartSec=10
+RuntimeMaxSec=25h
+RestartPreventExitStatus=SIGTERM
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+NoNewPrivileges=yes
+MemoryMax=128M

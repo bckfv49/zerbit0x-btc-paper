@@ -1,0 +1,6 @@
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/python3 -B /opt/pulse-dashboard/wallets.py
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/var/cache/pulse-dashboard

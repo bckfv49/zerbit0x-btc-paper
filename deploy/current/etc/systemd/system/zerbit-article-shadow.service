@@ -1,0 +1,28 @@
+[Unit]
+Description=Polymarket BTC 5m virtual maker imbalance comparison
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=simple
+WorkingDirectory=/opt/zerbit-paper-filters
+EnvironmentFile=/etc/zerbit-paper-filters.env
+Environment=NODE_ENV=production
+ExecStart=/opt/zerbit-paper/bin/node /opt/zerbit-paper-filters/article-shadow.mjs --policy maker --starts-at-ms ${TRIAL_START_MS} --seconds 172800
+DynamicUser=yes
+StateDirectory=zerbit-article-shadow
+UMask=0077
+Restart=on-failure
+RestartSec=8s
+TimeoutStopSec=15s
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=yes
+RestrictSUIDSGID=yes
+MemoryMax=210M
+CPUQuota=40%
+Nice=5
+
+[Install]
+WantedBy=multi-user.target

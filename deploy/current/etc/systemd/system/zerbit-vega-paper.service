@@ -1,0 +1,26 @@
+[Unit]
+Description=Vega7 late entry hypothesis, paper only
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+DynamicUser=yes
+SupplementaryGroups=zerbit-books
+StateDirectory=zerbit-vega-paper
+WorkingDirectory=/opt/zerbit-vega-paper
+ExecStart=/opt/zerbit-paper/bin/node /opt/zerbit-vega-paper/live.mjs
+Restart=on-failure
+RestartSec=8
+UMask=0077
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=yes
+RestrictSUIDSGID=yes
+MemoryMax=245M
+CPUQuota=40%
+Nice=5
+
+[Install]
+WantedBy=multi-user.target

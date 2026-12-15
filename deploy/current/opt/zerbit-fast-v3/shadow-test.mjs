@@ -1,0 +1,18 @@
+import assert from 'node:assert/strict';
+import {plan,select,lags,budget,summarize} from './shadow-rules.mjs';
+import {stats} from './paired-core.mjs';
+assert.equal(select(15,2),'early');assert.equal(select(150,-10),null);
+assert.equal(select(155,-2),'late');assert.equal(select(256,-10),null);
+assert.equal(plan('early',15,[],[[.46,49]],.05,5).reason,'depth');
+assert.equal(plan('early',15,[],[[.47,50]],.05,5).reason,'price_band');
+assert.equal(plan('late',175,[155],[[.5,50]],.05,5).instant.fill.qty,10);
+assert.equal(plan('late',174,[155],[[.5,50]],.05,5).reason,'cooldown_or_limit');
+const {instant,order}=plan('early',15,[],[[.46,50]],.05,5);
+const rows=[1,2,3].map(i=>({at:1000*i,start:i,side:0,rate:.05,leg:'early',order,payouts:[0,1e6],settledMs:i*1000+500,...Object.fromEntries(lags.map(ms=>[ms,{...instant,ms}]))}));
+assert.equal(budget(rows,175).length,2);
+assert.equal(budget(rows.map(x=>({...x,settledMs:null,payouts:null})),175).length,2);
+const later={...rows[2],at:90000000,start:4,settledMs:90000100};
+assert.equal(budget([...rows,later],175).length,3);
+const s=summarize(rows);assert.equal(s.early[175].fills,3);assert.equal(s.early[175].stop50.fills,2);
+assert.equal(s.late[175].available,4114);
+console.log('OK: sizes, timing gates, price bound, unresolved risk, day roll, per-lag accounting');
