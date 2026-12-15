@@ -25,7 +25,8 @@ for path in sorted((root / 'opt').rglob('*')):
         if path.name.endswith('test.mjs') and 'review1' not in path.parts:
             tests.append(path)
 tests.append(root / 'review' / 'gravia-test.mjs')
-if len(tests) != 12:
+tests.append(root / 'review' / 'common-engine-test.mjs')
+if len(tests) != 14:
     raise ValueError(f'Unexpected test inventory: {len(tests)+1}')
 for test in tests:
     subprocess.run(['node', test.name], cwd=test.parent, check=True, timeout=30)

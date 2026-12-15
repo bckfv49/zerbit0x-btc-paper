@@ -17,7 +17,7 @@ nav [aria-current]{color:#52e0bd;border-color:currentColor}
 <nav aria-label="Разделы Pulse"><a href="#models" id="mainTab">Модели</a><a href="#experiments" id="testTab">Эксперименты · 6</a></nav>
 <div class="bar"><select id="group"><option value="">Основные · 15</option><option value="control|">Конкуренция · контроль</option><option value="queue|">Очередь · 100%</option><option value="half|">Объём · 50%</option><option value="thin|">Объём · 10%</option><option value="slowHalf|">Объём · 50% / 350 мс</option><option value="minute|">Тест · первая минута</option></select>
 <select id="against" hidden aria-label="Добавить модель для сравнения"></select>
-<div id="ranges"><button data-h="-2" id="resumed" hidden>С возобновления</button> <button data-h="1">1 ч</button> <button data-h="6">6 ч</button> <button data-h="24">24 ч</button> <button data-h="168">7 д</button> <button data-h="0" class="active">Всё время</button> <button id="forward" data-h="-1" hidden>С начала теста</button></div>
+<div id="ranges"><button data-h="-3" id="common" hidden>С синхронизации</button> <button data-h="-2" id="resumed" hidden>С возобновления</button> <button data-h="1">1 ч</button> <button data-h="6">6 ч</button> <button data-h="24">24 ч</button> <button data-h="168">7 д</button> <button data-h="0" class="active">Всё время</button> <button id="forward" data-h="-1" hidden>С начала теста</button></div>
 <select id="metric"><option>Прибыль, $</option><option>Просадка, $</option><option>Баланс, $</option></select></div>
 <div id="experimentsInfo" class="muted" hidden>Шесть экспериментов · Paired V2 показан двумя линиями для одних и тех же сигналов. Период «С возобновления» начинается 15.12 в 19:30:55 МСК. «Всё время» включает сделки до паузы.<div id="legacyAlert" role="status"></div></div>
 <div id="compare" class="muted" style="margin-top:12px"></div><div class="row" id="cards"></div>
@@ -100,13 +100,18 @@ function render(){
  end=data.now
  const accounts=experiments?experimentsList(met):Object.entries(data.accounts).filter(([k])=>g?k.startsWith(g)||data.accounts[k].external:!k.includes('|'))
  $('#forward').hidden=g!=='minute|'
+ $('#common').hidden=!data.common
+ if(hours===-3&&!data.common){
+   hours=0
+   for(const el of $('#ranges').children)el.classList.toggle('active',el.dataset.h==='0')
+ }
  const label=([k,a])=>experiments||a.external?k:k.slice(g.length)
  const start=a=>a.external?a.coveredFrom:(a.started/1000||a.points[0]?.[0]-1||data.now)
  const comparable=accounts.filter(x=>picks.includes(label(x)))
  const wallets=comparable.filter(x=>x[1].external)
  const comparing=wallets.length>0&&met!==2
  if(comparing)end=Math.min(end,...wallets.map(([,a])=>a.coveredTo))
- begin=hours===-2?(data.resumed||1797352255):hours===-1?1797351600:hours?end-hours*3600:Math.min(end-60,...accounts.filter(([,a])=>!a.external).map(([,a])=>start(a)))
+ begin=hours===-3?data.common.start:hours===-2?(data.resumed||1797352255):hours===-1?1797351600:hours?end-hours*3600:Math.min(end-60,...accounts.filter(([,a])=>!a.external).map(([,a])=>start(a)))
  if(comparing)begin=Math.max(begin,...comparable.map(([,a])=>start(a)))
  const invalid=begin>=end
  if(invalid)begin=end-1
@@ -157,7 +162,12 @@ function render(){
  }).join('')
  const warning=Array.from(pauses,([why,n])=>'<em>'+n.join(', ')+'</em> · '+why).slice(-5)
  const sim=g==='minute|'||experiments&&lines.some(r=>r.name.endsWith(' · 60с'))?'Расчёт «60с» исключает крупные сигналы до 60-й секунды. Остальные исполнения те же, без повторного входа. Начало проверки на новых данных — 15.12, 19:20 МСК.<br>':''
- $('#notice').innerHTML=issues+sim+(warning.length?warning.join('<br>')+'<br>Разрыв линии показывает паузу. ':'')+'Ровная линия означает, что итог по закрытым рынкам не менялся.'
+ const sync=data.common&&(hours===-3||g==='control|')?
+   'Единый поток с '+date(data.common.start)+' МСК · 11 пар · с попытками входа '+data.common.active+'. '+
+   (data.common.waiting.length?'<em>Ожидаем сверки · '+data.common.waiting.join(', ')+'</em>':
+     'В записях обычных моделей и контроля расхождений нет.')+
+   ' У каждого счёта свой прежний баланс. Для сравнения смотрите прибыль с синхронизации.<br>':''
+ $('#notice').innerHTML=issues+sync+sim+(warning.length?warning.join('<br>')+'<br>Разрыв линии показывает паузу. ':'')+'Ровная линия означает, что итог по закрытым рынкам не менялся.'
  const lead=lines[0]||rows[0],v=lead.vals
  $('#cards').innerHTML=[['Лидер периода',best?.name||'—',best?money(best.vals[1]):'Нет расчётов'],[lead.name,lead.available?money(v[1]):'—','PnL периода'],['Макс. просадка',lead.available?money(v[2]):'—',lead.name],['Баланс всего',(v[4]==null?'—':money(v[4])),lead.name]].map(([a,b,c])=>'<article><small>'+a+'</small><strong>'+b+'</strong><small>'+c+'</small></article>').join('')
  $('#legend').innerHTML=lines.map((r,i)=>'<span style="color:'+colors[i]+'">● '+r.name+'</span>').join('')

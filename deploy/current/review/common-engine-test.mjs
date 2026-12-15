@@ -1,0 +1,114 @@
+// Drive the production decision loop with synthetic public feed events and a fake clock.
+// SQLite lives only in a temporary directory. The test never contacts a market.
+import assert from 'node:assert/strict'
+import fs from 'node:fs'
+import os from 'node:os'
+import path from 'node:path'
+import {DatabaseSync} from 'node:sqlite'
+import {openingAt,routes,isV3,project} from '../opt/zerbit-competition/common.mjs'
+import {lags} from '../opt/zerbit-competition/shadow-rules.mjs'
+
+const dir=fs.mkdtempSync(path.join(os.tmpdir(),'common-engine-'))
+const start=1797354000,base=start*1000,tokens=['1','2'],condition='0x'+'1'.repeat(64)
+const main=async()=>{
+  process.env.STATE_DIRECTORY=dir
+  delete process.env.RUNTIME_DIRECTORY
+  process.env.PAPER_CHANNEL=process.platform==='win32'?'\\\\.\\pipe\\engine-'+process.pid:path.join(dir,'engine.sock')
+  let now=base,tick,market,spot,fast
+  const jobs=new Set()
+  Date.now=()=>now
+  globalThis.setInterval=fn=>{tick=fn}
+  globalThis.setTimeout=(fn,ms,...args)=>{
+    const job={at:now+ms,run:()=>fn(...args)}
+    jobs.add(job);return job
+  }
+  globalThis.clearTimeout=j=>jobs.delete(j)
+  function advance(t){
+    for(;;){
+      const next=[...jobs].filter(j=>j.at<=t).sort((a,b)=>a.at-b.at)[0]
+      if(!next)break
+      jobs.delete(next);now=next.at;next.run()
+    }
+    now=t
+  }
+  globalThis.WebSocket=class{
+    constructor(url){
+      if(url.endsWith('kline_1s'))spot=this
+      else if(url.endsWith('@trade'))fast=this
+      else market=this
+    }
+    close(){}
+    emit(x){this.onmessage({data:JSON.stringify(x)})}
+  }
+  globalThis.fetch=async url=>({ok:true,json:async()=>url.includes('resolutions')?
+    {data:[{status:'resolved',condition_id:condition,payouts:[1e6,0]}]}:
+    {markets:[{slug:'btc-updown-5m-'+start,conditionId:condition,acceptingOrders:true,
+      positionIds:tokens,outcomes:'["Up","Down"]',feeSchedule:{rate:.05,exponent:1},orderMinSize:5}]}})
+  const seed=Object.fromEntries(Object.entries(routes).map(([name,m])=>[name,
+    {meta:{paper:true,started:100,version:isV3(m)?3:4},rows:[]}]))
+  fs.writeFileSync(dir+'/common-opening.json',JSON.stringify(openingAt(start,seed)))
+  // No real oracle records in the fixture.
+  const stat=fs.statSync
+  fs.statSync=(file,...args)=>{
+    if(String(file).endsWith('/twap60.jsonl'))throw Error('no external input')
+    return stat(file,...args)
+  }
+  await import('../opt/zerbit-competition/live.mjs')
+  await new Promise(r=>setImmediate(r))
+  tick()
+  const db=new DatabaseSync(dir+'/paper.sqlite',{readOnly:true})
+  const load=()=>db.prepare('SELECT data FROM samples').all().map(r=>JSON.parse(r.data))
+  let seq=0,id=0
+  function snapshot(){
+    ++seq
+    market.emit(tokens.map((token,i)=>({event_type:'book',market:condition,epoch:'test',seq,
+      timestamp:now,asset_id:token,bids:[{price:i?.57:.42,size:500}],asks:[{price:i?.58:.43,size:500}]})))
+  }
+  function tradeMark(){market.emit({event_type:'last_trade_price',timestamp:now,market:condition})}
+  for(let sec=0;sec<=18;sec++){
+    advance(base+sec*1000+10);snapshot()
+    const p=sec===18?60030:60000
+    spot.emit({k:{x:true,s:'BTCUSDT',i:'1s',T:base+sec*1000-1,t:base+(sec-1)*1000,c:p}})
+    fast.emit({e:'trade',s:'BTCUSDT',t:++id,T:now-5,p})
+  }
+  const entry=now
+  assert.equal(load().length,4)
+  advance(entry+120);snapshot()
+  advance(entry+180);tradeMark()
+  advance(entry+290);snapshot()
+  advance(entry+351);tradeMark()
+  advance(entry+6000)
+  const events=load()
+  assert.deepEqual(new Set(events.map(r=>r.model)),new Set(['replica','replicaFast','v3','v3Fast']))
+  for(const r of events){
+    assert(r.commonId)
+    const main=project(r.model,r)
+    assert.deepEqual(main[isV3(r.model)?175:'trade'],r.control)
+    assert.equal(r.control.fill.qty,50)
+    assert.equal(r.control.observedAt,entry+180)
+    assert.equal(r.control.at,entry+175)
+    assert.equal(r.slowHalf.at,entry+350)
+    if(isV3(r.model))for(const ms of lags)assert(main[ms])
+  }
+  advance(base+300001)
+  tick()
+  await new Promise(r=>setImmediate(r))
+  assert(load().every(r=>r.payouts?.[0]===1e6))
+  db.close()
+  // The production process owns an open database. Close it before deleting the fixture.
+  for(const db of databases)if(db.isOpen)db.close()
+}
+const databases=[]
+const exec=DatabaseSync.prototype.exec
+DatabaseSync.prototype.exec=function(...args){
+  if(!databases.includes(this))databases.push(this)
+  return exec.apply(this,args)
+}
+let code=0
+try{await main();console.log('Matched live loop, fast and candle signals, lag studies and settlement OK')}
+catch(error){console.error(error);code=1}
+finally{
+  for(const db of databases)if(db.isOpen)db.close()
+  fs.rmSync(dir,{recursive:true,force:true})
+}
+process.exit(code)

@@ -21,6 +21,7 @@ export function features(oracle,row,fast){
   if(a==null||b==null)continue;
   sum+=(b-a)**2;n++;
  }
+ result.observations=n;
  if(n>=20&&sum>0){
   const f=row[0].fill;
   result.ev=normcdf(signed/Math.sqrt(sum/n))-f.cost/f.qty;

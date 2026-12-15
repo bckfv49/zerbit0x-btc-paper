@@ -2,12 +2,15 @@ from coverage import coverage, save_coverage, cache
 from legacy import load_legacy, RESUMED
 import json,sqlite3,time,collections
 accounts={}
+paired=collections.defaultdict(dict)
+starts={}
 names=dict(zip('replica replicaFast replicaGravia v3 v3Fast v3Gravia lateControl late5 late6 lateGravia5 lateGravia6'.split(),['Replica','Replica Fast','Replica + Gravia','V3','V3 Fast','V3 + Gravia','Late Control','Late $5','Late $6','Late $5 + Gravia','Late $6 + Gravia']))
 def read(m,variants,db='paper'):
  path='/var/lib/zerbit-'+m+'/'
  status=json.load(open(path+'status.json'))
  con=sqlite3.connect('file:'+path+db+'.sqlite?mode=ro',uri=True)
  info=coverage(m,status)
+ if status.get('common'):starts[m]=status['common']['start']
  groups={}
  def init(name):
   groups[name]=collections.defaultdict(lambda:[0,0])
@@ -32,7 +35,12 @@ def read(m,variants,db='paper'):
     pairs.append((filtered,variants[base]))
   for name,key in pairs:
    if m=='late' and r['leg']!='late':key='trade'
-   if m!='late' or r['leg']!='late' or key in r:accounts[name]['attempts']+=1
+   if m=='late' and r['leg']=='late' and key not in r:continue
+   accounts[name]['attempts']+=1
+   if r.get('commonId') and (m!='competition' or key=='control') and not name.startswith('minute|'):
+    signal=r['signal'+key[-1]] if m=='late' and r['leg']=='late' else r['commonId']
+    paired[name][signal]=(r['start'],r['sec'],r['at'],r['leg'],r['side'],r['condition'],r.get('nex'),
+                          r.get('payouts'),r.get('settledMs'),(r.get(key) or {}).get('fill'))
    f=(r.get(key) or {}).get('fill')
    if not f:continue
    if 'payouts' not in r:
@@ -56,5 +64,15 @@ try:
 except FileNotFoundError: pass
 experiments,missing=load_legacy(coverage,cache.setdefault('legacy_journals',{}))
 accounts.update(experiments)
+common=None
+if 'competition' in starts:
+ start=starts['competition']
+ waiting=[]
+ for model in names.values():
+  control='control|'+model
+  if (starts.get(accounts[model]['service'])!=start or paired[model]!=paired[control]
+      or any(time.time()-accounts[n]['time']/1000>45 for n in (model,control))):
+   waiting.append(model)
+ common=dict(start=start,waiting=waiting,active=sum(bool(paired[n]) for n in names.values()))
 save_coverage()
-print(json.dumps(dict(now=int(time.time()),accounts=accounts,legacyErrors=missing,resumed=RESUMED),separators=(',',':'),allow_nan=False))
+print(json.dumps(dict(now=int(time.time()),accounts=accounts,legacyErrors=missing,resumed=RESUMED,common=common),separators=(',',':'),allow_nan=False))

@@ -1,3 +1,4 @@
+import {lateFill} from './late-rules.mjs'
 import {remainder} from './nex-book.mjs'
 import {probe} from './paired-core.mjs'
 import {take,passive} from './replica-rules.mjs'
@@ -16,6 +17,7 @@ export function cross(row,key,levels,bidAhead,stamp){
  const available=scenarios[key].share
  const big=leg==='big'
  if(key==='control'){
+   if(row.model==='extra')return {...trade,...lateFill(levels,order.dollars,rate,min)}
    if(!big)return {...trade,...probe(levels,order,rate,min)}
    trade.fill=take(levels,rate)
  }else{

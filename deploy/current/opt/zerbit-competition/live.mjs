@@ -1,3 +1,6 @@
+import {feed} from './decision-feed.mjs'
+import {signalId,isV3,Reserves} from './common.mjs'
+import {lags} from './shadow-rules.mjs'
 import {publish} from './public-feed.mjs';
 const relay=process.env.RUNTIME_DIRECTORY==='/run/zerbit-competition'?publish():null;
 // Public data only. No signing, wallet access or order endpoints.
@@ -25,7 +28,18 @@ const state=JSON.parse(db.prepare('SELECT data FROM meta WHERE id=1').get()?.dat
 if(!state.paper||state.version!==4)throw Error('wrong ledger');
 const put=db.prepare('INSERT OR REPLACE INTO samples(id,data) VALUES(?,?)');
 const metaPut=db.prepare('INSERT OR REPLACE INTO meta VALUES(1,?)');
-const write=r=>put.run([r.start,r.sec,r.model,r.leg,r.order.dollars].join(':'),JSON.stringify(r));
+// The opening snapshot is created once at a clean market boundary.
+if(!state.common){
+  state.common=JSON.parse(fs.readFileSync(dir+'/common-opening.json','utf8'))
+  if(!Number.isSafeInteger(state.common.start)||state.common.start%300)throw Error('invalid common start')
+}
+const opening=state.common
+let revision=0
+function write(r){
+  if(r.commonId)r.rev=++revision
+  put.run(signalId(r),JSON.stringify(r))
+  reserves.update(r)
+}
 const save=()=>metaPut.run(JSON.stringify(state));
 const rows=db.prepare('SELECT data FROM samples').all().map(r=>JSON.parse(r.data)).sort((a,b)=>a.at-b.at);
 let spot,market,meta,book,loading=false,resolving=false,lookup=0,resolution=0,statusTime=0;
@@ -54,6 +68,15 @@ import {plan,select} from './shadow-rules.mjs'
 const keys=Object.keys(scenarios)
 const delays=[...new Set(Object.values(scenarios).map(v=>v.delay))]
 
+const reserves=new Reserves(opening,keys)
+for(const r of rows){
+  if(r.start>=opening.start&&r.commonId!==signalId(r))throw Error('inconsistent transition')
+  if(r.commonId)revision=Math.max(revision,r.rev)
+  reserves.update(r)
+}
+const channel=feed(rows,opening)
+const clocks={candle:[],fast:[]}
+let fastLag=null,lastSecond=-1,rxLag=null
 const active=new Map()
 const recent=new Map()
 const models=['replica','replicaFast','replicaGravia','v3','v3Fast','v3Gravia','lateControl','late5','late6','lateGravia5','lateGravia6']
@@ -75,6 +98,9 @@ for(const r of rows){
   if(!r[k]||r[k].resting)changed=true
   if(!r[k])r[k]={reason:'restart'}
   if(r[k].resting){r[k].resting=false;r[k].reason='restart'}
+ }
+ if(r.commonId&&isV3(r.model)){
+   for(const ms of lags)if(ms!==175&&!r.probes[ms]){r.probes[ms]={reason:'restart'};changed=true}
  }
  if(changed)write(r)
 }
@@ -102,32 +128,48 @@ function print(x,at){
   }
  }
 }
-function funds(model,key){
- let cash=4114
- for(const r of rows){
-  if(!includes(r,model))continue
-  const tr=r[key]
-  if(!tr){cash-=r.reserve;continue}
-  if(tr.fill){
-   cash-=tr.fill.cost
-   if(r.payouts)cash+=tr.fill.qty*r.payouts[r.side]/1e6
-  }
-  if(tr.resting)cash-=(50-(tr.fill?.qty??0))*.46
- }
- return cash
+// Keep the secondary V3 lag studies. The traded 175 ms case is always
+// the same event-time execution as control, including its non-fills.
+function marks(row,tr){
+ if(!tr?.fill)return
+ for(const ms of [1000,5000])setTimeout(()=>{
+   const t=now(),b=book?.books[row.side]
+   const mid=meta?.condition===row.condition&&book?.ready(t)?(b.bid+b.ask)/2:null
+   ;(tr.marks??={})[ms]={ms:t-tr.at,mid,delta:mid==null?null:mid-tr.fill.price}
+   write(row)
+ },Math.max(0,tr.at+ms-now()))
 }
-function record(row,levels){
+function diagnostics(row,instant){
+ const initial=book,broken=initial.broken
+ row.probes={0:{...instant,at:row.at,age:row.nex.age,ms:0}}
+ marks(row,row.probes[0])
+ for(const lag of lags){
+   if(!lag||lag===175)continue
+   function measure(){
+     const at=now(),ms=at-row.at
+     if(ms<lag)return setTimeout(measure,lag-ms)
+     const levels=book===initial&&book.broken===broken&&windowAt(at)===row.start?book.levels(row.side,at):null
+     const execution=row.probes[lag]={at,ms,age:book?.age(at)??null,
+       ...(ms>lag+25?{reason:'timer_late'}:probe(levels,row.order,row.rate,row.min))}
+     if(lag===750)marks(row,execution)
+     write(row)
+   }
+   setTimeout(measure,Math.max(0,row.at+lag-now()))
+ }
+}
+function record(row,levels,instant){
  row.reserve=(row.order.dollars??23)*(1+row.rate)+.0001
  row.initial=levels.slice(0,20)
  row.nex={age:book.age(row.at),...book.cursors[row.side]}
  row.accounts=models.filter(m=>includes(row,m))
- for(const m of row.accounts){
-  for(const key of keys){
-   if(funds(m,key)<row.reserve){
-    inc(state.skips,'cash')
-    return
-   }
-  }
+ if(!reserves.canPlace(row)){inc(state.skips,'cash');return}
+ row.commonId=signalId(row)
+ if(isV3(row.model)){
+   row.bid=[...book.books[row.side].BUY].sort((a,b)=>b[0]-a[0]).slice(0,3)
+   const top=a=>a.slice(0,3).reduce((sum,x)=>sum+x[1],0)
+   const buys=top(row.bid),sells=top(row.initial)
+   row.imbalance=(buys-sells)/(buys+sells)
+   diagnostics(row,instant)
  }
  rows.push(row)
  remember(row)
@@ -141,6 +183,10 @@ function record(row,levels){
    for(const key of keys){
     if(scenarios[key].delay!==delay)continue
     const tr=row[key]=reason?{reason,at}:cross(row,key,offers,ahead,at)
+    if(key==='control'){
+      Object.assign(tr,{ms:at-row.at,observedAt,age,seq})
+      if(isV3(row.model))marks(row,tr)
+    }
     if(tr.resting)active.set(tr,{row,key,seen:new Set()})
    }
    write(row)
@@ -149,11 +195,12 @@ function record(row,levels){
  }
  write(row)
 }
-function decide(t,at,prices,isFast){
+function decide(t,at,prices,isFast,v3Only=false){
  const start=windowAt(at),sec=t/1000-start
- if(meta?.start!==start||!book||windowAt(t)!==start)return
+ if(start<opening.start||meta?.start!==start||!book||windowAt(t)!==start)return
  const {condition,rate,min}=meta
  const info={start,sec,at,condition,rate,min,spotLag:at-t}
+ if(isFast)Object.assign(info,{tradeId:prices[6].id,tradeTime:t})
  const change=1e4*(prices[6].c/prices[3].c-1)
  const leg=select(sec,change)
  if(leg){
@@ -164,9 +211,10 @@ function decide(t,at,prices,isFast){
    if(!order)continue
    const r={...info,model,leg,side,order,move:change}
    if(model==='v3Gravia'&&oracleDecision(r,instant.fill)!=='pass')continue
-   record(r,levels)
+   record(r,levels,instant)
   }
  }
+ if(v3Only)return
  for(const model of isFast?['replicaFast']:['replica','replicaGravia']){
   for(const leg of ['big','small']){
    const a=signal(leg,sec,prices,history(start,model,leg))
@@ -186,6 +234,7 @@ function decide(t,at,prices,isFast){
  const a=pick(sec,prices[6].c,prices[1].c,anchor.c)
  if(!a||rows.some(r=>r.start===start&&r.model==='replica'&&r.sec===sec&&r.side===a.side))return
  const levels=lateLevels(a.side,at)
+ if(!lateFill(levels,5,rate,min).fill)return
  for(const dollars of [5,6]){
   const estimate=lateFill(levels,dollars,rate,min).fill
   if(!estimate)continue
@@ -207,7 +256,14 @@ function connectFast(){
   if(!x)return
   fastRx=at
   if(x.gap)inc(session,'fastGaps')
-  if(x.closes[0]&&at>=x.t&&at-x.t<=maxAge)decide(x.t,at,x.closes,true)
+  fastLag=at-x.t
+  if(at<x.t||fastLag>maxAge)return
+  const sec=Math.floor(x.t/1000)
+  if(sec!==lastSecond){
+    lastSecond=sec
+    clocks.fast.push([x.t,at,fastLag,x.id])
+  }
+  if(x.closes[0])decide(x.t,at,x.closes,true)
  }
  socket.onclose=socket.onerror=()=>{
   if(fast===socket){fast=null;fastNext=now()+1800;fault('fast_disconnect')}
@@ -259,6 +315,11 @@ function connectSpot(){
     }
     if(end&&end!==last&&end%300000===0)state.anchor=anchor={start:end/1000,c:closes.at(-1).c}
     if(move)decide(move.t,at,closes,false)
+    // On warm-up V3 needs four closes, while Replica needs seven.
+    else if(end&&end!==last&&at-end<=maxAge&&closes.length>=4){
+      decide(end,at,{3:closes.at(-4),6:closes.at(-1)},false,true)
+    }
+    if(end&&end!==last)clocks.candle.push([end,at,at-end,book?.age(at)??'',book?.ready(at)?1:0])
     if(end&&end!==last)fs.appendFileSync(dir+'/timing.csv',[end,at,at-end,book?.age(at)??'',book?.ready(at)?1:0].join(',')+'\n');
   };
   s.onclose=s.onerror=()=>{if(s===spot)disconnectSpot('spot_disconnect')};
@@ -274,7 +335,7 @@ function connectMarket(){
     try{
       const data=JSON.parse(e.data);
       for(const x of Array.isArray(data)?data:[data]){releases.read(book,x,at);if(book.blocked)closeRest('quarantine');else print(x,at)}
-      marketRx=book.last;
+      marketRx=book.last;rxLag=book.age(at);
       relay?.push(book,e.data,at);
     }catch(err){disconnectBook(failure(err))}
   };
@@ -293,7 +354,7 @@ async function load(start){
   }catch{fault('metadata')}finally{loading=false}
 }
 async function settle(){
-  const ids=[...new Set(rows.filter(r=>!r.payouts&&now()>(r.start+300)*1000).map(r=>r.condition))];
+  const ids=[...new Set([...Object.keys(opening.pending),...rows.filter(r=>!r.payouts&&now()>(r.start+300)*1000).map(r=>r.condition)])];
   if(!ids.length)return;
   resolving=true;
   try{
@@ -302,7 +363,7 @@ async function settle(){
       const request=ids=>json('https://data-api.polymarket.com/v2/resolutions?condition='+ids.join(','));
       let data=await request(batch);
       if(batch.length===1&&data.data.some(r=>r.status==='resolved'&&!payout(r,batch))){
-        const row=rows.find(r=>r.condition===batch[0]);
+        const row=rows.find(r=>r.condition===batch[0])??opening.pending[batch[0]];
         if(now()>(row.start+360)*1000){
           const slug='btc-updown-5m-'+(row.start-300);
           const previous=await json('https://gamma-api.polymarket.com/events/slug/'+slug);
@@ -318,13 +379,14 @@ async function settle(){
         if(!p)continue;
         const settledAt=now();
         const batchRows=rows.filter(row=>!row.payouts&&row.condition===r.condition_id);
-        if(!batchRows.length)continue;
+        if(!batchRows.length&&!opening.pending[r.condition_id])continue;
         db.exec('BEGIN IMMEDIATE');
         for(const row of batchRows){
           row.payouts=p;row.settledMs=settledAt;write(row);dirty=true;
         }
+        reserves.resolve(r.condition_id,p,settledAt)
+        save()
         db.exec('COMMIT');
-        save();
       }
     }
   }catch(err){if(db.isTransaction){db.exec('ROLLBACK');throw err}fault('settlement')}finally{resolving=false}
@@ -334,11 +396,15 @@ function report(t){
     summary=summarize();
     dirty=false;
   }
-  try{oracle=health(t)}catch{oracle={readable:false}};store('status',{subscribers:relay?.count(),pricing:'nex-event-v1',releases:releases.counts,nex:book?.health()??null,fastRx,oracle,anchor,lateCount:rows.filter(r=>r.model==='extra').length,paper:true,time:t,started:state.started,ends:null,market:meta?.start,
+  try{oracle=health(t)}catch{oracle={readable:false}}
+  const status={common:{start:opening.start,after:revision},fastLag,rxAt:marketRx,rxLag,subscribers:relay?.count(),pricing:'nex-event-v1',releases:releases.counts,nex:book?.health()??null,fastRx,oracle,anchor,lateCount:rows.filter(r=>r.model==='extra').length,paper:true,time:t,started:state.started,ends:null,market:meta?.start,
    rate:meta?.rate,ready:book?.ready(t)??false,age:book?.age(t),session,spotRx,
    spotLag:spotRx&&closes.length?spotRx-closes.at(-1).t:null,changes:book?.changes,
    blocked:book?.blocked??null,quarantines:book?.broken,recoveries:book?.recovered??0,
-   rows:rows.length,skips:state.skips,faults:state.faults,summary});
+   rows:rows.length,skips:state.skips,faults:state.faults,summary}
+  store('status',status)
+  const {summary:_,...heartbeat}=status
+  channel.broadcast(heartbeat,revision,{fast:clocks.fast.splice(0),candle:clocks.candle.splice(0)})
   save();
 }
 function tick(){
@@ -364,9 +430,9 @@ function tick(){
     if(book?.blocked&&t-book.blocked>3000)disconnectBook('resync_timeout');
     if(t>pulse&&market?.readyState===1){pulse=t+8000;market.send('PING')}
   }
-  if(t>statusTime&&(!rows.length||t-rows.at(-1).at>850)){statusTime=t+5000;report(t)}
+  if(t>statusTime&&(t>statusTime+2000||!rows.length||t-rows.at(-1).at>850)){statusTime=t+5000;report(t)}
 }
-process.on('SIGTERM',()=>{releases.cancel(now(),'shutdown');closeRest('shutdown');save();report(now());process.exit(0)});
+process.on('SIGTERM',()=>{releases.cancel(now(),'shutdown');closeRest('shutdown');save();report(now());channel.close();process.exit(0)});
 tick();setInterval(tick,250);
 
 
