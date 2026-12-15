@@ -3,6 +3,7 @@ from pathlib import Path
 import hashlib
 import json
 import subprocess
+import sys
 
 root = Path(__file__).resolve().parents[1]
 entries = (root / 'SHA256SUMS').read_text(encoding='utf-8').splitlines()
@@ -25,7 +26,8 @@ for path in sorted((root / 'opt').rglob('*')):
             tests.append(path)
 tests.append(root / 'review' / 'gravia-test.mjs')
 if len(tests) != 12:
-    raise ValueError(f'Unexpected test inventory: {len(tests)}')
+    raise ValueError(f'Unexpected test inventory: {len(tests)+1}')
 for test in tests:
     subprocess.run(['node', test.name], cwd=test.parent, check=True, timeout=30)
-print(f'Verified {len(entries)} files and {len(tests)} test programs.')
+subprocess.run([sys.executable, '-B', str(root / 'review' / 'legacy-test.py')], check=True, timeout=30)
+print(f'Verified {len(entries)} files and {len(tests)+1} test programs.')

@@ -1,4 +1,5 @@
-from coverage import coverage, save_coverage
+from coverage import coverage, save_coverage, cache
+from legacy import load_legacy, RESUMED
 import json,sqlite3,time,collections
 accounts={}
 names=dict(zip('replica replicaFast replicaGravia v3 v3Fast v3Gravia lateControl late5 late6 lateGravia5 lateGravia6'.split(),['Replica','Replica Fast','Replica + Gravia','V3','V3 Fast','V3 + Gravia','Late Control','Late $5','Late $6','Late $5 + Gravia','Late $6 + Gravia']))
@@ -53,5 +54,7 @@ read('competition',{})
 try:
  with open('/var/cache/pulse-dashboard/wallets.json') as f: accounts.update(json.load(f))
 except FileNotFoundError: pass
+experiments,missing=load_legacy(coverage,cache.setdefault('legacy_journals',{}))
+accounts.update(experiments)
 save_coverage()
-print(json.dumps(dict(now=int(time.time()),accounts=accounts),separators=(',',':'),allow_nan=False))
+print(json.dumps(dict(now=int(time.time()),accounts=accounts,legacyErrors=missing,resumed=RESUMED),separators=(',',':'),allow_nan=False))
