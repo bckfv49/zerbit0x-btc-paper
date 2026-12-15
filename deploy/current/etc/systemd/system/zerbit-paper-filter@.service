@@ -1,5 +1,5 @@
 [Unit]
-Description=Polymarket BTC 5m paper-only %i filter trial
+Description=Polymarket BTC 5m paper-only %i filter
 Wants=network-online.target
 After=network-online.target
 
@@ -8,11 +8,12 @@ Type=simple
 WorkingDirectory=/opt/zerbit-paper-filters
 EnvironmentFile=/etc/zerbit-paper-filters.env
 Environment=NODE_ENV=production
-ExecStart=/opt/zerbit-paper/bin/node /opt/zerbit-paper-filters/live-paper.mjs --policy %i --starts-at-ms ${TRIAL_START_MS} --seconds 172800
+ExecStart=/opt/zerbit-paper/bin/node /opt/zerbit-paper-filters/live-paper.mjs --policy %i --starts-at-ms ${TRIAL_START_MS} --continuous
 DynamicUser=yes
 StateDirectory=zerbit-paper-filter-%i
 UMask=0077
-Restart=on-failure
+Restart=always
+RuntimeMaxSec=infinity
 RestartSec=8s
 TimeoutStopSec=15s
 NoNewPrivileges=yes

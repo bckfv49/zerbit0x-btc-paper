@@ -21,9 +21,10 @@ for path in sorted((root / 'opt').rglob('*')):
         json.loads(path.read_bytes())
     if path.suffix == '.mjs':
         subprocess.run(['node', '--check', str(path)], check=True)
-        if path.name.endswith('test.mjs') and not {'review1', 'zerbit-paired-v2'}.intersection(path.parts):
+        if path.name.endswith('test.mjs') and 'review1' not in path.parts:
             tests.append(path)
-if len(tests) != 10:
+tests.append(root / 'review' / 'gravia-test.mjs')
+if len(tests) != 12:
     raise ValueError(f'Unexpected test inventory: {len(tests)}')
 for test in tests:
     subprocess.run(['node', test.name], cwd=test.parent, check=True, timeout=30)

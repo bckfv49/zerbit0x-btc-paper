@@ -8,11 +8,12 @@ Type=simple
 WorkingDirectory=/opt/zerbit-paper-filters
 EnvironmentFile=/etc/zerbit-paper-filters.env
 Environment=NODE_ENV=production
-ExecStart=/opt/zerbit-paper/bin/node /opt/zerbit-paper-filters/article-shadow.mjs --policy maker --starts-at-ms ${TRIAL_START_MS} --seconds 172800
+ExecStart=/opt/zerbit-paper/bin/node /opt/zerbit-paper-filters/article-shadow.mjs --policy maker --starts-at-ms ${TRIAL_START_MS} --continuous
 DynamicUser=yes
 StateDirectory=zerbit-article-shadow
 UMask=0077
-Restart=on-failure
+Restart=always
+RuntimeMaxSec=infinity
 RestartSec=8s
 TimeoutStopSec=15s
 NoNewPrivileges=yes

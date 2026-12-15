@@ -1,3 +1,0 @@
-[Service]
-Environment=TRIAL_END_MS=1797352822292
-RuntimeMaxSec=27h

@@ -1,4 +1,5 @@
 [Unit]
+After=zerbit-gravia-twap.service
 Description=BTC 5m paper zerbit historical replica, no orders
 After=network-online.target
 Wants=network-online.target
@@ -11,7 +12,8 @@ BindReadOnlyPaths=/var/lib/zerbit-gravia-twap/twap60.jsonl:/opt/zerbit-late/twap
 StateDirectory=zerbit-late
 WorkingDirectory=/opt/zerbit-late
 ExecStart=/opt/zerbit-paper/bin/node /opt/zerbit-late/live.mjs
-Restart=on-failure
+Restart=always
+RuntimeMaxSec=infinity
 RestartSec=8
 UMask=0077
 NoNewPrivileges=yes

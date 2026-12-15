@@ -11,11 +11,21 @@ function connect(){
   if(stopping)return;
   const session=++connection;
   const ws=socket=new WebSocket(url,{headers:{Authorization:key}});
-  let lastFrame=Date.now();
-  const watchdog=setInterval(()=>{if(Date.now()-lastFrame>45000)ws.close();},5000);
+  let lastPrice=Date.now();
+  // A socket may keep receiving heartbeats without usable BTC quotes.
+  const watchdog=setInterval(()=>{
+    if(stopping||socket!==ws||Date.now()-lastPrice<=45000)return;
+    clearInterval(watchdog);
+    log('price_timeout',{session});
+    ws.close();
+    // Bound a stalled close handshake. systemd restarts the single writer.
+    setTimeout(()=>{
+      if(!stopping&&socket===ws)process.exit(1);
+    },10000).unref();
+  },5000);
   ws.onopen=()=>log('connected',{session});
   ws.onmessage=e=>{
-    const vpsMs=lastFrame=Date.now();
+    const vpsMs=Date.now();
     let row;
     try{row=JSON.parse(e.data);}catch{log('invalid_frame',{session});return;}
     if(row.type!=='price'){
@@ -27,18 +37,19 @@ function connect(){
       !Number.isSafeInteger(observed_at_ms)||!Number.isSafeInteger(received_at_ms)){
       log('unexpected_price_frame',{session,symbol:row.symbol,variant:row.variant});return;
     }
-    retry=1000;
+    if(observed_at_ms>=vpsMs-45000&&observed_at_ms<=vpsMs+1000){
+      lastPrice=vpsMs;retry=1000;
+    }
     log('price',{session,vpsMs,feed_id,sequence,price,observed_at_ms,received_at_ms,valid_from_ms});
   };
   ws.onerror=()=>log('socket_error',{session});
   ws.onclose=e=>{
     clearInterval(watchdog);
+    if(socket!==ws)return;
+    socket=null;
     log('disconnected',{session,code:e.code});
     if(!stopping){setTimeout(connect,retry);retry=Math.min(retry*2,60000);}
   };
 }
 process.on('SIGTERM',()=>{stopping=true;socket?.close();process.exit(0);});
-const until=Number(process.env.TRIAL_END_MS||Date.now()+24*60*60*1000);
-if(!Number.isSafeInteger(until)||until<=Date.now()||until-Date.now()>27*3600000)process.exit(0);
 connect();
-setTimeout(()=>{log("measurement_finished");process.exit(0);},until-Date.now());

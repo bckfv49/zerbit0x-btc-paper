@@ -2,6 +2,7 @@
 Description=Read-only Gravia Chainlink BTC TWAP60 recorder
 Wants=network-online.target
 After=network-online.target
+StartLimitIntervalSec=0
 ConditionPathExists=/etc/zerbit-gravia-key
 
 [Service]
@@ -9,14 +10,22 @@ Type=simple
 DynamicUser=yes
 StateDirectory=zerbit-gravia-twap
 LoadCredential=gravia-key:/etc/zerbit-gravia-key
+SupplementaryGroups=zerbit-gravia-readers
+# Preserve the inode used by readers and restore group access after reboot.
+ExecStartPre=/usr/bin/touch -a /var/lib/zerbit-gravia-twap/twap60.jsonl
+ExecStartPre=/usr/bin/chgrp zerbit-gravia-readers /var/lib/zerbit-gravia-twap/twap60.jsonl
+ExecStartPre=/usr/bin/chmod 0640 /var/lib/zerbit-gravia-twap/twap60.jsonl
 ExecStart=/opt/zerbit-paper/bin/node /opt/zerbit-paper-filters/gravia-twap-collector.mjs
 UMask=0077
-Restart=on-failure
+Restart=always
 RestartSec=10
-RuntimeMaxSec=25h
-RestartPreventExitStatus=SIGTERM
+RuntimeMaxSec=infinity
+TimeoutStopSec=15s
 ProtectSystem=strict
 ProtectHome=yes
 PrivateTmp=yes
 NoNewPrivileges=yes
 MemoryMax=128M
+
+[Install]
+WantedBy=multi-user.target

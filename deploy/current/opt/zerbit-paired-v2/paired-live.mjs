@@ -1,3 +1,5 @@
+import {follow} from './public-feed.mjs';
+import {failure} from './nex-book.mjs';
 // Public data only. No signing, wallet access or order endpoints.
 import fs from 'node:fs';
 import {intent,probe,qualify,stats,maxAge,guarded,firstOnly,payout} from './paired-core.mjs';
@@ -14,6 +16,7 @@ const file=dir+'/experiment.json';
 const state=fs.existsSync(file)?JSON.parse(fs.readFileSync(file,'utf8')):
   {paper:true,version:2,started:now(),ends:now()+48*3600000,rows:[],skips:{},faults:{}};
 if(!state.paper||state.version!==2||!Array.isArray(state.rows))throw Error('state version');
+if(process.argv.includes('--continuous'))state.ends=null;
 const rows=state.rows,save=()=>store('experiment',state);
 for(const row of rows)if(!row.lag750)row.lag750={reason:'restart'};
 save();
@@ -46,7 +49,7 @@ function reject(reason,info){
 }
 function decide({t,move},at){
   const start=windowAt(at),sec=t/1000-start,side=move>0?0:1;
-  if(at>=state.ends||!qualify(sec,move,[]))return;
+  if((state.ends!=null&&at>=state.ends)||!qualify(sec,move,[]))return;
   const prior=rows.filter(r=>r.start===start).map(r=>r.sec);
   const info={start,sec,side,at,move,spotLag:at-t,age:book?.age(at)??null};
   if(!qualify(sec,move,prior))return reject('cooldown_or_limit',info);
@@ -55,6 +58,7 @@ function decide({t,move},at){
   const order=intent(levels);
   if(!order)return reject('price_band',{...info,ask:levels[0][0]});
   const {rate,min,condition}=meta;
+  const sourceBook=book, initialBreaks=book.broken;
   const instant={...probe(levels,order,rate,min),at,age:info.age};
   if(!instant.fill)return reject('depth',{...info,ask:instant.ask});
   if(['instant','lag750'].some(k=>Math.min(stats(rows,k).available,stats(guarded(rows,k),k).available,stats(firstOnly(rows,k),k).available)<5.5))return reject('cash',info);
@@ -63,7 +67,7 @@ function decide({t,move},at){
   function delayed(){
     const stamp=now(),ms=stamp-at;
     if(ms<750)return setTimeout(delayed,750-ms);
-    const later=meta?.condition===condition?book?.levels(side,stamp):null;
+    const later=book===sourceBook&&book?.broken===initialBreaks&&windowAt(stamp)===start&&meta?.condition===condition?book?.levels(side,stamp):null;
     row.lag750={at:stamp,ms,age:book?.age(stamp)??null,...(ms>850?{reason:'timer_late'}:probe(later,order,rate,min))};
     save();mark(row,'lag750');
     console.log('paper pair',start,sec,instant.fill.price,row.lag750.fill?.price??row.lag750.reason);
@@ -96,9 +100,10 @@ function connectSpot(){
   };
   s.onclose=s.onerror=()=>{if(s===spot)disconnectSpot('spot_disconnect')};
 }
+let nextResync=0;
 function connectMarket(){
-  const s=market=new WebSocket('wss://ws-subscriptions-clob.polymarket.com/ws/market');
-  book=new Books(meta);marketOpened=now();marketRx=0;
+  const s=market=follow(meta,'wss://ws-subscriptions-clob.polymarket.com/ws/market');
+  book=new Books(meta,maxAge);marketOpened=now();marketRx=0;
   s.onopen=()=>{if(s===market)s.send(JSON.stringify({type:'market',assets_ids:meta.tokens,custom_feature_enabled:true}))};
   s.onmessage=e=>{
     if(s!==market||e.data==='PONG')return;
@@ -107,7 +112,7 @@ function connectMarket(){
       const data=JSON.parse(e.data);
       for(const x of Array.isArray(data)?data:[data])book.read(x,at);
       marketRx=book.last;
-    }catch(err){disconnectBook(err.message==='best_mismatch'?'best_mismatch':'bad_book')}
+    }catch(err){disconnectBook(failure(err))}
   };
   s.onclose=s.onerror=()=>{if(s===market)disconnectBook('book_disconnect')};
 }
@@ -154,7 +159,7 @@ async function settle(){
   }catch{fault('settlement')}finally{resolving=false}
 }
 function report(t){
-  const p={paper:true,time:t,ends:state.ends,market:meta?.start,rate:meta?.rate,age:book?.age(t),ready:book?.ready(t)??false,
+  const p={paper:true,transport:market?.source,nex:book?.health()??null,time:t,ends:state.ends,market:meta?.start,rate:meta?.rate,age:book?.age(t),ready:book?.ready(t)??false,
     session,spotClose:closes.at(-1),spotRx,spotLag:spotRx&&closes.length?spotRx-closes.at(-1).t:null,changes:book?.changes,
     blocked:book?.blocked??null,quarantines:book?.broken,recoveries:book?.recovered??0,
     pairs:rows.length,instant:stats(rows,'instant'),lag750:stats(rows,'lag750'),skips:state.skips,faults:state.faults,
@@ -166,7 +171,7 @@ function report(t){
 function tick(){
   const t=now(),start=windowAt(t);
   if(t>resolution&&!resolving){resolution=t+20000;void settle()}
-  if(t>=state.ends+6500){
+  if(state.ends!=null&&t>=state.ends+6500){
     if(spot){const s=spot;spot=null;s.close()}
     if(market)disconnectBook();
     if(rows.every(r=>r.payouts)){save();report(t);process.exit(0)}
@@ -177,6 +182,10 @@ function tick(){
     if(meta&&!market&&t>=marketNext)connectMarket();
     if(!spot&&t>=binanceNext)connectSpot();
     if(spot&&t-(spotRx||binanceOpened)>10000)disconnectSpot('spot_stale');
+    if(book?.staleSince&&t-book.staleSince>1500&&t>=nextResync&&book.age(t)>maxAge){
+      nextResync=t+8000+Math.floor(Math.random()*2000);
+      disconnectBook('nex_backlog');
+    }
     if(market&&t-(marketRx||marketOpened)>12000)disconnectBook('book_idle');
     if(book?.blocked&&t-book.blocked>3000)disconnectBook('resync_timeout');
     if(t>pulse&&market?.readyState===1){pulse=t+8000;market.send('PING')}

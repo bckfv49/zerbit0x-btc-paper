@@ -1,4 +1,5 @@
 [Unit]
+After=zerbit-gravia-twap.service
 Description=BTC 5m paper zerbit queue simulation, no orders
 After=network-online.target
 Wants=network-online.target
@@ -11,7 +12,8 @@ BindReadOnlyPaths=/var/lib/zerbit-gravia-twap/twap60.jsonl:/opt/zerbit-competiti
 StateDirectory=zerbit-competition
 WorkingDirectory=/opt/zerbit-competition
 ExecStart=/opt/zerbit-paper/bin/node /opt/zerbit-competition/live.mjs
-Restart=on-failure
+Restart=always
+RuntimeMaxSec=infinity
 RestartSec=8
 UMask=0077
 NoNewPrivileges=yes

@@ -1,15 +1,17 @@
 [Unit]
 Description=BTC 5m matched paper simulation, no orders
-After=network-online.target
+After=network-online.target zerbit-competition.service
 Wants=network-online.target
 
 [Service]
 Type=simple
 DynamicUser=yes
+SupplementaryGroups=zerbit-books
 StateDirectory=zerbit-paired-v2
 WorkingDirectory=/opt/zerbit-paired-v2
-ExecStart=/opt/zerbit-paper/bin/node /opt/zerbit-paired-v2/paired-live.mjs
-Restart=on-failure
+ExecStart=/opt/zerbit-paper/bin/node /opt/zerbit-paired-v2/paired-live.mjs --continuous
+Restart=always
+RuntimeMaxSec=infinity
 RestartSec=8
 UMask=0077
 NoNewPrivileges=yes

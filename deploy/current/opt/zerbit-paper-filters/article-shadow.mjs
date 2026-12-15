@@ -41,6 +41,11 @@ const wallet=fs.existsSync(ledgerPath)?JSON.parse(fs.readFileSync(ledgerPath,'ut
   realized:0,peak:micro(bankroll),drawdown:0,fees:0,spend:0,fillCount:0,marketsSettled:0,wins:0,attempts:0,kindFills:{},positions:{},
   startedAt:starts,endsAt:starts+duration*1000,lastMarket:null,serial:0,phase:'collecting'};
 assert(wallet.mode===mode&&wallet.version===version&&wallet.startCash===micro(bankroll),'Unexpected wallet schema');
+// Resume the existing ledger in place. JSON serializes an unbounded end as null.
+if(argv.includes('--continuous')){
+  wallet.endsAt=Infinity;
+  wallet.phase='collecting';
+}
 if(filtered)wallet.latency??={};
 function reconcile(){
   const committed=Object.values(wallet.positions).reduce((s,p)=>s+p.cost,0);
@@ -433,7 +438,7 @@ async function consider(m,t){
 
 function writeStatus(t){
   const q=current&&quote(current);
-  persist(statusPath,{mode,version,wsRevision:2,recovered:current?.recovered??0,phase:wallet.phase,startedAt:utc(wallet.startedAt),endsAt:utc(wallet.endsAt),lastUpdated:utc(t),
+  persist(statusPath,{mode,version,wsRevision:2,recovered:current?.recovered??0,phase:wallet.phase,startedAt:utc(wallet.startedAt),endsAt:Number.isFinite(wallet.endsAt)?utc(wallet.endsAt):null,lastUpdated:utc(t),
     virtualStartingCash:unmicro(wallet.startCash),virtualCash:unmicro(wallet.cash),realizedPnl:unmicro(wallet.realized),maxRealizedDrawdown:unmicro(wallet.drawdown),
     fees:unmicro(wallet.fees),filled:wallet.fillCount,settled:wallet.marketsSettled,wins:wallet.wins,kindFills:wallet.kindFills,
     marketsSeenThisProcess:seenMarkets,framesThisProcess:observedFrames,fullBookSnapshotsThisProcess:observedBooks,
@@ -450,7 +455,7 @@ function stop(){
   writeStatus(now());persist(ledgerPath,wallet);
 }
 for(const signal of ['SIGINT','SIGTERM'])process.on(signal,()=>{stop();process.exit(0);});
-emit('started',{mode,policy:version,startedAt:utc(wallet.startedAt),endsAt:utc(wallet.endsAt),initialCash:bankroll});
+emit('started',{mode,policy:version,startedAt:utc(wallet.startedAt),endsAt:Number.isFinite(wallet.endsAt)?utc(wallet.endsAt):null,initialCash:bankroll});
 if(leg!=='maker'){startSpot();void seedSpot();}
 while(!shuttingDown){
   const t=now();
