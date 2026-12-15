@@ -54,18 +54,14 @@ def read(m,variants,db='paper'):
  for name,g in groups.items():
   accounts[name]['points']=[[t+300,round(p,7),n] for t,(p,n) in sorted(g.items())]
  if test:accounts['minute|'+base]=accounts[base]
-for m,k in [('replica','replica'),('latency-v3','v3'),('fast-replica','replicaFast'),('fast-v3','v3Fast'),('gravia-replica','replicaGravia'),('gravia-v3','v3Gravia'),('down','down'),('vega-paper','vega-paper')]:
- read(m,{names.get(k,'Vega Paper' if k=='vega-paper' else 'Replica Down'):'175' if 'v3' in m else 'trade'})
-read('late',dict(zip(list(names.values())[6:],['base','plain5','plain6','gravia5','gravia6'])))
-for k in ['confirmed','retry']:read('replica-twap',{'TWAP '+k.title():'trade'},k)
-read('competition',{})
-try:
- with open('/var/cache/pulse-dashboard/wallets.json') as f: accounts.update(json.load(f))
-except FileNotFoundError: pass
-experiments,missing=load_legacy(coverage,cache.setdefault('legacy_journals',{}))
-accounts.update(experiments)
-common=None
-if 'competition' in starts:
+def paired_snapshot():
+ paired.clear()
+ starts.clear()
+ read('competition',{})
+ for m,k in [('replica','replica'),('latency-v3','v3'),('fast-replica','replicaFast'),('fast-v3','v3Fast'),('gravia-replica','replicaGravia'),('gravia-v3','v3Gravia')]:
+  read(m,{names[k]:'175' if 'v3' in m else 'trade'})
+ read('late',dict(zip(list(names.values())[6:],['base','plain5','plain6','gravia5','gravia6'])))
+ if 'competition' not in starts:return None
  start=starts['competition']
  waiting=[]
  for model in names.values():
@@ -73,6 +69,31 @@ if 'competition' in starts:
   if (starts.get(accounts[model]['service'])!=start or paired[model]!=paired[control]
       or any(time.time()-accounts[n]['time']/1000>45 for n in (model,control))):
    waiting.append(model)
- common=dict(start=start,waiting=waiting,active=sum(bool(paired[n]) for n in names.values()))
+ return dict(start=start,waiting=waiting,active=sum(bool(paired[n]) for n in names.values()))
+
+def synchronized_snapshot():
+ first=paired_snapshot()
+ if not first or not first['waiting']:return first
+ # The writer commits before the readers. During a settlement they can
+ # straddle a refresh. Wait at most one heartbeat and read BOTH sides again.
+ pending={accounts[n]['service']:accounts[n]['time'] for n in first['waiting']}
+ if any(time.time()*1000-stamp>45000 for stamp in pending.values()):return first
+ until=time.monotonic()+8
+ while pending and time.monotonic()<until:
+  for service,stamp in list(pending.items()):
+   with open('/var/lib/zerbit-'+service+'/status.json') as file:
+    if json.load(file)['time']>stamp:del pending[service]
+  if pending:time.sleep(.25)
+ return paired_snapshot()
+
+common=synchronized_snapshot()
+read('down',{'Replica Down':'trade'})
+read('vega-paper',{'Vega Paper':'trade'})
+for k in ['confirmed','retry']:read('replica-twap',{'TWAP '+k.title():'trade'},k)
+try:
+ with open('/var/cache/pulse-dashboard/wallets.json') as f: accounts.update(json.load(f))
+except FileNotFoundError: pass
+experiments,missing=load_legacy(coverage,cache.setdefault('legacy_journals',{}))
+accounts.update(experiments)
 save_coverage()
 print(json.dumps(dict(now=int(time.time()),accounts=accounts,legacyErrors=missing,resumed=RESUMED,common=common),separators=(',',':'),allow_nan=False))
