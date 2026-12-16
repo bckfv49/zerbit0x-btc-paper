@@ -31,7 +31,7 @@ export function publish(path=socketPath){
     if(s.started){s.write((raw.includes('\n')?raw.replaceAll('\n',''):raw)+'\n');continue}
     if(!book.synced(at)||!book.cursors[0])continue
     snapshot??=JSON.stringify(book.books.map((b,i)=>({
-     event_type:'book',market:book.meta.condition,asset_id:book.meta.tokens[i],
+     event_type:'book',lane:book.lane,market:book.meta.condition,asset_id:book.meta.tokens[i],
      timestamp:String(b.t),...book.cursors[i],bids:levels(b.BUY),asks:levels(b.SELL)
     })))+'\n'
     s.write(snapshot);s.started=true
@@ -76,7 +76,7 @@ export function follow(meta,url,path=socketPath){
     let pair
     try{pair=JSON.parse(data)}catch{return fallback()}
     if(!Array.isArray(pair)||pair.length!==2||pair.some((x,i)=>x?.event_type!=='book'||x.market!==meta.condition||x.asset_id!==meta.tokens[i]))return fallback()
-    started=true;clearTimeout(timer);api.readyState=1;api.source='shared';api.onopen?.()
+    api.lane=pair[0].lane;started=true;clearTimeout(timer);api.readyState=1;api.source='shared';api.onopen?.()
    }
    api.onmessage?.({data})
   }

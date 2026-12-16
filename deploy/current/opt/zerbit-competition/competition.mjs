@@ -15,27 +15,13 @@ export function cross(row,key,levels,bidAhead,stamp){
  const trade={at:stamp,ms:stamp-row.at}
  if(!levels?.length)return {...trade,reason:'no_book'}
  const available=scenarios[key].share
+ const depth=available===1?levels:levels.map(([p,q])=>[p,q*available])
  const big=leg==='big'
- if(key==='control'){
-   if(row.model==='extra')return {...trade,...lateFill(levels,order.dollars,rate,min)}
-   if(!big)return {...trade,...probe(levels,order,rate,min)}
-   trade.fill=take(levels,rate)
- }else{
-   let qty=0,gross=0,fee=0
-   for(const [p,size] of levels){
-     if(p>order.maxPrice)break
-     const remaining=order.shares!=null?order.shares-qty:(order.dollars-gross)/p
-     const amount=Math.floor(Math.min(size*available,remaining)*1e6+1e-7)/1e6
-     if(amount<=0)break
-     qty+=amount
-     gross+=amount*p
-     fee+=amount*rate*p*(1-p)
-   }
-   if(qty>0){
-     fee=Math.round(fee*1e5)/1e5
-     trade.fill={qty,gross,fee,cost:gross+fee,price:gross/qty}
-   }
- }
+ // Only the book and passive priority vary. All taker legs retain the
+ // same fill-or-kill, minimum size and price rules, even in a thin book.
+ if(row.model==='extra')return {...trade,...lateFill(depth,order.dollars,rate,min)}
+ if(!big)return {...trade,...probe(depth,order,rate,min)}
+ trade.fill=take(depth,rate)
  trade.takerQty=trade.fill?.qty??0
  // A resting remainder is possible only if the visible asks through 46c were cleared.
  if(big&&remainder(trade.takerQty,min)){

@@ -35,7 +35,8 @@ assert.equal(result.seq,13)
 assert.deepEqual(result.levels,[[.5,123]])
 snap(b,14,'x');assert.equal(pool.select(now),null)
 snap(b,14,'q',.39);assert.equal(pool.select(now),null)
-snap(b,14);assert.equal(pool.select(now).lane,0)
+snap(b,14);assert.equal(pool.select(now),null) // same sequence and prices, different sizes
+snap(a,14);assert.equal(pool.select(now).lane,0)
 let reason
 pool.release(pinned).add(pinned,0,now,175,false,r=>reason=r.reason)
 delta(b,17)

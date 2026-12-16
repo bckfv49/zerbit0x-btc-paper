@@ -1,4 +1,9 @@
-import {remainder} from './nex-book.mjs';
+import {Releases} from '../zerbit-competition/release.mjs'
+import {prepare,execute} from '../zerbit-competition/single-release.mjs'
+import {MarketGate} from '../zerbit-competition/market-gate.mjs'
+const gate=new MarketGate()
+const releases=new Releases(gate)
+
 import {failure} from './nex-book.mjs';
 import {follow} from './public-feed.mjs';
 import {oracleDecision,health} from './down-gate.mjs';
@@ -15,7 +20,7 @@ function store(name,value){
   fs.renameSync(file+'.tmp',file);
 }
 import {DatabaseSync} from 'node:sqlite';
-import {signal,take,passive} from './replica-rules.mjs';
+import {signal,passive} from './replica-rules.mjs';
 const db=new DatabaseSync(dir+'/paper.sqlite');
 db.exec('PRAGMA journal_mode=WAL; PRAGMA synchronous=FULL; CREATE TABLE IF NOT EXISTS meta(id INTEGER PRIMARY KEY,data TEXT); CREATE TABLE IF NOT EXISTS samples(id TEXT PRIMARY KEY,data TEXT)');
 const state=JSON.parse(db.prepare('SELECT data FROM meta WHERE id=1').get()?.data??'null')??
@@ -25,7 +30,13 @@ const put=db.prepare('INSERT OR REPLACE INTO samples(id,data) VALUES(?,?)');
 const metaPut=db.prepare('INSERT OR REPLACE INTO meta VALUES(1,?)');
 const write=r=>put.run([r.start,r.sec,r.leg].join(':'),JSON.stringify(r));
 const save=()=>metaPut.run(JSON.stringify(state));
-const rows=db.prepare('SELECT data FROM samples').all().map(r=>JSON.parse(r.data)).sort((a,b)=>a.at-b.at);
+import {archiveAccount} from '../zerbit-competition/settled.mjs'
+const closed=archiveAccount()
+const rows=closed.load(db)
+function current(){
+ closed.compact(rows)
+ return closed.snapshot(rows)('trade')
+}
 for(const r of rows){
  if(!r.trade||r.trade.resting){
    r.trade??={reason:'restart'};r.trade.resting=false;r.trade.interrupted=true;write(r);
@@ -59,8 +70,8 @@ function print(x,at){
    if(resting.trade.fill.qty>=50)closeRest('full');
  }
 }
-function decide({t},at,started){
-  const decisionBook=book, initialBreaks=book?.broken;
+function decide({t},at){
+  if(gate.blocked(at)||!book?.cursors[0])return;
  const start=windowAt(at),sec=t/1000-start;
  if(meta?.start!==start||windowAt(t)!==start)return;
  for(const leg of ['big','small']){
@@ -79,29 +90,20 @@ function decide({t},at,started){
   if(!estimate){inc(state.skips,'no_depth');continue}
   const decision=oracleDecision(row);
   if(decision!=='pass'){inc(state.skips,decision);continue}
-  if(stats(rows,'trade').available-reserve<row.reserve){inc(state.skips,'cash');continue}
-  rows.push(row);write(row);
-  function execute(){
-   const stamp=now(),ms=Math.floor(performance.now()-started);
-   if(ms<175)return setTimeout(execute,175-ms);
-   const later=book===decisionBook&&book?.broken===initialBreaks&&meta?.condition===condition&&windowAt(stamp)===start?book?.levels(side,stamp):null;
-   const tr=row.trade={at:stamp,ms,age:book?.age(stamp)};
-   if(windowAt(stamp)!==start||meta?.condition!==condition)tr.reason='expired';
-   else if(ms>200||!later)tr.reason=ms>200?'timer_late':'no_book';
-   else if(!big)Object.assign(tr,probe(later,order,rate,min));
-   else{
-     tr.fill=take(later,rate);tr.takerQty=tr.fill?.qty??0;
-     if(remainder(tr.takerQty,min)){resting=row;tr.resting=true;tr.until=stamp+3000}
-   }
-   write(row);dirty=true;
-  }
-  setTimeout(execute,Math.max(0,at+175-now()));
+  if(current().available-reserve<row.reserve){inc(state.skips,'cash');continue}
+  prepare(row,book,market,min)
+  rows.push(row);write(row);dirty=true
+  execute(releases,row,book,trade=>{
+    if(trade.resting)resting=row
+    write(row);dirty=true
+  })
  }
 }
 function disconnectSpot(reason){
   const old=spot;spot=null;closes.length=0;binanceNext=now()+1800;old?.close();fault(reason);
 }
 function disconnectBook(reason){
+ releases.cancel(now());
   closeRest('disconnect');const old=market;market=null;book=null;marketNext=now()+1300;old?.close();if(reason)fault(reason);
 }
 function connectSpot(){
@@ -109,7 +111,7 @@ function connectSpot(){
   binanceOpened=now();spotRx=0;
   s.onmessage=e=>{
     if(s!==spot)return;
-    const started=performance.now(),at=now();let z;
+    const at=now();let z;
     try{z=JSON.parse(e.data)}catch{return disconnectSpot('spot_parse')}
     const last=closes.at(-1)?.t;
     const move=candle(closes,z.k,at);
@@ -121,7 +123,7 @@ function connectSpot(){
 
       else session.valid++;
     }
-    if(move)decide(move,at,started);
+    if(move)decide(move,at);
     if(end&&end!==last)fs.appendFileSync(dir+'/timing.csv',[end,at,at-end,book?.age(at)??'',book?.ready(at)?1:0].join(',')+'\n');
   };
   s.onclose=s.onerror=()=>{if(s===spot)disconnectSpot('spot_disconnect')};
@@ -137,12 +139,12 @@ function connectMarket(){
     try{
       const data=JSON.parse(e.data);
       for(const x of Array.isArray(data)?data:[data]){
-        book.read(x,at);
+        releases.read(book,x,at);
         if(book.blocked){closeRest('quarantine')}
-        else print(x,at);
+        else if(!gate.blocked(at))print(x,at);
       }
       marketRx=book.last;
-    }catch(err){disconnectBook(failure(err))}
+    }catch(err){if(!(err instanceof SyntaxError)&&!book?.failed)throw err;disconnectBook(failure(err))}
   };
   s.onclose=s.onerror=()=>{if(s===market)disconnectBook('book_disconnect')};
 }
@@ -197,14 +199,14 @@ async function settle(){
 }
 function report(t){
   if(dirty){
-    summary=stats(rows,'trade');
+    summary=current();
     dirty=false;
   }
-  store('status',{model:state.model,transport:market?.source,nex:book?.health()??null,twap:health(t),paper:true,time:t,started:state.started,ends:null,market:meta?.start,
+  store('status',{model:state.model,marketGate:gate.report(t),pricing:"nex-event-v2",releases:releases.counts,transport:market?.source,nex:book?.health()??null,twap:health(t),paper:true,time:t,started:state.started,ends:null,market:meta?.start,
    rate:meta?.rate,ready:book?.ready(t)??false,age:book?.age(t),session,spotRx,
    spotLag:spotRx&&closes.length?spotRx-closes.at(-1).t:null,changes:book?.changes,
    blocked:book?.blocked??null,quarantines:book?.broken,recoveries:book?.recovered??0,
-   rows:rows.length,skips:state.skips,faults:state.faults,summary});
+   rows:closed.count+rows.length,residentRows:rows.length,skips:state.skips,faults:state.faults,summary});
   save();
 }
 function tick(){
@@ -215,6 +217,8 @@ function tick(){
     session.samples++;if(book?.ready(t))session.readySamples++;
     if(meta&&meta.start!==start){disconnectBook();meta=null}
     if(!meta&&!loading&&t>=lookup)void load(start);
+    void gate.poll(meta,t)
+    if(gate.blocked(t)){closeRest('market_paused')}
     if(meta&&!market&&t>=marketNext)connectMarket();
     if(!spot&&t>=binanceNext)connectSpot();
     if(spot&&t-(spotRx||binanceOpened)>10000)disconnectSpot('spot_stale');
@@ -229,5 +233,5 @@ function tick(){
   }
   if(t>statusTime&&(!rows.length||t-rows.at(-1).at>850)){statusTime=t+5000;report(t)}
 }
-process.on('SIGTERM',()=>{save();report(now());process.exit(0)});
+process.on('SIGTERM',()=>{releases.cancel(now(),'shutdown');closeRest('shutdown');save();report(now());process.exit(0)});
 tick();setInterval(tick,250);

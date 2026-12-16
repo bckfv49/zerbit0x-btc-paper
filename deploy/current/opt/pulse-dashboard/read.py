@@ -1,6 +1,6 @@
 from coverage import coverage, save_coverage, cache
 from legacy import load_legacy, RESUMED
-import json,sqlite3,time,collections
+import json,sqlite3,time,collections,hashlib
 accounts={}
 # These are derived comparisons only. A simulation failure must never
 # interrupt ingestion or suppress the original account histories.
@@ -38,6 +38,7 @@ def read(m,variants,db='paper'):
   base=next(iter(variants))
   filtered='minute|'+base+' · 60с'
   init(filtered)
+ identifiers={v:k for k,v in names.items()}
  for data, in con.execute('select data from samples'):
   r=json.loads(data)
   if r['start']>=START:
@@ -47,7 +48,8 @@ def read(m,variants,db='paper'):
     if r['model'].startswith('v3'):
      row['initial']=r.get('initial')
      row['depth']={'175':(r.get('depth') or {}).get('175')}
-    for k in r['accounts']:journals[names[k]].append((row,'control'))
+    for k in r['accounts']:
+     if k not in r.get('cashSkips',[]):journals[names[k]].append((row,'control'))
    elif m in ('down','vega-paper','replica-twap'):
     for name,key in variants.items():journals[name].append((r,key))
   if m=='competition':pairs=((s+'|'+names[k],s) for k in r['accounts'] for s in scenes)
@@ -56,13 +58,20 @@ def read(m,variants,db='paper'):
    if test and (r['leg'] not in ('big','early') or r['sec']>=60):
     pairs.append((filtered,variants[base]))
   for name,key in pairs:
+   if m=='competition':
+    model=identifiers[name.split('|',1)[1]]
+    skip_scene=model+'/'+key in r.get('cashSkips',[])
    if m=='late' and r['leg']!='late':key='trade'
+   skipped_late=m=='late' and r['leg']!='late' and identifiers[name] in r.get('cashSkips',[])
    if m=='late' and r['leg']=='late' and key not in r:continue
    accounts[name]['attempts']+=1
    if r.get('commonId') and (m!='competition' or key=='control') and not name.startswith('minute|'):
     signal=r['signal'+key[-1]] if m=='late' and r['leg']=='late' else r['commonId']
-    paired[name][signal]=(r['start'],r['sec'],r['at'],r['leg'],r['side'],r['condition'],r.get('nex'),
-                          r.get('payouts'),r.get('settledMs'),(r.get(key) or {}).get('fill'))
+    expected=None if skipped_late or (m=='competition' and model in r.get('cashSkips',[])) else (r.get(key) or {}).get('fill')
+    paired[name][signal]=hashlib.sha256(json.dumps(
+       [r['start'],r['sec'],r['at'],r['leg'],r['side'],r['condition'],r.get('nex'),
+        r.get('payouts'),r.get('settledMs'),expected],sort_keys=True,separators=(',',':')).encode()).digest()
+   if skipped_late or (m=='competition' and skip_scene):continue
    f=(r.get(key) or {}).get('fill')
    if not f:continue
    if 'payouts' not in r:

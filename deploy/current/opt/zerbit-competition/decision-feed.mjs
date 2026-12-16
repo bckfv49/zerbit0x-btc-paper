@@ -14,7 +14,7 @@ export function feed(rows,opening,path=socketPath,group='zerbit-books'){
     if(s.writableLength>1024*1024)return s.destroy()
     const {status,revision,clocks}=latest
     if(s.after>revision)return s.destroy()
-    const pending=s.after===revision?[]:rows.filter(r=>r.commonId&&r.rev>s.after&&r.rev<=revision&&belongs(s.model,r))
+    const pending=s.after===revision?[]:rows.page?rows.page(s.model,s.after,revision):rows.filter(r=>r.commonId&&r.rev>s.after&&r.rev<=revision&&belongs(s.model,r))
     pending.sort((a,b)=>a.rev-b.rev)
     const more=pending.length>100
     const page=pending.slice(0,100).map(row=>{

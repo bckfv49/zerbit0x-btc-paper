@@ -4,23 +4,37 @@ import {Books,Retry,failure} from './nex-book.mjs'
 import {Releases} from './release.mjs'
 const URL='wss://ws-subscriptions-clob.polymarket.com/ws/market'
 const usable=(b,t)=>b?.synced(t)&&!!b.cursors[0]&&!!b.cursors[1]
+function equalLevels(a,b){
+  if(a.size!==b.size)return false
+  for(const [p,size] of a)if(b.get(p)!==size)return false
+  return true
+}
 export function selectBook(a,b,t){
   if(!usable(a,t))return usable(b,t)?b:null
   if(!usable(b,t))return a
   const x=a.cursors[0],y=b.cursors[0]
   if(x.epoch!==y.epoch)return null
   if(x.seq!==y.seq)return x.seq>y.seq?a:b
-  if(a.books.some((v,i)=>v.bid!==b.books[i].bid||v.ask!==b.books[i].ask))return null
+  if(a.books.some((v,i)=>v.bid!==b.books[i].bid||v.ask!==b.books[i].ask||
+    !equalLevels(v.BUY,b.books[i].BUY)||!equalLevels(v.SELL,b.books[i].SELL)))return null
   return a.age(t)<=b.age(t)?a:b
 }
 export class MarketFeeds {
-  constructor({limit,relay,fault,onPrint,onClose,dual=true}){
+  constructor({limit,relay,fault,onPrint,onClose,dual=true,guard=null}){
     Object.assign(this,{limit,relay,fault,onPrint,onClose,dual})
-    this.lanes=[0,1].map(id=>({id,release:new Releases(),retry:new Retry(),next:0,backlog:0,ping:0,opens:0}))
+    this.lanes=[0,1].map(id=>({id,release:new Releases(guard),retry:new Retry(),next:0,backlog:0,ping:0,opens:0}))
     this.health={checks:0,primaryReady:0,backupReady:0,backupOnly:0,selectedBackup:0,conflicts:0}
   }
   get primary(){return this.lanes[0].book}
-  select(t){return selectBook(this.primary,this.lanes[1].book,t)}
+  select(t){
+    const a=this.primary,b=this.lanes[1].book
+    if(!usable(a,t)||!usable(b,t)||a.cursors[0].seq!==b.cursors[0].seq)return selectBook(a,b,t)
+    const x=this.comparison
+    if(x&&x.a===a&&x.b===b&&x.seq===a.cursors[0].seq&&x.snaps===a.snapshots+b.snapshots)return x.book
+    const book=selectBook(a,b,t)
+    this.comparison={a,b,seq:a.cursors[0].seq,snaps:a.snapshots+b.snapshots,book}
+    return book
+  }
   live(b){return b!=null&&this.lanes[b.lane]?.book===b}
   release(b){return this.lanes[b.lane].release}
   get counts(){
@@ -28,13 +42,13 @@ export class MarketFeeds {
     return {priced:a.priced+b.priced,skipped:a.skipped+b.skipped}
   }
   describe(t){
-    return {...this.health,lanes:this.lanes.map(l=>({opens:l.opens,age:l.book?.age(t)??null,
+    return {...this.health,relayLane:this.relayBook?.lane??null,lanes:this.lanes.map(l=>({opens:l.opens,age:l.book?.age(t)??null,
       connected:l.socket?.readyState===1,releases:l.release.counts}))}
   }
   disconnect(l,reason){
     const old=l.socket,b=l.book
     if(!old)return
-    if(l.id===0)this.relay?.reset()
+    if(this.relayBook===b){this.relay?.reset();this.relayBook=null}
     l.release.cancel(Date.now(),reason==='shutdown'?'shutdown':'disconnect')
     this.onClose(reason==='shutdown'?'shutdown':'disconnect',b)
     const healthy=b.sequenced>0&&Date.now()-l.opened>15000
@@ -44,7 +58,7 @@ export class MarketFeeds {
   }
   close(reason){
     for(const l of this.lanes){this.disconnect(l,reason);l.next=0;l.backlog=0;l.retry=new Retry()}
-    this.meta=null;this.staleAt=null;this.healthyAt=null
+    this.comparison=null;this.meta=null;this.staleAt=null;this.healthyAt=null
   }
   connect(l,meta,t){
     const s=l.socket=new WebSocket(URL)
@@ -70,7 +84,12 @@ export class MarketFeeds {
         if(b.blocked)this.onClose('quarantine',b)
         else this.onPrint(x,at,b)
       }
-      if(!l.id)this.relay?.push(b,e.data,at)
+      // Relay one contiguous stream. On a failover force a fresh snapshot,
+      // never splice updates from both sockets into the same client book.
+      if(this.relay){
+        if(!this.relayBook&&usable(b,at))this.relayBook=this.select(at)
+        if(this.relayBook===b)this.relay.push(b,e.data,at)
+      }
     }
     s.onclose=s.onerror=()=>{if(s===l.socket)this.disconnect(l,'book_disconnect')}
   }
@@ -99,6 +118,12 @@ export class MarketFeeds {
       if(t-l.ping>=8000&&l.socket.readyState===1){l.ping=t;l.socket.send('PING')}
     }
     const selected=this.select(t),h=this.health
+    const handoff=selected&&this.relayBook&&!usable(this.relayBook,t)
+    const conflict=!selected&&usable(a.book,t)&&usable(b.book,t)
+    if(this.relay&&this.relayBook&&(handoff||conflict)){
+      this.relay.reset()
+      this.relayBook=selected
+    }
     const ok=usable(a.book,t)&&a.book.ready(t),bk=usable(b.book,t)&&b.book.ready(t)
     h.checks++
     if(ok)h.primaryReady++

@@ -64,6 +64,12 @@ const main=async()=>{
     market.emit(tokens.map((token,i)=>({event_type:'book',market:condition,epoch:'test',seq,
       timestamp:now,asset_id:token,bids:[{price:i?.57:.42,size:500}],asks:[{price:i?.58:.43,size:500}]})))
   }
+  function delta(){
+    seq++
+    market.emit({event_type:'price_change',market:condition,timestamp:now,price_changes:tokens.map((asset_id,i)=>({
+      asset_id,epoch:'test',seq,price:i?.57:.43,side:i?'BUY':'SELL',size:500
+    }))})
+  }
   function tradeMark(){market.emit({event_type:'last_trade_price',timestamp:now,market:condition})}
   for(let sec=0;sec<=18;sec++){
     advance(base+sec*1000+10);snapshot()
@@ -74,9 +80,9 @@ const main=async()=>{
   const entry=now
   assert.equal(load().length,4)
   advance(entry+120);snapshot()
-  advance(entry+180);tradeMark()
+  advance(entry+180);tradeMark();assert(!load()[0].control);delta()
   advance(entry+290);snapshot()
-  advance(entry+351);tradeMark()
+  advance(entry+351);tradeMark();delta()
   advance(entry+6000)
   const events=load()
   assert.deepEqual(new Set(events.map(r=>r.model)),new Set(['replica','replicaFast','v3','v3Fast']))
@@ -88,7 +94,13 @@ const main=async()=>{
     assert.equal(r.control.observedAt,entry+180)
     assert.equal(r.control.at,entry+175)
     assert.equal(r.slowHalf.at,entry+350)
-    if(isV3(r.model))for(const ms of lags)assert(main[ms])
+    if(isV3(r.model)){
+      for(const ms of [...lags,125,350])assert(main[ms])
+      assert.equal(main[125].observedAt,entry+180)
+      assert.equal(main[350].observedAt,entry+351)
+      assert.deepEqual(main[350].fill,main[175].fill)
+      assert.equal(main[50].reason,'snapshot_jump')
+    }
   }
   advance(base+300001)
   tick()

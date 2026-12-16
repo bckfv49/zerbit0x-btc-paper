@@ -2,6 +2,7 @@
 // the last known state at the target venue time BEFORE applying the first
 // newer event. The latter is a watermark, never a source of fill prices.
 export class Releases {
+  constructor(guard=null){this.guard=guard}
   pending=new Set()
   counts={priced:0,skipped:0}
   add(book,side,at,delay,oneSided,done){
@@ -24,6 +25,8 @@ export class Releases {
     if(rx<target||rx-target>b.limit)return {reason:'watermark_late'}
     if(Math.floor(target/300000)!==Math.floor(at/300000))return {reason:'expired'}
     if(b.broken!==job.broken||!b.synced(target))return {reason:'unverified_book'}
+    const blocked=this.guard?.blocked(rx)
+    if(blocked)return {reason:blocked}
     const cursor=b.cursors[side],age=b.age(target)
     if(!cursor||target-age<at)return {reason:'pre_signal_book'}
     const levels=b.levels(side,target,oneSided)
@@ -32,7 +35,8 @@ export class Releases {
   }
   read(b,x,rx){
     if(!this.pending.size||x.market!==b.meta.condition||
-       !['price_change','book','last_trade_price'].includes(x.event_type))return b.read(x,rx)
+       !['price_change','book'].includes(x.event_type))return b.read(x,rx)
+    // Prints have no sequence. Only a sequenced book event proves the boundary.
     const t=+x.timestamp
     if(!Number.isSafeInteger(t)||t>rx)return b.read(x,rx)
     let due
@@ -43,14 +47,17 @@ export class Releases {
     }
     // A gap here means the state immediately before the watermark is unknown.
     // The caller closes the connection and cancels outstanding jobs on throw.
-    const duplicates=b.duplicates
+    const duplicates=b.duplicates,sequence=b.sequenced
     b.read(x,rx)
     if(!due||b.duplicates!==duplicates)return
+    if(x.event_type==='price_change'&&sequence===b.sequenced)return
     for(const [job,result] of due){
       let reason=result.reason
       if(b.blocked||b.broken!==job.broken)reason='unverified_book'
       if(!reason&&b.cursors.some(c=>c?.epoch!==result.epoch))reason='epoch_reset'
       if(!reason&&x.event_type==='book'&&x.seq!==result.seq)reason='snapshot_jump'
+      // A repeated snapshot does not prove continuity beyond its timestamp.
+      if(x.event_type==='book'&&!reason)continue
       this.finish(job,rx,result,reason)
     }
   }

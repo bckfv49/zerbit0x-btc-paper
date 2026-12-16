@@ -17,7 +17,7 @@ trade(100,300,.45)
 assert.equal(t.fill.qty,50)
 assert(Math.abs(t.fill.cost-23.02375)<1e-8)
 r={...r,leg:'small',order:{dollars:5,maxPrice:.5}}
-assert.equal(cross(r,'thin',[[.5,20]],0,175).fill.qty,2)
+assert.equal(cross(r,'thin',[[.5,20]],0,175).reason,'cap_or_depth')
 assert.equal(cross(r,'control',[[.5,20]],0,175).fill.qty,10)
 assert(!cross(r,'half',[[.51,20]],0,175).fill)
 assert.equal(cross(r,'queue',[[.4,5],[.5,12]],0,175).fill.qty,11)

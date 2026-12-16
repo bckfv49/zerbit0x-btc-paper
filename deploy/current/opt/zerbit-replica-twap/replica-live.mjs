@@ -1,4 +1,9 @@
-import {remainder} from './nex-book.mjs';
+import {Releases} from '../zerbit-competition/release.mjs'
+import {prepare,execute} from '../zerbit-competition/single-release.mjs'
+import {MarketGate} from '../zerbit-competition/market-gate.mjs'
+const gate=new MarketGate()
+const releases=new Releases(gate)
+
 import {failure} from './nex-book.mjs';
 import {follow} from './public-feed.mjs';
 import {oracleDecision, health, largeEntryDecision, retryAfterSeconds} from './twap-gate.mjs';
@@ -15,7 +20,16 @@ function store(name,value){
   fs.renameSync(file+'.tmp',file);
 }
 import {DatabaseSync} from 'node:sqlite';
-import {signal,take,passive} from './replica-rules.mjs';
+import {signal,passive} from './replica-rules.mjs';
+import {Settled} from '../zerbit-competition/settled.mjs'
+const labels=['large','small','retried','upFirstMinute','downFirstMinute','upLater','downLater']
+function groupTrade(row,add){
+  add('trade',row,row.trade)
+  if(row.leg==='small'){add('small',row,row.trade);return}
+  add('large',row,row.trade)
+  if(row.retriedAfter)add('retried',row,row.trade)
+  add((row.side?'down':'up')+(row.sec<retryAfterSeconds?'FirstMinute':'Later'),row,row.trade)
+}
 function openAccount(id, name, retryEnabled) {
   const db = new DatabaseSync(dir + '/' + id + '.sqlite');
   db.exec('PRAGMA journal_mode=WAL; PRAGMA synchronous=FULL; CREATE TABLE IF NOT EXISTS meta(id INTEGER PRIMARY KEY,data TEXT); CREATE TABLE IF NOT EXISTS samples(id TEXT PRIMARY KEY,data TEXT)');
@@ -26,7 +40,8 @@ function openAccount(id, name, retryEnabled) {
   const metaPut = db.prepare('INSERT OR REPLACE INTO meta VALUES(1,?)');
   const write = row => put.run([row.start, row.sec, row.leg].join(':'), JSON.stringify(row));
   const save = () => metaPut.run(JSON.stringify(state));
-  const rows = db.prepare('SELECT data FROM samples').all().map(row => JSON.parse(row.data)).sort((a,b) => a.at-b.at);
+  const closed=new Settled(groupTrade)
+  const rows=closed.load(db)
   for (const row of rows) {
     if (!row.trade || row.trade.resting) {
       row.trade ??= {reason:'restart'};
@@ -36,7 +51,7 @@ function openAccount(id, name, retryEnabled) {
     }
   }
   save();
-  return {id, name, retryEnabled, db, state, rows, write, save, resting:null, prints:new Set(), dirty:true};
+  return {id, name, retryEnabled, db, state, closed, rows, write, save, resting:null, prints:new Set(), dirty:true};
 }
 
 const accounts = [
@@ -81,14 +96,15 @@ function print(event, at) {
   }
 }
 
-function decide({t}, at, started) {
-  const decisionBook=book, initialBreaks=book?.broken;
+function decide({t},at) {
+  if(gate.blocked(at)||!book?.cursors[0])return;
   const start = windowAt(at), sec = t / 1000 - start;
   if (meta?.start !== start || windowAt(t) !== start) return;
   const {rate, min, condition} = meta;
   let commonEvidence;
   for (const account of accounts) {
     const {rows, state} = account;
+    account.closed.compact(rows)
     for (const leg of ['big', 'small']) {
       const prior = rows.filter(row => row.start === start && row.leg === leg).map(row => row.sec);
       const entry = signal(leg, sec, closes, prior);
@@ -128,30 +144,16 @@ function decide({t}, at, started) {
       }
       const reserved = rows.reduce((total, previous) => total + (!previous.trade ? previous.reserve :
         previous.trade.resting ? (50 - (previous.trade.fill?.qty ?? 0)) * .46 : 0), 0);
-      if (stats(rows, 'trade').available - reserved < row.reserve) { inc(state.skips, 'cash'); continue; }
-      rows.push(row);
-      account.write(row);
-      account.dirty = true;
-      setTimeout(function execute() {
-        const stamp = now(), ms = Math.floor(performance.now() - started);
-        if (ms < 175) return setTimeout(execute, 175 - ms);
-        const later = book === decisionBook && book?.broken === initialBreaks && meta?.condition === condition ? book?.levels(side, stamp) : null;
-        const trade = row.trade = {at:stamp, ms, age:book?.age(stamp)};
-        if (windowAt(stamp) !== start || meta?.condition !== condition) trade.reason = 'expired';
-        else if (ms > 200 || !later) trade.reason = ms > 200 ? 'timer_late' : 'no_book';
-        else if (!big) Object.assign(trade, probe(later, order, rate, min));
-        else {
-          trade.fill = take(later, rate);
-          trade.takerQty = trade.fill?.qty ?? 0;
-          if (remainder(trade.takerQty,min)) {
-            account.resting = row;
-            trade.resting = true;
-            trade.until = stamp + 3000;
-          }
-        }
-        account.write(row);
-        account.dirty = true;
-      }, Math.max(0, at + 175 - now()));
+      if (account.closed.snapshot(rows)('trade').available - reserved < row.reserve) { inc(state.skips, 'cash'); continue; }
+      prepare(row,book,market,min)
+      rows.push(row)
+      account.write(row)
+      account.dirty=true
+      execute(releases,row,book,trade=>{
+        if(trade.resting)account.resting=row
+        account.write(row)
+        account.dirty=true
+      })
     }
   }
 }
@@ -159,6 +161,7 @@ function disconnectSpot(reason){
   const old=spot;spot=null;closes.length=0;binanceNext=now()+1800;old?.close();fault(reason);
 }
 function disconnectBook(reason){
+ releases.cancel(now());
   for (const account of accounts) closeRest(account, 'disconnect');
  const old=market;market=null;book=null;marketNext=now()+1300;old?.close();if(reason)fault(reason);
 }
@@ -167,7 +170,7 @@ function connectSpot(){
   binanceOpened=now();spotRx=0;
   s.onmessage=e=>{
     if(s!==spot)return;
-    const started=performance.now(),at=now();let z;
+    const at=now();let z;
     try{z=JSON.parse(e.data)}catch{return disconnectSpot('spot_parse')}
     const last=closes.at(-1)?.t;
     const move=candle(closes,z.k,at);
@@ -179,7 +182,7 @@ function connectSpot(){
 
       else session.valid++;
     }
-    if(move)decide(move,at,started);
+    if(move)decide(move,at);
     if(end&&end!==last)fs.appendFileSync(dir+'/timing.csv',[end,at,at-end,book?.age(at)??'',book?.ready(at)?1:0].join(',')+'\n');
   };
   s.onclose=s.onerror=()=>{if(s===spot)disconnectSpot('spot_disconnect')};
@@ -195,12 +198,12 @@ function connectMarket(){
     try{
       const data=JSON.parse(e.data);
       for(const x of Array.isArray(data)?data:[data]){
-        book.read(x,at);
+        releases.read(book,x,at);
         if(book.blocked){for (const account of accounts) closeRest(account,'quarantine')}
-        else print(x,at);
+        else if(!gate.blocked(at))print(x,at);
       }
       marketRx=book.last;
-    }catch(err){disconnectBook(failure(err))}
+    }catch(err){if(!(err instanceof SyntaxError)&&!book?.failed)throw err;disconnectBook(failure(err))}
   };
   s.onclose=s.onerror=()=>{if(s===market)disconnectBook('book_disconnect')};
 }
@@ -264,26 +267,19 @@ async function settle(){
 function accountReport(account) {
   if (account.dirty) {
     const {rows} = account;
-    const large = rows.filter(row => row.leg === 'big');
-    const groups = {
-      large, small:rows.filter(row => row.leg === 'small'),
-      retried:large.filter(row => row.retriedAfter),
-    };
-    for (const [side, label] of [[0, 'up'], [1, 'down']]) {
-      groups[label + 'FirstMinute'] = large.filter(row => row.side === side && row.sec < retryAfterSeconds);
-      groups[label + 'Later'] = large.filter(row => row.side === side && row.sec >= retryAfterSeconds);
-    }
-    account.summary = stats(rows, 'trade');
-    account.breakdown = Object.fromEntries(Object.entries(groups).map(([name, subset]) => [name, stats(subset, 'trade')]));
+    account.closed.compact(rows)
+    const snapshot=account.closed.snapshot(rows)
+    account.summary=snapshot('trade')
+    account.breakdown=Object.fromEntries(labels.map(k=>[k,snapshot(k)]))
     account.dirty = false;
   }
   account.save();
-  return {name:account.name, started:account.state.started, rows:account.rows.length,
+  return {name:account.name, started:account.state.started, rows:account.closed.count+account.rows.length,residentRows:account.rows.length,
     skips:account.state.skips, summary:account.summary, breakdown:account.breakdown};
 }
 
 function report(t) {
-  store('status', {paper:true, time:t, ends:null, market:meta?.start, transport:market?.source,
+  store('status', {paper:true, time:t, ends:null, market:meta?.start, marketGate:gate.report(t),pricing:"nex-event-v2",releases:releases.counts,transport:market?.source,
     nex:book?.health() ?? null, ready:book?.ready(t) ?? false, age:book?.age(t), session, faults,
     spotRx, spotLag:spotRx && closes.length ? spotRx - closes.at(-1).t : null, twap:health(t),
     models:Object.fromEntries(accounts.map(account => [account.id, accountReport(account)]))});
@@ -298,6 +294,8 @@ function tick(){
     session.samples++;if(book?.ready(t))session.readySamples++;
     if(meta&&meta.start!==start){disconnectBook();meta=null}
     if(!meta&&!loading&&t>=lookup)void load(start);
+    void gate.poll(meta,t)
+    if(gate.blocked(t)){for(const a of accounts)closeRest(a,'market_paused')}
     if(meta&&!market&&t>=marketNext)connectMarket();
     if(!spot&&t>=binanceNext)connectSpot();
     if(spot&&t-(spotRx||binanceOpened)>10000)disconnectSpot('spot_stale');
@@ -312,7 +310,7 @@ function tick(){
   }
   if (t > statusTime) {statusTime = t + 5000; report(t)}
 }
-process.on('SIGTERM',()=>{
+process.on('SIGTERM',()=>{releases.cancel(now(),'shutdown');
   for (const account of accounts) closeRest(account, 'shutdown');
   report(now());
   process.exit(0);

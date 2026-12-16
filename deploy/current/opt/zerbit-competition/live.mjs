@@ -1,5 +1,6 @@
 import {feed} from './decision-feed.mjs'
-import {signalId,isV3,Reserves} from './common.mjs'
+import {Settled,makeReplay} from './settled.mjs'
+import {signalId,isV3,Reserves,walletTrade} from './common.mjs'
 import {lags} from './shadow-rules.mjs'
 import {publish} from './public-feed.mjs';
 const relay=process.env.RUNTIME_DIRECTORY==='/run/zerbit-competition'?publish():null;
@@ -8,7 +9,9 @@ import fs from 'node:fs';
 import {probe,stats,maxAge,payout} from './paired-core.mjs';
 import {candle} from './replica-feed.mjs';
 import {MarketFeeds} from './market-feeds.mjs';
-const feeds=new MarketFeeds({limit:maxAge,relay,fault,onPrint:print,onClose:closeRest,dual:!!relay});
+import {MarketGate} from './market-gate.mjs'
+const gate=new MarketGate()
+const feeds=new MarketFeeds({limit:maxAge,guard:gate,relay,fault,onPrint:print,onClose:closeRest,dual:!!relay});
 const dir=process.env.STATE_DIRECTORY;
 if(!dir)throw Error('Missing state directory');
 const now=Date.now,windowAt=t=>Math.floor(t/300000)*300;
@@ -36,10 +39,11 @@ let revision=0
 function write(r){
   if(r.commonId)r.rev=++revision
   put.run(signalId(r),JSON.stringify(r))
+  replay.note(r,signalId(r))
   reserves.update(r)
 }
 const save=()=>metaPut.run(JSON.stringify(state));
-const rows=db.prepare('SELECT data FROM samples').all().map(r=>JSON.parse(r.data)).sort((a,b)=>a.at-b.at);
+const replay=makeReplay(db)
 let spot,meta,loading=false,resolving=false,lookup=0,resolution=0,statusTime=0;
 let binanceNext=0,spotRx=0,binanceOpened=0;
 const reference=[];
@@ -68,12 +72,19 @@ const keys=Object.keys(scenarios)
 const delays=[...new Set(Object.values(scenarios).map(v=>v.delay))]
 
 const reserves=new Reserves(opening,keys)
-for(const r of rows){
+const closed=new Settled((r,add)=>{
+  for(const name of r.accounts)for(const key of keys){
+    const wallet=name+'/'+key
+    add(wallet,r,walletTrade(r,wallet,r[key]))
+  }
+})
+const rows=closed.load(db,(r,id)=>{
   if(r.start>=opening.start&&r.commonId!==signalId(r))throw Error('inconsistent transition')
   if(r.commonId)revision=Math.max(revision,r.rev)
+  replay.note(r,id)
   reserves.update(r)
-}
-const channel=feed(rows,opening)
+})
+const channel=feed(replay,opening)
 const clocks={candle:[],fast:[]}
 let fastLag=null,lastSecond=-1
 const active=new Map()
@@ -99,7 +110,7 @@ for(const r of rows){
   if(r[k].resting){r[k].resting=false;r[k].reason='restart'}
  }
  if(r.commonId&&isV3(r.model)){
-   for(const ms of lags)if(ms!==175&&!r.probes[ms]){r.probes[ms]={reason:'restart'};changed=true}
+   for(const ms of (r.pricing==='nex-event-v2'?[...lags,125,350]:lags))if(ms!==175&&!r.probes[ms]){r.probes[ms]={reason:'restart'};changed=true}
  }
  if(changed)write(r)
 }
@@ -116,7 +127,7 @@ function closeRest(reason,source){
  }
 }
 function print(x,at,book){
- if(!active.size)return
+ if(!active.size||gate.blocked(at))return
  if(!book.synced(at))return
  if(x.event_type!=='last_trade_price'||+x.timestamp>at)return
  for(const [tr,{row,key,seen,bound}] of active){
@@ -133,7 +144,7 @@ function print(x,at,book){
 // the same event-time execution as control, including its non-fills.
 function marks(row,tr,book){
  if(!tr?.fill)return
- for(const ms of [1000,5000])setTimeout(()=>{
+ for(const ms of [250,1000,5000])setTimeout(()=>{
    const t=now(),b=book?.books[row.side]
    const mid=feeds.live(book)&&meta?.condition===row.condition&&book?.ready(t)?(b.bid+b.ask)/2:null
    ;(tr.marks??={})[ms]={ms:t-tr.at,mid,delta:mid==null?null:mid-tr.fill.price}
@@ -141,29 +152,27 @@ function marks(row,tr,book){
  },Math.max(0,tr.at+ms-now()))
 }
 function diagnostics(row,instant,book){
- const initial=book,broken=initial.broken
  row.probes={0:{...instant,at:row.at,age:row.nex.age,ms:0}}
  marks(row,row.probes[0],book)
- for(const lag of lags){
+ // 0 is the received signal, all positive delays use the same venue-time rule.
+ // 125 and 350 are new observations only, never funding or gating an account.
+ for(const lag of new Set([...lags,125,350])){
    if(!lag||lag===175)continue
-   function measure(){
-     const at=now(),ms=at-row.at
-     if(ms<lag)return setTimeout(measure,lag-ms)
-     const levels=feeds.live(initial)&&book.broken===broken&&windowAt(at)===row.start?book.levels(row.side,at):null
-     const execution=row.probes[lag]={at,ms,age:book?.age(at)??null,
-       ...(ms>lag+25?{reason:'timer_late'}:probe(levels,row.order,row.rate,row.min))}
+   feeds.release(book).add(book,row.side,row.at,lag,false,result=>{
+     const {at,observedAt,reason,levels,age,seq,epoch}=result
+     const execution=row.probes[lag]={at,observedAt,ms:lag,age,seq,epoch,
+       ...(reason?{reason}:probe(levels,row.order,row.rate,row.min))}
      if(lag===750)marks(row,execution,book)
      write(row)
-   }
-   setTimeout(measure,Math.max(0,row.at+lag-now()))
+   })
  }
 }
 function record(book,row,levels,instant){
  row.reserve=(row.order.dollars??23)*(1+row.rate)+.0001
  row.initial=levels.slice(0,20)
- row.nex={lane:book.lane,age:book.age(row.at),...book.cursors[row.side]}
+ row.nex={lane:book.lane,times:book.books.map(b=>[b.t,b.rx]),age:book.age(row.at),...book.cursors[row.side]}
  row.accounts=models.filter(m=>includes(row,m))
- if(!reserves.canPlace(row)){inc(state.skips,'cash');return}
+ for(const wallet of reserves.authorize(row))inc(state.cashSkips??={},wallet)
  row.commonId=signalId(row)
  if(isV3(row.model)){
    row.bid=[...book.books[row.side].BUY].sort((a,b)=>b[0]-a[0]).slice(0,3)
@@ -175,18 +184,18 @@ function record(book,row,levels,instant){
  rows.push(row)
  remember(row)
  dirty=true
- row.pricing='nex-event-v1'
+ row.pricing='nex-event-v2'
  for(const delay of delays){
   feeds.release(book).add(book,row.side,row.at,delay,row.model==='extra',result=>{
-   const {at,observedAt,reason,levels:offers,ahead,age,seq}=result
+   const {at,observedAt,reason,levels:offers,ahead,age,seq,epoch}=result
    row.depth??={}
-   row.depth[delay]={at,observedAt,valid:!reason,reason,seq,ahead,age,offers:offers?.slice(0,20)}
+   row.depth[delay]={at,observedAt,valid:!reason,reason,seq,epoch,ahead,age,offers:offers?.slice(0,20)}
    for(const key of keys){
     if(scenarios[key].delay!==delay)continue
     const tr=row[key]=reason?{reason,at}:cross(row,key,offers,ahead,at)
     if(key==='control'){
       Object.assign(tr,{ms:at-row.at,observedAt,age,seq})
-      if(isV3(row.model))marks(row,tr,book)
+      marks(row,tr,book)
     }
     if(tr.resting)active.set(tr,{row,key,seen:new Set(),bound:book})
    }
@@ -198,7 +207,7 @@ function record(book,row,levels,instant){
 }
 function decide(t,at,prices,isFast,v3Only=false){
  const start=windowAt(at),sec=t/1000-start,book=feeds.select(at)
- if(start<opening.start||meta?.start!==start||!book||windowAt(t)!==start)return
+ if(gate.blocked(at)||start<opening.start||meta?.start!==start||!book||windowAt(t)!==start)return
  const {condition,rate,min}=meta
  const info={start,sec,at,condition,rate,min,spotLag:at-t}
  // Diagnostic only. Do not mix the USDT proxy with the settlement oracle.
@@ -273,17 +282,12 @@ function connectFast(){
  }
 }
 function summarize(){
+ closed.compact(rows)
+ const snapshot=closed.snapshot(rows)
  const result={}
  for(const m of models){
-  const list=rows.filter(r=>includes(r,m))
-  result[m]={}
-  for(const key of keys){
-   const partial=list.filter(r=>{
-    const f=r[key]?.fill
-    return f&&(r.order.shares?f.qty<r.order.shares-1e-5:f.gross<r.order.dollars-1e-5)
-   }).length
-   result[m][key]={...stats(list,key),attempts:list.length,partial}
-  }
+   result[m]={}
+   for(const key of keys)result[m][key]=snapshot(m+'/'+key)
  }
  return result
 }
@@ -382,11 +386,11 @@ function report(t){
   }
   try{oracle=health(t)}catch{oracle={readable:false}}
   const selected=feeds.select(t),book=selected??feeds.primary;
-  const status={channels:feeds.describe(t),common:{start:opening.start,after:revision},fastLag,rxAt:book?.last??0,rxLag:book?.age(t)??null,subscribers:relay?.count(),pricing:'nex-event-v1',releases:feeds.counts,nex:book?.health()??null,fastRx,oracle,anchor,lateCount:rows.filter(r=>r.model==='extra').length,paper:true,time:t,started:state.started,ends:null,market:meta?.start,
+  const status={marketGate:gate.report(t),channels:feeds.describe(t),common:{start:opening.start,after:revision},fastLag,rxAt:book?.last??0,rxLag:book?.age(t)??null,subscribers:relay?.count(),pricing:'nex-event-v2',releases:feeds.counts,nex:book?.health()??null,fastRx,oracle,anchor,lateCount:closed.extra+rows.filter(r=>r.model==='extra').length,paper:true,time:t,started:state.started,ends:null,market:meta?.start,
    rate:meta?.rate,ready:selected?.ready(t)??false,age:book?.age(t),session,spotRx,
    spotLag:spotRx&&closes.length?spotRx-closes.at(-1).t:null,changes:book?.changes,
    blocked:book?.blocked??null,quarantines:book?.broken,recoveries:book?.recovered??0,
-   rows:rows.length,skips:state.skips,faults:state.faults,summary}
+   rows:closed.count+rows.length,residentRows:rows.length,cashSkips:state.cashSkips,skips:state.skips,faults:state.faults,summary}
   store('status',status)
   const {summary:_,...heartbeat}=status
   channel.broadcast(heartbeat,revision,{fast:clocks.fast.splice(0),candle:clocks.candle.splice(0)})
@@ -403,6 +407,8 @@ function tick(){
       recent.clear()
     }
     if(!meta&&!loading&&t>=lookup)void load(start);
+    void gate.poll(meta,t)
+    if(active.size&&gate.blocked(t))closeRest('market_paused')
     feeds.tick(meta,t,active.size>0);
     session.samples++;if(feeds.select(t)?.ready(t))session.readySamples++;
     if(!fast&&t>=fastNext)connectFast();

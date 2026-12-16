@@ -1,0 +1,33 @@
+[Unit]
+Description=BTC 5m public book paired latency measurements (paper, no orders)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+DynamicUser=yes
+StateDirectory=zerbit-ws-study
+StateDirectoryMode=0700
+WorkingDirectory=/opt/zerbit-competition
+ExecStart=/opt/zerbit-paper/bin/node --max-old-space-size=100 /opt/zerbit-competition/ws-study.mjs
+Restart=always
+RestartSec=20
+RuntimeMaxSec=infinity
+MemoryMax=190M
+CPUQuota=40%
+CPUWeight=10
+Nice=16
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+RestrictSUIDSGID=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+UMask=0077
+
+[Install]
+WantedBy=multi-user.target

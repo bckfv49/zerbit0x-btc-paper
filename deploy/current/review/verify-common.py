@@ -47,6 +47,8 @@ def postings(service, rows):
         else:
             fields = [(ROUTES[service], '175' if 'v3' in service else 'trade')]
         for account, column in fields:
+            wallet = '/'.join(account) if service=='competition' else account
+            if wallet in r.get('cashSkips',[]):continue
             fill = (r.get(column) or {}).get('fill')
             if fill:
                 balance[account] -= fill['cost']
@@ -113,7 +115,7 @@ def run(root, before=None):
                 for model in row['accounts']:
                     key = (model,common_id)
                     check(key not in expected, 'duplicate signal '+common_id)
-                    expected[key] = (header,row['control'])
+                    expected[key] = (header,{'reason':'cash'} if model in row.get('cashSkips',[]) else row['control'])
             else:
                 if name=='late':
                     targets = {model:key for key,model in LATE.items() if key in row} if row['leg']=='late' else {
@@ -124,7 +126,7 @@ def run(root, before=None):
                     sid = row['signal'+col[-1]] if name=='late' and col!='trade' else common_id
                     key = (model,sid)
                     check(key not in actual, 'duplicate in '+name)
-                    actual[key] = (header,row.get(col))
+                    actual[key] = (header,{'reason':'cash'} if model in row.get('cashSkips',[]) else row.get(col))
     diff = {k for k in expected.keys() | actual.keys() if expected.get(k)!=actual.get(k)}
     if before:
         check(verified_cash==66, 'missing balances')

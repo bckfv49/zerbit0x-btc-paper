@@ -2,10 +2,10 @@
 import {DatabaseSync} from 'node:sqlite'
 import fs from 'node:fs'
 import net from 'node:net'
-import {routes,variants,isV3,ledgerId,project} from './common.mjs'
+import {routes,variants,isV3,ledgerId,project,walletTrade} from './common.mjs'
 import {socketPath} from './decision-feed.mjs'
 import {stats} from './paired-core.mjs'
-import {summarize} from './shadow-rules.mjs'
+import {summarize,lags} from './shadow-rules.mjs'
 
 const dir=process.env.STATE_DIRECTORY,service=process.argv[2]
 if(!dir||!Object.hasOwn(routes,service))throw Error('missing paper ledger or route')
@@ -17,8 +17,35 @@ const meta=JSON.parse(db.prepare('SELECT data FROM meta WHERE id=1').get().data)
 if(!meta.paper||meta.version!==(isV3(model)?3:4))throw Error('wrong paper account')
 const save=db.prepare('UPDATE meta SET data=? WHERE id=1')
 const put=db.prepare('INSERT INTO samples(id,data) VALUES(?,?) ON CONFLICT(id) DO UPDATE SET data=excluded.data')
-const rows=new Map(db.prepare('SELECT id,data FROM samples').all().map(r=>[r.id,JSON.parse(r.data)]))
-const previous=[...rows].filter(([,r])=>!r.commonId&&!r.payouts)
+// The original evidence is retained only in SQLite. Avoid carrying every
+// print, level, mark, oracle report and message through each refresh.
+const get=db.prepare('SELECT data FROM samples WHERE id=?')
+const original=id=>{
+  const record=get.get(id)
+  return record?JSON.parse(record.data):undefined
+}
+function compact(r){
+  const keep={at:r.at,start:r.start,side:r.side,leg:r.leg,payouts:r.payouts,settledMs:r.settledMs}
+  if(isV3(model)){
+    Object.assign(keep,{ask:r.ask?.slice(0,1),bid:r.bid?.slice(0,1),rate:r.rate,order:r.order})
+    for(const k of lags){
+      const tr=r[k]
+      if(tr)keep[k]={fill:tr.fill,ms:tr.ms,reason:tr.reason}
+    }
+  }else{
+    keep.cashSkips=r.cashSkips
+    for(const key of (model==='late'?['trade',...Object.values(variants)]:['trade'])){
+      if(r[key])keep[key]={fill:r[key].fill}
+    }
+  }
+  return keep
+}
+const rows=new Map(),previous=[]
+for(const {id,data} of db.prepare('SELECT id,data FROM samples').iterate()){
+  const r=JSON.parse(data)
+  if(!r.commonId&&!r.payouts)previous.push([id,r])
+  rows.set(id,compact(r))
+}
 let summary,lastClock=0
 const timing=dir+'/timing.csv'
 if(fs.existsSync(timing)){
@@ -34,8 +61,8 @@ function totals(){
   const list=[...rows.values()].sort((a,b)=>a.at-b.at)
   if(isV3(model))return {...summarize(list),combined175:stats(list,175)}
   if(model!=='late')return stats(list,'trade')
-  return Object.fromEntries(Object.values(variants).map(k=>[k,stats(list.filter(r=>r.leg!=='late'||r[k])
-    .map(r=>r.leg==='late'?{...r,trade:r[k]}:r),'trade')]))
+  return Object.fromEntries(Object.entries(variants).map(([name,k])=>[k,stats(list.filter(r=>r.leg!=='late'||r[k])
+    .map(r=>r.leg==='late'?{...r,trade:r[k]}:{...r,trade:walletTrade(r,name,r.trade)}),'trade')]))
 }
 function apply({start,started,paid,status,after,more,rows:changes,clocks}){
   if(started!==meta.started||!Number.isSafeInteger(start)||start%300||
@@ -50,7 +77,7 @@ function apply({start,started,paid,status,after,more,rows:changes,clocks}){
     if(r.start<start||!Number.isSafeInteger(r.rev)||r.rev<=revision||r.rev>after)throw Error('invalid revision')
     revision=r.rev
     const id=ledgerId(model,r)
-    updates.set(id,project(model,r,updates.get(id)??rows.get(id)))
+    updates.set(id,project(model,r,updates.get(id)??original(id)))
   }
   if(!meta.common||after!==meta.common.after||updates.size){
     db.exec('BEGIN IMMEDIATE')
@@ -60,7 +87,7 @@ function apply({start,started,paid,status,after,more,rows:changes,clocks}){
       save.run(JSON.stringify(meta))
       db.exec('COMMIT')
     }catch(error){db.exec('ROLLBACK');throw error}
-    for(const [id,r] of updates)rows.set(id,r)
+    for(const [id,r] of updates)rows.set(id,compact(r))
     if(updates.size)summary=null
   }
   if(more)return

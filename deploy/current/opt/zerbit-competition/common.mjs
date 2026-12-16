@@ -64,6 +64,9 @@ export function openingAt(start,ledgers){
 
 // Per-account cash checks use original starting balances. Only new controls
 // affect the ordinary accounts. The five scenarios retain their own history.
+export function walletTrade(r,id,tr){
+  return r.cashSkips?.includes(id)?{reason:'cash'}:tr
+}
 export class Reserves {
   constructor(opening,keys){
     this.opening=opening
@@ -74,23 +77,34 @@ export class Reserves {
   update(r){
     const changes=[]
     for(const name of r.accounts){
-      for(const k of this.keys)changes.push([name+'/'+k,debit(r,r[k])])
+      for(const k of this.keys)changes.push([name+'/'+k,debit(r,walletTrade(r,name+'/'+k,r[k]))])
       if(!r.commonId)continue
       for(const k of riskKeys(name,r.leg)){
         const ms=k===name?175:Number(k.split(':')[2])
-        changes.push([k,debit(r,ms===175?r.control:r.probes?.[ms])])
+        changes.push([k,debit(r,walletTrade(r,k,ms===175?r.control:r.probes?.[ms]))])
       }
     }
     for(const [k,d] of this.previous.get(r)??[])this.balance[k]+=d
     for(const [k,d] of changes)this.balance[k]=(this.balance[k]??4114)-d
     this.previous.set(r,changes)
   }
-  canPlace(r){
+  // Mark every wallet at decision time, before any fill is observable.
+  // The intent and book evidence are retained even for unfunded accounts.
+  authorize(r){
+    if(!(Number.isFinite(r.reserve)&&r.reserve>0))throw Error('invalid reservation')
+    const misses=[]
     for(const name of r.accounts){
-      for(const k of this.keys)if((this.balance[name+'/'+k]??4114)<r.reserve)return false
-      for(const k of riskKeys(name,r.leg))if(!(this.balance[k]>=r.reserve))return false
+      for(const key of this.keys){
+        const id=name+'/'+key
+        if(!((this.balance[id]??4114)>=r.reserve))misses.push(id)
+      }
+      for(const k of riskKeys(name,r.leg))if(!(this.balance[k]>=r.reserve))misses.push(k)
     }
-    return true
+    if(misses.length)r.cashSkips=misses
+    return misses
+  }
+  canPlace(r){
+    return r.accounts.some(k=>this.balance[k]>=r.reserve)
   }
   resolve(condition,payouts,settledMs){
     const {pending,paid,cash}=this.opening
@@ -110,7 +124,7 @@ export function project(model,r,old){
   if(old&&(!old.commonId||old.condition!==r.condition||old.side!==r.side||
      (r.model!=='extra'&&old.commonId!==r.commonId)))throw Error('refusing ledger collision')
   const {start,sec,side,condition,leg,at,move,spotLag,rate,order,reserve,twap,tradeId,tradeTime,
-         commonId,rev,nex,pricing,payouts,settledMs,control}=r
+         commonId,rev,nex,pricing,payouts,settledMs,control,cashSkips}=r
   const base={start,sec,side,condition,leg,at,move,spotLag,rate,twap,tradeId,tradeTime,
               commonId,rev,nex,pricing,payouts,settledMs}
   if(r.model==='extra'){
@@ -119,13 +133,13 @@ export function project(model,r,old){
     if(![5,6].includes(d))throw Error('unexpected Late size')
     const result={...old,...base,commonId:[start,sec,'extra'].join(':'),gap:r.gap,
       ask:r.initial[0][0],trade:{reason:'shadow'},['gate'+d]:r.gate,
-      ['signal'+d]:commonId,['plain'+d]:control??{pending:true}}
-    if(r.gate==='pass')result['gravia'+d]=result['plain'+d]
+      ['signal'+d]:commonId,['plain'+d]:walletTrade(r,'late'+d,control??{pending:true})}
+    if(r.gate==='pass')result['gravia'+d]=walletTrade(r,'lateGravia'+d,control??{pending:true})
     return result
   }
   if(isV3(model)){
     return {...base,order,reserve,age:nex.age,ask:r.initial.slice(0,3),bid:r.bid,
-      imbalance:r.imbalance,...r.probes,175:control}
+      imbalance:r.imbalance,...Object.fromEntries(Object.entries(r.probes??{}).map(([k,v])=>[k,walletTrade(r,model+':'+leg+':'+k,v)])),175:walletTrade(r,model,control)}
   }
-  return {...base,order,reserve,ask:r.initial[0][0],trade:control}
+  return {...base,order,reserve,ask:r.initial[0][0],cashSkips,trade:model==='late'?control:walletTrade(r,model,control)}
 }
