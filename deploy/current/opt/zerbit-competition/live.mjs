@@ -6,11 +6,9 @@ const relay=process.env.RUNTIME_DIRECTORY==='/run/zerbit-competition'?publish():
 // Public data only. No signing, wallet access or order endpoints.
 import fs from 'node:fs';
 import {probe,stats,maxAge,payout} from './paired-core.mjs';
-import {Books,candle} from './replica-feed.mjs';
-import {failure,Retry} from './nex-book.mjs';
-import {Releases} from './release.mjs';
-const releases=new Releases();
-const retry=new Retry();
+import {candle} from './replica-feed.mjs';
+import {MarketFeeds} from './market-feeds.mjs';
+const feeds=new MarketFeeds({limit:maxAge,relay,fault,onPrint:print,onClose:closeRest,dual:!!relay});
 const dir=process.env.STATE_DIRECTORY;
 if(!dir)throw Error('Missing state directory');
 const now=Date.now,windowAt=t=>Math.floor(t/300000)*300;
@@ -42,8 +40,9 @@ function write(r){
 }
 const save=()=>metaPut.run(JSON.stringify(state));
 const rows=db.prepare('SELECT data FROM samples').all().map(r=>JSON.parse(r.data)).sort((a,b)=>a.at-b.at);
-let spot,market,meta,book,loading=false,resolving=false,lookup=0,resolution=0,statusTime=0;
-let pulse=0,binanceNext=0,marketNext=0,spotRx=0,marketRx=0,binanceOpened=0,marketOpened=0;
+let spot,meta,loading=false,resolving=false,lookup=0,resolution=0,statusTime=0;
+let binanceNext=0,spotRx=0,binanceOpened=0;
+const reference=[];
 const session={started:now(),valid:0,late:0,gaps:0,readySamples:0,samples:0};
 const closes=[];
 const inc=(obj,k)=>obj[k]=(obj[k]??0)+1;
@@ -59,7 +58,7 @@ async function json(url){
 import {pick,lateFill} from './late-rules.mjs'
 import {health,oracleDecision} from './gravia-gate.mjs'
 let anchor=state.anchor,oracle={}
-function lateLevels(side,at){
+function lateLevels(side,at,book){
  return book?.levels(side,at,true)??null
 }
 import {cross,onPrint,scenarios} from './competition.mjs'
@@ -76,7 +75,7 @@ for(const r of rows){
 }
 const channel=feed(rows,opening)
 const clocks={candle:[],fast:[]}
-let fastLag=null,lastSecond=-1,rxLag=null
+let fastLag=null,lastSecond=-1
 const active=new Map()
 const recent=new Map()
 const models=['replica','replicaFast','replicaGravia','v3','v3Fast','v3Gravia','lateControl','late5','late6','lateGravia5','lateGravia6']
@@ -106,8 +105,9 @@ for(const r of rows){
 }
 save()
 let dirty=true,summary,fast,fastRx=0,fastNext=0
-function closeRest(reason){
- for(const [tr,{row}] of active){
+function closeRest(reason,source){
+ for(const [tr,{row,bound}] of active){
+  if(source&&bound!==source)continue
   if(reason==='timeout'&&now()<=tr.until+1000)continue
   tr.resting=false
   tr.endReason=reason
@@ -115,11 +115,12 @@ function closeRest(reason){
   write(row)
  }
 }
-function print(x,at){
+function print(x,at,book){
  if(!active.size)return
  if(!book.synced(at))return
  if(x.event_type!=='last_trade_price'||+x.timestamp>at)return
- for(const [tr,{row,key,seen}] of active){
+ for(const [tr,{row,key,seen,bound}] of active){
+  if(book!==bound)continue
   if(row.condition!==x.market||at>tr.until+1000)continue
   if(onPrint(key,tr,x,meta.tokens[row.side],seen)){
    if(Math.round((50-(tr.fill?.qty??0))*1e6)<10000){active.delete(tr);tr.resting=false;tr.endReason=tr.fill.qty>=50-1e-6?'full':'dust'}
@@ -130,37 +131,37 @@ function print(x,at){
 }
 // Keep the secondary V3 lag studies. The traded 175 ms case is always
 // the same event-time execution as control, including its non-fills.
-function marks(row,tr){
+function marks(row,tr,book){
  if(!tr?.fill)return
  for(const ms of [1000,5000])setTimeout(()=>{
    const t=now(),b=book?.books[row.side]
-   const mid=meta?.condition===row.condition&&book?.ready(t)?(b.bid+b.ask)/2:null
+   const mid=feeds.live(book)&&meta?.condition===row.condition&&book?.ready(t)?(b.bid+b.ask)/2:null
    ;(tr.marks??={})[ms]={ms:t-tr.at,mid,delta:mid==null?null:mid-tr.fill.price}
    write(row)
  },Math.max(0,tr.at+ms-now()))
 }
-function diagnostics(row,instant){
+function diagnostics(row,instant,book){
  const initial=book,broken=initial.broken
  row.probes={0:{...instant,at:row.at,age:row.nex.age,ms:0}}
- marks(row,row.probes[0])
+ marks(row,row.probes[0],book)
  for(const lag of lags){
    if(!lag||lag===175)continue
    function measure(){
      const at=now(),ms=at-row.at
      if(ms<lag)return setTimeout(measure,lag-ms)
-     const levels=book===initial&&book.broken===broken&&windowAt(at)===row.start?book.levels(row.side,at):null
+     const levels=feeds.live(initial)&&book.broken===broken&&windowAt(at)===row.start?book.levels(row.side,at):null
      const execution=row.probes[lag]={at,ms,age:book?.age(at)??null,
        ...(ms>lag+25?{reason:'timer_late'}:probe(levels,row.order,row.rate,row.min))}
-     if(lag===750)marks(row,execution)
+     if(lag===750)marks(row,execution,book)
      write(row)
    }
    setTimeout(measure,Math.max(0,row.at+lag-now()))
  }
 }
-function record(row,levels,instant){
+function record(book,row,levels,instant){
  row.reserve=(row.order.dollars??23)*(1+row.rate)+.0001
  row.initial=levels.slice(0,20)
- row.nex={age:book.age(row.at),...book.cursors[row.side]}
+ row.nex={lane:book.lane,age:book.age(row.at),...book.cursors[row.side]}
  row.accounts=models.filter(m=>includes(row,m))
  if(!reserves.canPlace(row)){inc(state.skips,'cash');return}
  row.commonId=signalId(row)
@@ -169,14 +170,14 @@ function record(row,levels,instant){
    const top=a=>a.slice(0,3).reduce((sum,x)=>sum+x[1],0)
    const buys=top(row.bid),sells=top(row.initial)
    row.imbalance=(buys-sells)/(buys+sells)
-   diagnostics(row,instant)
+   diagnostics(row,instant,book)
  }
  rows.push(row)
  remember(row)
  dirty=true
  row.pricing='nex-event-v1'
  for(const delay of delays){
-  releases.add(book,row.side,row.at,delay,row.model==='extra',result=>{
+  feeds.release(book).add(book,row.side,row.at,delay,row.model==='extra',result=>{
    const {at,observedAt,reason,levels:offers,ahead,age,seq}=result
    row.depth??={}
    row.depth[delay]={at,observedAt,valid:!reason,reason,seq,ahead,age,offers:offers?.slice(0,20)}
@@ -185,9 +186,9 @@ function record(row,levels,instant){
     const tr=row[key]=reason?{reason,at}:cross(row,key,offers,ahead,at)
     if(key==='control'){
       Object.assign(tr,{ms:at-row.at,observedAt,age,seq})
-      if(isV3(row.model))marks(row,tr)
+      if(isV3(row.model))marks(row,tr,book)
     }
-    if(tr.resting)active.set(tr,{row,key,seen:new Set()})
+    if(tr.resting)active.set(tr,{row,key,seen:new Set(),bound:book})
    }
    write(row)
    dirty=true
@@ -196,10 +197,12 @@ function record(row,levels,instant){
  write(row)
 }
 function decide(t,at,prices,isFast,v3Only=false){
- const start=windowAt(at),sec=t/1000-start
+ const start=windowAt(at),sec=t/1000-start,book=feeds.select(at)
  if(start<opening.start||meta?.start!==start||!book||windowAt(t)!==start)return
  const {condition,rate,min}=meta
  const info={start,sec,at,condition,rate,min,spotLag:at-t}
+ // Diagnostic only. Do not mix the USDT proxy with the settlement oracle.
+ if(state.reference?.start===start)info.refGap=prices[6].c-state.reference.c
  if(isFast)Object.assign(info,{tradeId:prices[6].id,tradeTime:t})
  const change=1e4*(prices[6].c/prices[3].c-1)
  const leg=select(sec,change)
@@ -211,7 +214,7 @@ function decide(t,at,prices,isFast,v3Only=false){
    if(!order)continue
    const r={...info,model,leg,side,order,move:change}
    if(model==='v3Gravia'&&oracleDecision(r,instant.fill)!=='pass')continue
-   record(r,levels,instant)
+   record(book,r,levels,instant)
   }
  }
  if(v3Only)return
@@ -227,20 +230,20 @@ function decide(t,at,prices,isFast,v3Only=false){
     const estimate=leg==='big'?{qty:50,cost:23+50*rate*.46*.54}:probe(levels,order,rate,min).fill
     if(!estimate||oracleDecision(r,estimate)!=='pass')continue
    }
-   record(r,levels)
+   record(book,r,levels)
   }
  }
  if(isFast||anchor?.start!==start||history(start,'extra','late').length)return
  const a=pick(sec,prices[6].c,prices[1].c,anchor.c)
  if(!a||rows.some(r=>r.start===start&&r.model==='replica'&&r.sec===sec&&r.side===a.side))return
- const levels=lateLevels(a.side,at)
+ const levels=lateLevels(a.side,at,book)
  if(!lateFill(levels,5,rate,min).fill)return
  for(const dollars of [5,6]){
   const estimate=lateFill(levels,dollars,rate,min).fill
   if(!estimate)continue
   const r={...info,...a,model:'extra',leg:'late',order:{dollars,maxPrice:.05}}
   r.gate=oracleDecision(r,estimate)
-  record(r,levels)
+  record(book,r,levels)
  }
 }
 function connectFast(){
@@ -288,14 +291,6 @@ function summarize(){
 function disconnectSpot(reason){
   const old=spot;spot=null;closes.length=0;binanceNext=now()+1800;old?.close();fault(reason);
 }
-function disconnectBook(reason){
-  relay?.reset();
-  releases.cancel(now());
-  closeRest('disconnect');
-  const old=market,t=now(),healthy=book?.sequenced>0&&t-marketOpened>15000;
-  market=null;book=null;marketNext=t+(reason?retry.delay(healthy):0);
-  old?.close();if(reason)fault(reason);
-}
 function connectSpot(){
   const s=spot=new WebSocket('wss://stream.binance.com:443/ws/btcusdt@kline_1s');
   binanceOpened=now();spotRx=0;
@@ -308,6 +303,11 @@ function connectSpot(){
     const end=closes.at(-1)?.t;
     if(end&&end!==last){
       spotRx=at;
+      if(reference.at(-1)?.t!==end-1000)reference.length=0
+      reference.push(closes.at(-1));if(reference.length>60)reference.shift()
+      if(reference.length===60&&end%300000===0){
+        state.reference={start:end/1000,c:reference.reduce((sum,z)=>sum+z.c,0)/60}
+      }
       if(last&&end-last!==1000)session.gaps++;
       if(at-end>maxAge)session.late++;
 
@@ -319,27 +319,11 @@ function connectSpot(){
     else if(end&&end!==last&&at-end<=maxAge&&closes.length>=4){
       decide(end,at,{3:closes.at(-4),6:closes.at(-1)},false,true)
     }
+    const book=feeds.select(at)??feeds.primary
     if(end&&end!==last)clocks.candle.push([end,at,at-end,book?.age(at)??'',book?.ready(at)?1:0])
     if(end&&end!==last)fs.appendFileSync(dir+'/timing.csv',[end,at,at-end,book?.age(at)??'',book?.ready(at)?1:0].join(',')+'\n');
   };
   s.onclose=s.onerror=()=>{if(s===spot)disconnectSpot('spot_disconnect')};
-}
-let nextResync = 0;
-function connectMarket(){
-  const s=market=new WebSocket('wss://ws-subscriptions-clob.polymarket.com/ws/market');
-  book=new Books(meta,maxAge);marketOpened=now();marketRx=0;
-  s.onopen=()=>{if(s===market)s.send(JSON.stringify({type:'market',assets_ids:meta.tokens,custom_feature_enabled:true}))};
-  s.onmessage=e=>{
-    if(s!==market||e.data==='PONG')return;
-    const at=now();
-    try{
-      const data=JSON.parse(e.data);
-      for(const x of Array.isArray(data)?data:[data]){releases.read(book,x,at);if(book.blocked)closeRest('quarantine');else print(x,at)}
-      marketRx=book.last;rxLag=book.age(at);
-      relay?.push(book,e.data,at);
-    }catch(err){disconnectBook(failure(err))}
-  };
-  s.onclose=s.onerror=()=>{if(s===market)disconnectBook('book_disconnect')};
 }
 async function load(start){
   loading=true;lookup=now()+3500;
@@ -397,8 +381,9 @@ function report(t){
     dirty=false;
   }
   try{oracle=health(t)}catch{oracle={readable:false}}
-  const status={common:{start:opening.start,after:revision},fastLag,rxAt:marketRx,rxLag,subscribers:relay?.count(),pricing:'nex-event-v1',releases:releases.counts,nex:book?.health()??null,fastRx,oracle,anchor,lateCount:rows.filter(r=>r.model==='extra').length,paper:true,time:t,started:state.started,ends:null,market:meta?.start,
-   rate:meta?.rate,ready:book?.ready(t)??false,age:book?.age(t),session,spotRx,
+  const selected=feeds.select(t),book=selected??feeds.primary;
+  const status={channels:feeds.describe(t),common:{start:opening.start,after:revision},fastLag,rxAt:book?.last??0,rxLag:book?.age(t)??null,subscribers:relay?.count(),pricing:'nex-event-v1',releases:feeds.counts,nex:book?.health()??null,fastRx,oracle,anchor,lateCount:rows.filter(r=>r.model==='extra').length,paper:true,time:t,started:state.started,ends:null,market:meta?.start,
+   rate:meta?.rate,ready:selected?.ready(t)??false,age:book?.age(t),session,spotRx,
    spotLag:spotRx&&closes.length?spotRx-closes.at(-1).t:null,changes:book?.changes,
    blocked:book?.blocked??null,quarantines:book?.broken,recoveries:book?.recovered??0,
    rows:rows.length,skips:state.skips,faults:state.faults,summary}
@@ -412,27 +397,22 @@ function tick(){
   if(active.size)closeRest('timeout');
   if(t>resolution&&!resolving){resolution=t+20000;void settle()}
   {
-    session.samples++;if(book?.ready(t))session.readySamples++;
-    if(meta&&meta.start!==start){disconnectBook();meta=null}
+    if(meta&&meta.start!==start){
+      feeds.close();meta=null
+      // History for decision frequency is needed only within the current window.
+      recent.clear()
+    }
     if(!meta&&!loading&&t>=lookup)void load(start);
-    if(meta&&!market&&t>=marketNext)connectMarket();
+    feeds.tick(meta,t,active.size>0);
+    session.samples++;if(feeds.select(t)?.ready(t))session.readySamples++;
     if(!fast&&t>=fastNext)connectFast();
     if(fast&&t-fastRx>10000){const old=fast;fast=null;old.close();fault('fast_stale')}
     if(!spot&&t>=binanceNext)connectSpot();
     if(spot&&t-(spotRx||binanceOpened)>10000)disconnectSpot('spot_stale');
-    // A connected socket can still deliver obsolete quotes for seconds.
-    if (book?.staleSince && t - book.staleSince > 1500 && t >= nextResync && book.age(t) > maxAge) {
-      nextResync = t + 8000 + Math.floor(Math.random()*2000);
-      disconnectBook('nex_backlog');
-    }
-    if(market&&t-(marketRx||marketOpened)>12000)disconnectBook('book_idle');
-
-    if(book?.blocked&&t-book.blocked>3000)disconnectBook('resync_timeout');
-    if(t>pulse&&market?.readyState===1){pulse=t+8000;market.send('PING')}
   }
   if(t>statusTime&&(t>statusTime+2000||!rows.length||t-rows.at(-1).at>850)){statusTime=t+5000;report(t)}
 }
-process.on('SIGTERM',()=>{releases.cancel(now(),'shutdown');closeRest('shutdown');save();report(now());channel.close();process.exit(0)});
+process.on('SIGTERM',()=>{feeds.close('shutdown');closeRest('shutdown');save();report(now());channel.close();process.exit(0)});
 tick();setInterval(tick,250);
 
 

@@ -2,6 +2,14 @@ from coverage import coverage, save_coverage, cache
 from legacy import load_legacy, RESUMED
 import json,sqlite3,time,collections
 accounts={}
+# These are derived comparisons only. A simulation failure must never
+# interrupt ingestion or suppress the original account histories.
+try:
+ from guard import START, derive
+except Exception:
+ START,derive=10**14,None
+journals={}
+
 paired=collections.defaultdict(dict)
 starts={}
 names=dict(zip('replica replicaFast replicaGravia v3 v3Fast v3Gravia lateControl late5 late6 lateGravia5 lateGravia6'.split(),['Replica','Replica Fast','Replica + Gravia','V3','V3 Fast','V3 + Gravia','Late Control','Late $5','Late $6','Late $5 + Gravia','Late $6 + Gravia']))
@@ -17,10 +25,14 @@ def read(m,variants,db='paper'):
   accounts[name]=dict(**info,attempts=0,pending=0,open=0,points=[],time=status['time'],started=status.get('models',{}).get(db,{}).get('started',status.get('started')),source=status.get('transport'),lag=status.get('rxLag'),age=status.get('age'),ready=status.get('ready'),rx=status.get('rxAt'),backlog=status.get('faults',{}).get('nex_backlog',0))
  scenes=['control','queue','half','thin','slowHalf']
  if m=='competition':
+  journals.clear()
+  journals.update({name:[] for name in names.values()})
   for k in names:
    for s in scenes:init(s+'|'+names[k])
  else:
-  for name in variants:init(name)
+  for name in variants:
+   init(name)
+   if name not in names.values():journals[name]=[]
  test=m in ('replica','fast-replica','latency-v3','fast-v3','gravia-replica','gravia-v3')
  if test:
   base=next(iter(variants))
@@ -28,6 +40,16 @@ def read(m,variants,db='paper'):
   init(filtered)
  for data, in con.execute('select data from samples'):
   r=json.loads(data)
+  if r['start']>=START:
+   if m=='competition':
+    # One and the same decision, depth proof and fill as normal vs control.
+    row={k:r[k] for k in ('leg','order','rate','start','at','side','settledMs','payouts','control','refGap') if k in r}
+    if r['model'].startswith('v3'):
+     row['initial']=r.get('initial')
+     row['depth']={'175':(r.get('depth') or {}).get('175')}
+    for k in r['accounts']:journals[names[k]].append((row,'control'))
+   elif m in ('down','vega-paper','replica-twap'):
+    for name,key in variants.items():journals[name].append((r,key))
   if m=='competition':pairs=((s+'|'+names[k],s) for k in r['accounts'] for s in scenes)
   else:
    pairs=list(variants.items())
@@ -96,4 +118,11 @@ except FileNotFoundError: pass
 experiments,missing=load_legacy(coverage,cache.setdefault('legacy_journals',{}))
 accounts.update(experiments)
 save_coverage()
-print(json.dumps(dict(now=int(time.time()),accounts=accounts,legacyErrors=missing,resumed=RESUMED,common=common),separators=(',',':'),allow_nan=False))
+shadowError=False
+try:
+ accounts.update(derive(accounts,journals,int(time.time()*1000)))
+except Exception as error:
+ import sys
+ print('shadow comparisons unavailable',type(error).__name__,file=sys.stderr)
+ shadowError=True
+print(json.dumps(dict(now=int(time.time()),accounts=accounts,legacyErrors=missing,shadowError=shadowError,resumed=RESUMED,common=common),separators=(',',':'),allow_nan=False))

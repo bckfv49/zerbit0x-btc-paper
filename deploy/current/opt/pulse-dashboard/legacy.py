@@ -33,10 +33,24 @@ def journal_points(path, wallet):
     points, gaps = [], []
     serial = realized = total = 0
     stopped = first = None
+    age_check = path.parent.name == 'zerbit-taker-latency-750'
+    pending_delays, samples, ages = {}, {}, []
     with path.open('rb') as f:
         for line in f:
             if not line.endswith(b'\n'):
                 break  # concurrent append, reconcile the committed prefix below
+            if age_check and b'"type":"price_probe"' in line:
+                probe = json.loads(line)
+                if probe.get('disposition') == 'filled' and probe.get('variantDelayMs') == 750:
+                    ref = (probe.get('market'), probe.get('decisionAt'))
+                    delay = pending_delays.pop(ref, None)
+                    age = (probe.get('after750ms') or {}).get('bookAgeMs')
+                    if (isinstance(age, (int,float)) and isinstance(delay, (int,float))
+                            and 0 <= age < math.inf and 0 <= delay < math.inf):
+                        point = samples.setdefault(ref[0],[0,0])
+                        point[0] += int(age > delay)
+                        point[1] += 1
+                continue
             if not any(marker in line for marker in (
                 b'"type":"fill"', b'"type":"settled"', b'"type":"started"', b'"type":"completed"'
             )):
@@ -57,6 +71,10 @@ def journal_points(path, wallet):
                 check(row['seq'] == serial and market.startswith('btc-updown-5m-'))
                 if event == 'fill':
                     total += 1
+                    if age_check:
+                        timing = row.get('timing') or {}
+                        if timing.get('decisionAt'):
+                            pending_delays[market,timing['decisionAt']] = timing.get('decisionToEvaluationMs')
                     pending[market] += 1
                 else:
                     n = pending.pop(market, 0)
@@ -64,11 +82,14 @@ def journal_points(path, wallet):
                     pnl = round(row['pnl'] * 1_000_000)
                     realized += pnl
                     check(realized == round(row['realizedPnl'] * 1_000_000))
+                    if age_check:
+                        old, measured = samples.pop(market, (0,0))
+                        ages.append([int(market.rsplit('-', 1)[1])+300,old,measured,n])
                     points.append([int(market.rsplit('-', 1)[1])+300, pnl/1_000_000, n])
     check(serial == wallet['serial'] and realized == wallet['realized'])
     check(total == wallet['fillCount'] and len(points) == wallet['marketsSettled'])
     check(set(pending) == {p['slug'] for p in wallet['positions'].values()})
-    return dict(points=sorted(points), pending=sum(pending.values()), breaks=gaps, first=first)
+    return dict(points=sorted(points), pending=sum(pending.values()), breaks=gaps, first=first, ages=ages)
 
 def read_single(path, state, memo):
     status = json.loads((path/'status.json').read_bytes())
@@ -77,7 +98,7 @@ def read_single(path, state, memo):
     opened = sum(p['cost'] for p in wallet['positions'].values())
     check(wallet['cash']+opened == wallet['startCash']+wallet['realized'])
     journal = path/'journal.jsonl'
-    key = [journal.stat().st_ino, wallet['startedAt'], wallet['serial'], wallet['phase'],
+    key = [2, journal.stat().st_ino, wallet['startedAt'], wallet['serial'], wallet['phase'],
            wallet['realized'], wallet['fillCount'], wallet['marketsSettled']]
     name = path.name
     if memo.get(name,{}).get('key') != key:
@@ -87,7 +108,7 @@ def read_single(path, state, memo):
     ready = bool(status.get('bookAvailable'))
     meta = state(name[7:], dict(time=seen, ready=ready))
     meta['gaps'] = series['breaks'] + meta['gaps']
-    return dict(**meta, points=series['points'], pending=series['pending'], open=opened/1e6,
+    return dict(**meta, points=series['points'], quoteChecks=series.get('ages',[]), pending=series['pending'], open=opened/1e6,
                 started=max(wallet['startedAt'],(series['first'] or 0)*1000), time=seen,
                 ready=ready, attempts=wallet['attempts'])
 
