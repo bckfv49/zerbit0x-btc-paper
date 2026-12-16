@@ -1,6 +1,8 @@
 // Each websocket owns a separate snapshot, cursor pair, execution clock and prints.
 // Only the decision may choose a lane. No fill can switch to a better price later.
-import {Books,Retry,failure} from './nex-book.mjs'
+import {Books as Reference,Retry,failure} from './nex-book.mjs'
+import {upgradeBooks} from '../pulse-book/engine.mjs'
+const Books=upgradeBooks(Reference)
 import {Releases} from './release.mjs'
 const URL='wss://ws-subscriptions-clob.polymarket.com/ws/market'
 const usable=(b,t)=>b?.synced(t)&&!!b.cursors[0]&&!!b.cursors[1]
@@ -18,15 +20,17 @@ function compareUsable(a,b,t){
   const x=a.cursors[0],y=b.cursors[0]
   if(x.epoch!==y.epoch)return null
   if(x.seq!==y.seq)return x.seq>y.seq?a:b
-  if(a.books.some((v,i)=>v.bid!==b.books[i].bid||v.ask!==b.books[i].ask||
+  if(a.core&&b.core){
+    if(!a.core.sameDepth(b.core))return null
+  }else if(a.books.some((v,i)=>v.bid!==b.books[i].bid||v.ask!==b.books[i].ask||
     !equalLevels(v.BUY,b.books[i].BUY)||!equalLevels(v.SELL,b.books[i].SELL)))return null
   return a.age(t)<=b.age(t)?a:b
 }
 export class MarketFeeds {
-  constructor({limit,relay,fault,onPrint,onClose,dual=true,guard=null}){
-    Object.assign(this,{limit,relay,fault,onPrint,onClose,dual})
+  constructor({limit,relay,fault,onPrint,onClose,dual=true,guard=null,printsOnly=false}){
+    Object.assign(this,{limit,relay,fault,onPrint,onClose,dual,printsOnly})
     this.lanes=[0,1].map(id=>({id,release:new Releases(guard),retry:new Retry(),next:0,backlog:0,ping:0,opens:0}))
-    this.health={checks:0,primaryReady:0,backupReady:0,backupOnly:0,selectedBackup:0,conflicts:0}
+    this.health={checks:0,primaryReady:0,backupReady:0,backupOnly:0,selectedBackup:0,conflicts:0,bothConnected:0}
   }
   get primary(){return this.lanes[0].book}
   select(t){
@@ -56,14 +60,17 @@ export class MarketFeeds {
     if(this.relayBook===b){this.relay?.reset();this.relayBook=null}
     l.release.cancel(Date.now(),reason==='shutdown'?'shutdown':'disconnect')
     this.onClose(reason==='shutdown'?'shutdown':'disconnect',b)
-    const healthy=b.sequenced>0&&Date.now()-l.opened>15000
+    // A voluntary backlog reset already has an 8-10 s per-lane cooldown.
+    // Once we saw sequenced data, do not add up to 8 s of connection
+    // failure backoff to it. Keep exponential retries for actual errors.
+    const healthy=b.sequenced>0&&(reason==='nex_backlog'||Date.now()-l.opened>15000)
     l.socket=null;l.book=null;l.next=reason?Date.now()+l.retry.delay(healthy):0
     old.close()
     if(reason&&reason!=='shutdown')this.fault((l.id?'backup_':'')+reason)
   }
   close(reason){
     for(const l of this.lanes){this.disconnect(l,reason);l.next=0;l.backlog=0;l.retry=new Retry()}
-    this.comparison=null;this.meta=null;this.staleAt=null;this.healthyAt=null
+    this.comparison=null;this.meta=null;this.standbyAt=null;this.nextReset=0
   }
   connect(l,meta,t){
     const s=l.socket=new WebSocket(URL)
@@ -74,20 +81,33 @@ export class MarketFeeds {
     s.onmessage=e=>{
       if(s!==l.socket||e.data==='PONG')return
       const at=Date.now()
-      let messages
+      // A pending order must freeze depth BEFORE the next exchange update.
+      // Only a single matching non-trade event may bypass parsed callbacks.
+      let handled
       try{
-        const data=JSON.parse(e.data)
-        messages=Array.isArray(data)?data:[data]
-      }catch{return this.disconnect(l,'bad_book')}
-      for(const x of messages){
-        try{l.release.read(b,x,at)}
-        catch(err){
-          // Do not turn storage failures into a silent reconnect.
-          if(!b.failed)throw err
-          return this.disconnect(l,failure(err))
-        }
+        handled=this.printsOnly&&l.release.ingest(b,e.data,at)
+      }catch(err){
+        if(!b.failed)throw err
+        return this.disconnect(l,failure(err))
+      }
+      if(handled){
         if(b.blocked)this.onClose('quarantine',b)
-        else this.onPrint(x,at,b)
+      }else{
+        let messages
+        try{
+          const data=JSON.parse(e.data)
+          messages=Array.isArray(data)?data:[data]
+        }catch{return this.disconnect(l,'bad_book')}
+        for(const x of messages){
+          try{l.release.read(b,x,at)}
+          catch(err){
+            // Do not turn storage failures into a silent reconnect.
+            if(!b.failed)throw err
+            return this.disconnect(l,failure(err))
+          }
+          if(b.blocked)this.onClose('quarantine',b)
+          else this.onPrint(x,at,b)
+        }
       }
       // Relay one contiguous stream. On a failover force a fresh snapshot,
       // never splice updates from both sockets into the same client book.
@@ -98,23 +118,20 @@ export class MarketFeeds {
     }
     s.onclose=s.onerror=()=>{if(s===l.socket)this.disconnect(l,'book_disconnect')}
   }
-  tick(meta,t,busy){
+  tick(meta,t){
     if(!meta)return
     if(this.meta&&this.meta!==meta)this.close()
     this.meta=meta
     const [a,b]=this.lanes
-    const primaryOK=usable(a.book,t)
-    if(primaryOK)this.staleAt=null
-    else this.staleAt??=t
-    // Open the second public subscription only on sustained trouble.
-    if(!primaryOK)this.healthyAt=null
-    else this.healthyAt??=t
-    if(b.socket&&this.healthyAt!=null&&t-this.healthyAt>30000&&!busy&&b.release.pending.size===0)this.disconnect(b)
+    // Keep both streams open. Stagger the initial handshakes by one tick.
+    this.standbyAt??=t+250
     for(const l of this.lanes){
-      if(!l.socket&&t>=l.next&&(!l.id||(this.dual&&this.staleAt!=null&&t-this.staleAt>=750)))this.connect(l,meta,t)
+      if(!l.socket&&t>=l.next&&(!l.id||(this.dual&&t>=this.standbyAt)))this.connect(l,meta,t)
       if(!l.socket)continue
       const w=l.book
-      if(w.staleSince&&t-w.staleSince>1500&&t>=l.backlog&&w.age(t)>this.limit){
+      if(w.staleSince&&t-w.staleSince>1500&&t>=l.backlog&&w.age(t)>this.limit&&t>=(this.nextReset??0)){
+        // Stagger voluntary backlog resets, never defer a sequence-gap reset.
+        this.nextReset=t+750
         l.backlog=t+8000+Math.floor(Math.random()*2000)
         this.disconnect(l,'nex_backlog');continue
       }
@@ -131,6 +148,7 @@ export class MarketFeeds {
     }
     const ok=usable(a.book,t)&&a.book.ready(t),bk=usable(b.book,t)&&b.book.ready(t)
     h.checks++
+    if(a.socket?.readyState===1&&b.socket?.readyState===1)h.bothConnected++
     if(ok)h.primaryReady++
     if(bk)h.backupReady++
     if(bk&&!ok)h.backupOnly++

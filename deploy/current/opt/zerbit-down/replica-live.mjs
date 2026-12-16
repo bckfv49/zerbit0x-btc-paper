@@ -1,3 +1,5 @@
+import {upgradeBooks,counters} from '../pulse-book/engine.mjs'
+const ActiveBooks=upgradeBooks(Books)
 import {Releases} from '../zerbit-competition/release.mjs'
 import {prepare,execute} from '../zerbit-competition/single-release.mjs'
 import {MarketGate} from '../zerbit-competition/market-gate.mjs'
@@ -131,17 +133,21 @@ function connectSpot(){
 let nextResync = 0;
 function connectMarket(){
   const s=market=follow(meta,'wss://ws-subscriptions-clob.polymarket.com/ws/market');
-  book=new Books(meta,maxAge);marketOpened=now();marketRx=0;
+  book=new ActiveBooks(meta,maxAge);marketOpened=now();marketRx=0;
   s.onopen=()=>{if(s===market)s.send(JSON.stringify({type:'market',assets_ids:meta.tokens,custom_feature_enabled:true}))};
   s.onmessage=e=>{
     if(s!==market||e.data==='PONG')return;
     const at=now();
     try{
-      const data=JSON.parse(e.data);
-      for(const x of Array.isArray(data)?data:[data]){
-        releases.read(book,x,at);
+      if(!releases.pending.size&&book.ingest?.(e.data,at)){
         if(book.blocked){closeRest('quarantine')}
-        else if(!gate.blocked(at))print(x,at);
+      }else{
+        const data=JSON.parse(e.data);
+        for(const x of Array.isArray(data)?data:[data]){
+          releases.read(book,x,at);
+          if(book.blocked){closeRest('quarantine')}
+          else if(!gate.blocked(at))print(x,at);
+        }
       }
       marketRx=book.last;
     }catch(err){if(!(err instanceof SyntaxError)&&!book?.failed)throw err;disconnectBook(failure(err))}
@@ -202,7 +208,7 @@ function report(t){
     summary=current();
     dirty=false;
   }
-  store('status',{model:state.model,marketGate:gate.report(t),pricing:"nex-event-v2",releases:releases.counts,transport:market?.source,nex:book?.health()??null,twap:health(t),paper:true,time:t,started:state.started,ends:null,market:meta?.start,
+  store('status',{native:{...counters},model:state.model,marketGate:gate.report(t),pricing:"nex-event-v2",releases:releases.counts,transport:market?.source,nex:book?.health()??null,twap:health(t),paper:true,time:t,started:state.started,ends:null,market:meta?.start,
    rate:meta?.rate,ready:book?.ready(t)??false,age:book?.age(t),session,spotRx,
    spotLag:spotRx&&closes.length?spotRx-closes.at(-1).t:null,changes:book?.changes,
    blocked:book?.blocked??null,quarantines:book?.broken,recoveries:book?.recovered??0,

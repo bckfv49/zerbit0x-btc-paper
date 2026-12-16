@@ -5,6 +5,13 @@ export class Releases {
   constructor(guard=null){this.guard=guard}
   pending=new Set()
   counts={priced:0,skipped:0}
+  ingest(b,raw,rx){
+    if(!this.pending.size)return b.ingest?.(raw,rx)
+    if(!b.ingestThrough)return 0
+    let through=Infinity
+    for(const job of this.pending)through=Math.min(through,job.target)
+    return b.ingestThrough(raw,rx,through)
+  }
   add(book,side,at,delay,oneSided,done,commit){
     const job={book,side,at,target:at+delay,oneSided,done,commit,broken:book.broken}
     this.pending.add(job)
@@ -38,7 +45,7 @@ export class Releases {
     if(!cursor||target-age<at)return {reason:'pre_signal_book'}
     const levels=b.levels(side,target,oneSided)
     if(!levels)return {reason:'no_book'}
-    return {levels,age,ahead:b.books[side].BUY.get(.46)??0,...cursor}
+    return {levels,age,ahead:b.core?.bidSize(side,.46)??b.books[side].BUY.get(.46)??0,...cursor}
   }
   read(b,x,rx){
     if(!this.pending.size||x.market!==b.meta.condition||

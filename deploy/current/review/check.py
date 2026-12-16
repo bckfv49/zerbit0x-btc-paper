@@ -27,7 +27,8 @@ for path in sorted((root / 'opt').rglob('*')):
 tests.append(root / 'review' / 'gravia-test.mjs')
 tests.append(root / 'review' / 'common-engine-test.mjs')
 tests.append(root / 'review' / 'check-feeds.mjs')
-if len(tests) != 16:
+tests.append(root / 'review' / 'rust-parity.mjs')
+if len(tests) != 17:
     raise ValueError(f'Unexpected test inventory: {len(tests)+2}')
 for test in tests:
     subprocess.run(['node', test.name], cwd=test.parent, check=True, timeout=30)

@@ -2,9 +2,16 @@
 // Share the validated NEX reader, not the trading state or the network socket.
 import {Books} from '../zerbit-competition/nex-book.mjs'
 
+import {upgradeBooks} from '../pulse-book/engine.mjs'
+const ActiveBooks=upgradeBooks(Books)
+
 export function startPair(m){
-  m.depth=new Books(m,4500)
-  m.books=[{ready:false},{ready:false}]
+  m.depth=new ActiveBooks(m,4500,m.start*1000-300000)
+  const d=m.depth
+  m.books=[0,1].map(i=>({ready:false,
+    get bids(){return d.books[i]?.BUY},
+    get asks(){return d.books[i]?.SELL}
+  }))
   // A known gap stays latched across retries until a coherent pair arrives.
 }
 export function invalidate(m){
@@ -18,6 +25,18 @@ export function applyDepth(m,o,t){
     invalidate(m)
     throw error
   }
+  return sync(m,d,t,prior)
+}
+// Only used for a single matching book/delta. Other frame shapes and events
+// still go through the original handler, including its timestamp guard.
+export function rawDepth(m,raw,t){
+  const d=m.depth,prior=d.snapshots
+  try{
+    if(!d.ingest?.(raw,t))return null
+  }catch(error){invalidate(m);throw error}
+  return sync(m,d,t,prior)
+}
+function sync(m,d,t,prior){
   const ok=!!d.cursors[0]&&!!d.cursors[1]&&d.synced(t)
   for(let i=0;i<2;i++){
     const current=d.books[i],out=m.books[i]
@@ -25,8 +44,6 @@ export function applyDepth(m,o,t){
     if(!current)continue
     out.event=current.t
     out.recv=current.rx
-    out.bids=current.BUY
-    out.asks=current.SELL
     out.bid=current.bid
     out.ask=current.ask
   }

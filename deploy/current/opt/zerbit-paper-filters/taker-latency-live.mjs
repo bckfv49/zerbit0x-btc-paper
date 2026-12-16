@@ -1,4 +1,5 @@
-import {startPair,invalidate,applyDepth,canQuote} from './book-pair.mjs';
+import {counters} from '../pulse-book/engine.mjs'
+import {startPair,invalidate,applyDepth,rawDepth,canQuote} from './book-pair.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
 import assert from 'node:assert/strict';
@@ -203,7 +204,15 @@ function startBook(m){
       if(filtered&&pingAt!=null)addLatency(wallet.latency,'polymarketWebSocketPingRtt',performance.now()-pingAt);
       pingAt=null;return;
     }
-    try {const data=JSON.parse(e.data);for(const row of Array.isArray(data)?data:[data])onBookPayload(m,row);}
+    try {
+      const t=now(),snapshots=rawDepth(m,e.data,t);
+      if(snapshots!==null){
+        observedFrames++;observedBooks+=snapshots;
+      }else{
+        const data=JSON.parse(e.data);
+        for(const row of Array.isArray(data)?data:[data])onBookPayload(m,row);
+      }
+    }
     catch(error){
       if(!m.depth.failed&&!(error instanceof SyntaxError))throw error;
       invalidate(m);restData=null;ws.close();
@@ -393,7 +402,7 @@ async function consider(m,t){
 
 function writeStatus(t){
   const q=current&&quote(current);
-  persist(statusPath,{mode,version,phase:wallet.phase,startedAt:utc(wallet.startedAt),endsAt:Number.isFinite(wallet.endsAt)?utc(wallet.endsAt):null,lastUpdated:utc(t),
+  persist(statusPath,{native:{...counters},mode,version,phase:wallet.phase,startedAt:utc(wallet.startedAt),endsAt:Number.isFinite(wallet.endsAt)?utc(wallet.endsAt):null,lastUpdated:utc(t),
     virtualStartingCash:unmicro(wallet.startCash),virtualCash:unmicro(wallet.cash),realizedPnl:unmicro(wallet.realized),maxRealizedDrawdown:unmicro(wallet.drawdown),
     fees:unmicro(wallet.fees),filled:wallet.fillCount,settled:wallet.marketsSettled,wins:wallet.wins,kindFills:wallet.kindFills,
     marketsSeenThisProcess:seenMarkets,framesThisProcess:observedFrames,fullBookSnapshotsThisProcess:observedBooks,

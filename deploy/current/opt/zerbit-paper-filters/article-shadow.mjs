@@ -1,4 +1,5 @@
-import {startPair,invalidate,applyDepth,canQuote} from './book-pair.mjs';
+import {counters} from '../pulse-book/engine.mjs'
+import {startPair,invalidate,applyDepth,rawDepth,canQuote} from './book-pair.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
 import assert from 'node:assert/strict';
@@ -209,14 +210,15 @@ function onBookPayload(m,o){
   if(o.event_type==='book'||o.event_type==='price_change'){
     observedBooks+=applyDepth(m,o,t);
   }else if(o.event_type==='last_trade_price')onTrade(m,o,t);
-  if(o.event_type==='book'||o.event_type==='price_change'){
+  if(o.event_type==='book'||o.event_type==='price_change')afterDepth(m,t);
+}
+function afterDepth(m,t){
     m.lastData=t;
     if(m.books.every(b=>b.ready)){
       if(m.invalidSince)m.recovered=(m.recovered??0)+1;
       m.invalidSince=0;
     }else m.invalidSince||=t;
     considerCancel(m,t);
-  }
 }
 function startBook(m){
   if(shuttingDown||current!==m||bookSocket||m.endMs<=now())return;
@@ -233,7 +235,16 @@ function startBook(m){
       if(pingAt!=null)latestPing={at:now(),ms:performance.now()-pingAt};
       pingAt=null;return;
     }
-    try {const data=JSON.parse(e.data);for(const row of Array.isArray(data)?data:[data])onBookPayload(m,row);}
+    try {
+      const t=now(),snapshots=rawDepth(m,e.data,t);
+      if(snapshots!==null){
+        observedFrames++;observedBooks+=snapshots;
+        afterDepth(m,t);
+      }else{
+        const data=JSON.parse(e.data);
+        for(const row of Array.isArray(data)?data:[data])onBookPayload(m,row);
+      }
+    }
     catch(error){
       if(!m.depth.failed&&!(error instanceof SyntaxError))throw error;
       invalidate(m);restData=null;ws.close();
@@ -424,7 +435,7 @@ async function consider(m,t){
 
 function writeStatus(t){
   const q=current&&quote(current);
-  persist(statusPath,{mode,version,wsRevision:2,recovered:current?.recovered??0,phase:wallet.phase,startedAt:utc(wallet.startedAt),endsAt:Number.isFinite(wallet.endsAt)?utc(wallet.endsAt):null,lastUpdated:utc(t),
+  persist(statusPath,{native:{...counters},mode,version,wsRevision:2,recovered:current?.recovered??0,phase:wallet.phase,startedAt:utc(wallet.startedAt),endsAt:Number.isFinite(wallet.endsAt)?utc(wallet.endsAt):null,lastUpdated:utc(t),
     virtualStartingCash:unmicro(wallet.startCash),virtualCash:unmicro(wallet.cash),realizedPnl:unmicro(wallet.realized),maxRealizedDrawdown:unmicro(wallet.drawdown),
     fees:unmicro(wallet.fees),filled:wallet.fillCount,settled:wallet.marketsSettled,wins:wallet.wins,kindFills:wallet.kindFills,
     marketsSeenThisProcess:seenMarkets,framesThisProcess:observedFrames,fullBookSnapshotsThisProcess:observedBooks,

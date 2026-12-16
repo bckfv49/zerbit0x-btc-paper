@@ -19,7 +19,7 @@ const [a]=sockets
 snap(a,2);pool.tick(meta,now,false)
 assert.equal(pool.select(now).lane,0)
 now+=501;pool.tick(meta,now,false);assert.equal(pool.select(now),null)
-now+=749;pool.tick(meta,now,false);assert.equal(sockets.length,1)
+now+=749;pool.tick(meta,now,false);assert.equal(sockets.length,2)
 now+=1;pool.tick(meta,now,false)
 const b=sockets[1]
 snap(b,12)
@@ -48,7 +48,7 @@ assert.deepEqual(stopped,[['disconnect',1]])
 assert.equal(selectBook(null,null,now),null)
 pool.close()
 assert.equal(pool.select(now),null)
-assert.equal(pool.staleAt,null)
+assert.equal(pool.standbyAt,null)
 assert.equal(pool.health.conflicts,0)
 assert.deepEqual(pool.counts,{priced:1,skipped:1})
 pool.tick({...meta},now,false)
@@ -103,4 +103,107 @@ import {Releases} from '../opt/zerbit-competition/release.mjs'
  jobs.finish(job,now+602,null,'watermark_timeout')
  assert.deepEqual(log,[[1,'watermark_timeout'],'saved first'])
  console.log('Same-event ledger writes, disconnects, idempotent timeouts OK')
+}
+
+// The new market must never send a print or a relay event before activation.
+import {BookRotation} from '../opt/zerbit-competition/book-rotation.mjs'
+{
+ const boundary=1797445200, base=boundary*1000
+ const prev={start:boundary-300,condition:'previous',tokens:['x','y']}
+ const next={start:boundary,condition:'next',tokens:['A','B'],min:5,rate:.05}
+ const routed=[],callbacks=[]
+ const opt={limit:500,dual:true,fault:x=>errors.push(x),
+   onPrint:(x,t,b)=>callbacks.push(b.meta.condition),onClose:()=>{},
+   relay:{push:b=>routed.push(b.meta.condition),reset:()=>{}}}
+ const current=new MarketFeeds(opt)
+ const rot=new BookRotation(opt,async()=>next)
+ function fresh(l,m,seq){
+   l.socket.emit(...m.tokens.map((asset_id,i)=>({event_type:'book',market:m.condition,asset_id,
+    epoch:'epoch',seq,timestamp:now,bids:[{price:.45,size:10}],asks:[{price:.55,size:10}]})))
+ }
+ now=base-55000;current.tick(prev,now)
+ assert(!current.lanes[1].socket)
+ now+=250;current.tick(prev,now)
+ const first=current.lanes[1].socket
+ for(let i=1;i<=38;i++){
+   now+=1000
+   current.lanes.forEach(l=>fresh(l,prev,i));current.tick(prev,now)
+   assert.equal(current.lanes[1].socket,first)
+   rot.tick(prev,now)
+ }
+ assert.equal(rot.stage,undefined)
+ now=base-15000;rot.tick(prev,now);await Promise.resolve()
+ now+=250;rot.tick(prev,now)
+ now+=250;rot.tick(prev,now)
+ const candidate=rot.stage.feeds
+ const warm=candidate.lanes.map(l=>l.socket)
+ assert(warm.every(Boolean))
+ now=base-30
+ candidate.lanes.forEach(l=>fresh(l,next,8))
+ assert(candidate.select(now).ready(now))
+ assert(!routed.includes('next')&&!callbacks.includes('next'))
+ const old=current.lanes[0].socket
+ current.close()
+ now=base+40;rot.tick(null,now)
+ const live=rot.activate(current,{...next,tokens:[...next.tokens]},now)
+ assert.equal(live,candidate)
+ live.tick(live.meta,now)
+ assert.deepEqual(live.lanes.map(l=>l.socket),warm)
+ assert.equal(rot.stats.readyAtSwap,1)
+ assert.equal(live.select(now).meta.condition,'next')
+ fresh(live.lanes[0],next,9)
+ assert.equal(routed.at(-1),'next');assert.equal(callbacks.at(-1),'next')
+ const N=callbacks.length
+ old.emit({event_type:'last_trade_price',market:'previous'})
+ assert.equal(callbacks.length,N)
+ now+=510
+ assert.equal(live.select(now),null)
+ live.close()
+ // Any mismatch discards both sockets. A late HTTP callback cannot reopen them.
+ now=base-11000;rot.tick(prev,now);await Promise.resolve()
+ rot.tick(prev,now);const staged=rot.stage.feeds.lanes[0].socket
+ now=base
+ assert.equal(rot.activate(current,{...next,rate:.07},now),current)
+ assert.equal(staged.readyState,3);assert.equal(rot.stats.mismatch,1)
+ now=base-11000;rot.tick(prev,now);rot.discard();await Promise.resolve()
+ assert.equal(rot.stage,null)
+ now=base-9000;rot.tick(prev,now);now=base+10;await Promise.resolve()
+ assert(!rot.stage.feeds);assert.equal(rot.activate(current,next,now),current)
+ const bad=new BookRotation(opt,async()=>{throw Error('offline')})
+ now=base-13000;bad.tick(prev,now);await Promise.resolve()
+ assert.equal(bad.stats.failed,1)
+ now=base;assert.equal(bad.activate(current,next,now),current)
+ // While both streams lag, deliberate backlog resets must be staggered.
+ now=base+100;current.tick(next,now)
+ now+=250;current.tick(next,now)
+ current.lanes.forEach(l=>{fresh(l,next,9);l.book.staleSince=now})
+ now+=1600;current.tick(next,now)
+ assert(!current.lanes[0].socket&&current.lanes[1].socket)
+ assert.equal(current.select(now),null)
+ now+=750;current.tick(next,now)
+ assert(current.lanes[0].socket&&!current.lanes[1].socket)
+ current.close('shutdown')
+ console.log('Warm rollover, dual sockets, stale isolation, delayed metadata, fallback, staggered retries OK')
+}
+
+{
+ const opt={limit:500,dual:false,relay:null,fault:()=>{},onPrint:()=>{},onClose:()=>{}}
+ const retry=new MarketFeeds(opt)
+ const lane=retry.lanes[0]
+ for(let i=0;i<6;i++){
+   retry.tick(meta,now)
+   snap(lane.socket,10);delta(lane.socket,11)
+   now+=2000
+   retry.disconnect(lane,'nex_backlog')
+   assert(lane.next-now>=400&&lane.next-now<550)
+   now=lane.next
+ }
+ for(let i=0;i<6;i++){
+   retry.tick(meta,now)
+   retry.disconnect(lane,'book_disconnect')
+   if(i===5)assert(lane.next-now>=8000&&lane.next-now<8150)
+   now=lane.next
+ }
+ retry.close()
+ console.log('Backlog retry bounded, network failure backoff preserved')
 }

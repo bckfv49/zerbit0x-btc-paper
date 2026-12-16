@@ -9,9 +9,14 @@ import fs from 'node:fs';
 import {probe,stats,maxAge,payout} from './paired-core.mjs';
 import {candle} from './replica-feed.mjs';
 import {MarketFeeds} from './market-feeds.mjs';
+import {newTradeReader,counters} from '../pulse-book/engine.mjs'
+import {computeBatch} from '../pulse-book/batch.mjs'
 import {MarketGate} from './market-gate.mjs'
 const gate=new MarketGate()
-const feeds=new MarketFeeds({limit:maxAge,guard:gate,relay,fault,onPrint:print,onClose:closeRest,dual:!!relay});
+import {BookRotation} from './book-rotation.mjs'
+const feedOptions={limit:maxAge,guard:gate,relay,fault,onPrint:print,onClose:closeRest,dual:!!relay,printsOnly:true}
+let feeds=new MarketFeeds(feedOptions)
+const rotation=new BookRotation(feedOptions,fetchMarket)
 const dir=process.env.STATE_DIRECTORY;
 if(!dir)throw Error('Missing state directory');
 const now=Date.now,windowAt=t=>Math.floor(t/300000)*300;
@@ -84,6 +89,7 @@ import {cross,onPrint,scenarios} from './competition.mjs'
 import {TradeWindow} from './trade-window.mjs'
 import {plan,select,canPlan,possiblePrice} from './shadow-rules.mjs'
 const keys=Object.keys(scenarios)
+const batch=computeBatch(scenarios)
 const delays=[...new Set(Object.values(scenarios).map(v=>v.delay))]
 
 const reserves=new Reserves(opening,keys)
@@ -195,7 +201,7 @@ function record(book,row,levels,instant){
  row.commonId=signalId(row)
  const commit=()=>write(row)
  if(isV3(row.model)){
-   row.bid=[...book.books[row.side].BUY].sort((a,b)=>b[0]-a[0]).slice(0,3)
+   row.bid=book.topBids?.(row.side,3)??[...book.books[row.side].BUY].sort((a,b)=>b[0]-a[0]).slice(0,3)
    const top=a=>a.slice(0,3).reduce((sum,x)=>sum+x[1],0)
    const buys=top(row.bid),sells=top(row.initial)
    row.imbalance=(buys-sells)/(buys+sells)
@@ -210,9 +216,10 @@ function record(book,row,levels,instant){
    const {at,observedAt,reason,levels:offers,ahead,age,seq,epoch}=result
    row.depth??={}
    row.depth[delay]={at,observedAt,valid:!reason,reason,seq,epoch,ahead,age,offers:offers?.slice(0,20)}
+   const fills=reason?null:batch(row,offers,delay)
    for(const key of keys){
     if(scenarios[key].delay!==delay)continue
-    const tr=row[key]=reason?{reason,at}:cross(row,key,offers,ahead,at)
+    const tr=row[key]=reason?{reason,at}:cross(row,key,offers,ahead,at,fills?.[key])
     if(key==='control'){
       Object.assign(tr,{ms:at-row.at,observedAt,age,seq})
       marks(row,tr,book)
@@ -293,14 +300,13 @@ function decide(t,at,prices,isFast,v3Only=false){
 }
 function connectFast(){
  const socket=fast=new WebSocket('wss://stream.binance.com:443/ws/btcusdt@trade')
- const rolling=new TradeWindow()
+ const readTrade=newTradeReader(TradeWindow,true)
  fastRx=now()
  socket.onmessage=e=>{
   if(socket!==fast)return
   const at=now(),begin=performance.now()
-  let msg
-  try{msg=JSON.parse(e.data)}catch{return socket.close()}
-  const x=rolling.push(msg,at)
+  let x
+  try{x=readTrade(e.data,at)}catch{return socket.close()}
   if(!x)return
   fastRx=at
   if(x.gap)inc(session,'fastGaps')
@@ -370,16 +376,23 @@ function connectSpot(){
   };
   s.onclose=s.onerror=()=>{if(s===spot)disconnectSpot('spot_disconnect')};
 }
-async function load(start){
-  loading=true;lookup=now()+3500;
-  try{
+async function fetchMarket(start){
     const slug='btc-updown-5m-'+start;
     const e=await json('https://gamma-api.polymarket.com/events/slug/'+slug),m=e.markets.find(v=>v.slug===slug);
     const tokens=m.positionIds??JSON.parse(m.clobTokenIds),rate=m.feeSchedule.rate,min=Number(m.orderMinSize);
     if(m.closed||!m.acceptingOrders||JSON.parse(m.outcomes).join(',')!=='Up,Down'||tokens.length!==2||
        !tokens.every(t=>typeof t==='string'&&/^\d+$/.test(t))||tokens[0]===tokens[1]||!/^0x[0-9a-f]{64}$/i.test(m.conditionId)||
        m.feeSchedule.takerOnly===false||m.feeSchedule.exponent!==1||!Number.isFinite(rate)||rate<0||rate>.1||!Number.isFinite(min)||min<=0)throw Error('metadata');
-    if(start===windowAt(now()))meta={start,condition:m.conditionId,tokens,rate,min};
+    return {start,condition:m.conditionId,tokens,rate,min}
+}
+async function load(start){
+  loading=true;lookup=now()+3500
+  try{
+    const fresh=await fetchMarket(start)
+    const t=now()
+    if(start!==windowAt(t)){lookup=0;return}
+    feeds=rotation.activate(feeds,fresh,t)
+    meta=fresh
   }catch{fault('metadata')}finally{loading=false}
 }
 async function settle(){
@@ -427,7 +440,7 @@ function report(t){
   }
   try{oracle=health(t)}catch{oracle={readable:false}}
   const selected=feeds.select(t),book=selected??feeds.primary;
-  const status={localMicros:timings(),marketGate:gate.report(t),channels:feeds.describe(t),common:{start:opening.start,after:revision},fastLag,rxAt:book?.last??0,rxLag:book?.age(t)??null,subscribers:relay?.count(),pricing:'nex-event-v2',releases:feeds.counts,nex:book?.health()??null,fastRx,oracle,anchor,lateCount:closed.extra+rows.filter(r=>r.model==='extra').length,paper:true,time:t,started:state.started,ends:null,market:meta?.start,
+  const status={native:{...counters},localMicros:timings(),marketGate:gate.report(t),channels:feeds.describe(t),prewarm:rotation.describe(t),common:{start:opening.start,after:revision},fastLag,rxAt:book?.last??0,rxLag:book?.age(t)??null,subscribers:relay?.count(),pricing:'nex-event-v2',releases:feeds.counts,nex:book?.health()??null,fastRx,oracle,anchor,lateCount:closed.extra+rows.filter(r=>r.model==='extra').length,paper:true,time:t,started:state.started,ends:null,market:meta?.start,
    rate:meta?.rate,ready:selected?.ready(t)??false,age:book?.age(t),session,spotRx,
    spotLag:spotRx&&closes.length?spotRx-closes.at(-1).t:null,changes:book?.changes,
    blocked:book?.blocked??null,quarantines:book?.broken,recoveries:book?.recovered??0,
@@ -443,14 +456,15 @@ function tick(){
   if(t>resolution&&!resolving){resolution=t+20000;void settle()}
   {
     if(meta&&meta.start!==start){
-      feeds.close();meta=null
+      feeds.close();meta=null;lookup=0
       // History for decision frequency is needed only within the current window.
       recent.clear()
     }
     if(!meta&&!loading&&t>=lookup)void load(start);
     void gate.poll(meta,t)
     if(active.size&&gate.blocked(t))closeRest('market_paused')
-    feeds.tick(meta,t,active.size>0);
+    feeds.tick(meta,t)
+    rotation.tick(meta,t)
     session.samples++;if(feeds.select(t)?.ready(t))session.readySamples++;
     if(!fast&&t>=fastNext)connectFast();
     if(fast&&t-fastRx>10000){const old=fast;fast=null;old.close();fault('fast_stale')}
@@ -459,7 +473,7 @@ function tick(){
   }
   if(t>statusTime&&(t>statusTime+2000||!rows.length||t-rows.at(-1).at>850)){statusTime=t+5000;report(t)}
 }
-process.on('SIGTERM',()=>{feeds.close('shutdown');closeRest('shutdown');save();report(now());channel.close();process.exit(0)});
+process.on('SIGTERM',()=>{rotation.discard();feeds.close('shutdown');closeRest('shutdown');save();report(now());channel.close();process.exit(0)});
 tick();setInterval(tick,250);
 
 

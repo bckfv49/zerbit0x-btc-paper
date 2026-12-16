@@ -1,3 +1,5 @@
+import {upgradeBooks,counters} from '../pulse-book/engine.mjs'
+const ActiveBooks=upgradeBooks(Books)
 import {follow} from './public-feed.mjs';
 import {Books,Retry,failure} from './nex-book.mjs';
 const retry=new Retry();
@@ -158,7 +160,7 @@ function onTrade(m,o,t){
 }
 function startBook(m){
   if(shuttingDown||wallet.phase!=='collecting'||current!==m||bookSocket||m.endMs<=now())return;
-  const feed=m.feed=new Books(m);
+  const feed=m.feed=new ActiveBooks(m);
   const ws=bookSocket=follow(m,feeds.market),opened=now();
   lastBookFrame=opened;
   const heartbeat=setInterval(()=>{
@@ -181,14 +183,21 @@ function startBook(m){
     if(current!==m||bookSocket!==ws||e.data==='PONG')return;
     const t=now();
     try {
-      const data=JSON.parse(e.data);
-      for(const row of Array.isArray(data)?data:[data]){
-        if(row.market!==m.condition)continue;
+      const kind=feed.ingest?.(e.data,t);
+      if(kind){
         observedFrames++;
-        feed.read(row,t);
-        if(row.event_type==='book')observedBooks++;
+        if(kind===2)observedBooks++;
         if(feed.blocked)m.rest=null;
-        if(row.event_type==='last_trade_price')onTrade(m,row,t);
+      }else{
+        const data=JSON.parse(e.data);
+        for(const row of Array.isArray(data)?data:[data]){
+          if(row.market!==m.condition)continue;
+          observedFrames++;
+          feed.read(row,t);
+          if(row.event_type==='book')observedBooks++;
+          if(feed.blocked)m.rest=null;
+          if(row.event_type==='last_trade_price')onTrade(m,row,t);
+        }
       }
       lastBookFrame=feed.last||opened;
       if(feed.staleSince&&t-feed.staleSince>1500)reconnect('nex_backlog');
@@ -261,7 +270,7 @@ async function consider(m,t){
 
 function writeStatus(t){
   const q=current&&quote(current);
-  persist(statusPath,{mode,version,phase:wallet.phase,startedAt:utc(wallet.startedAt),endsAt:null,lastUpdated:utc(t),
+  persist(statusPath,{native:{...counters},mode,version,phase:wallet.phase,startedAt:utc(wallet.startedAt),endsAt:null,lastUpdated:utc(t),
     virtualStartingCash:unmicro(wallet.startCash),virtualCash:unmicro(wallet.cash),realizedPnl:unmicro(wallet.realized),maxRealizedDrawdown:unmicro(wallet.drawdown),
     fees:unmicro(wallet.fees),filled:wallet.fillCount,settled:wallet.marketsSettled,wins:wallet.wins,kindFills:wallet.kindFills,
     marketsSeenThisProcess:seenMarkets,framesThisProcess:observedFrames,fullBookSnapshotsThisProcess:observedBooks,

@@ -1,3 +1,5 @@
+import {upgradeBooks,counters} from '../pulse-book/engine.mjs'
+const ActiveBooks=upgradeBooks(Books)
 import {follow} from './public-feed.mjs';
 import {failure} from './nex-book.mjs';
 // Public data only. No signing, wallet access or order endpoints.
@@ -103,14 +105,16 @@ function connectSpot(){
 let nextResync=0;
 function connectMarket(){
   const s=market=follow(meta,'wss://ws-subscriptions-clob.polymarket.com/ws/market');
-  book=new Books(meta,maxAge);marketOpened=now();marketRx=0;
+  book=new ActiveBooks(meta,maxAge);marketOpened=now();marketRx=0;
   s.onopen=()=>{if(s===market)s.send(JSON.stringify({type:'market',assets_ids:meta.tokens,custom_feature_enabled:true}))};
   s.onmessage=e=>{
     if(s!==market||e.data==='PONG')return;
     const at=now();
     try{
-      const data=JSON.parse(e.data);
-      for(const x of Array.isArray(data)?data:[data])book.read(x,at);
+      if(!book.ingest?.(e.data,at)){
+        const data=JSON.parse(e.data);
+        for(const x of Array.isArray(data)?data:[data])book.read(x,at);
+      }
       marketRx=book.last;
     }catch(err){disconnectBook(failure(err))}
   };
@@ -159,7 +163,7 @@ async function settle(){
   }catch{fault('settlement')}finally{resolving=false}
 }
 function report(t){
-  const p={paper:true,transport:market?.source,nex:book?.health()??null,time:t,ends:state.ends,market:meta?.start,rate:meta?.rate,age:book?.age(t),ready:book?.ready(t)??false,
+  const p={native:{...counters},paper:true,transport:market?.source,nex:book?.health()??null,time:t,ends:state.ends,market:meta?.start,rate:meta?.rate,age:book?.age(t),ready:book?.ready(t)??false,
     session,spotClose:closes.at(-1),spotRx,spotLag:spotRx&&closes.length?spotRx-closes.at(-1).t:null,changes:book?.changes,
     blocked:book?.blocked??null,quarantines:book?.broken,recoveries:book?.recovered??0,
     pairs:rows.length,instant:stats(rows,'instant'),lag750:stats(rows,'lag750'),skips:state.skips,faults:state.faults,

@@ -43,6 +43,8 @@ try{
     const dir=path.join(root,name)
     fs.mkdirSync(dir)
     const db=dbs[name]=new DatabaseSync(path.join(dir,'paper.sqlite'))
+    // Readers can still be switching journal modes when the fixture polls.
+    db.exec('PRAGMA busy_timeout=2000')
     db.exec('CREATE TABLE samples(id TEXT PRIMARY KEY,data TEXT);CREATE TABLE meta(id INTEGER PRIMARY KEY,data TEXT)')
     const meta={paper:true,version:isV3(m)?3:4,started:100,skips:{},faults:{}}
     ledgers[name]={meta,rows:name==='replica'?[old]:[]}

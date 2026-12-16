@@ -8,3 +8,12 @@ node_modules/
 /work/zerbit-signal/aug/2026-08-16-part-0.parquet
 /work/zerbit-signal/aug/2026-08-17-part-0.parquet
 /work/zerbit-signal/dec09/BTC-5m-book-2026-12-09.jsonl.gz
+
+# Local Rust builds and optional replay inputs
+/deploy/current/opt/pulse-book/target/
+/deploy/current/opt/pulse-book/*.node
+/deploy/current/opt/pulse-book/.verify-*/
+/deploy/current/tape1
+/deploy/current/trade1
+/deploy/current/Pulse-BTC-Replay-*.zip
+/deploy/current/**/__pycache__/
