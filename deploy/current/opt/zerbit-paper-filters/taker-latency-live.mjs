@@ -1,3 +1,4 @@
+import {startPair,invalidate,applyDepth,canQuote} from './book-pair.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
 import assert from 'node:assert/strict';
@@ -154,10 +155,11 @@ const entry=a=>[+a.price,+a.size];
 const valid=([p,q])=>p>0&&p<1&&q>0&&Number.isFinite(q);
 const minPrice=m=>{let b=Infinity;for(const p of m.keys())if(p<b)b=p;return b;};
 const maxPrice=m=>{let b=0;for(const p of m.keys())if(p>b)b=p;return b;};
-const view=s=>[s.recv,maxPrice(s.bids),s.bids.get(maxPrice(s.bids))??0,[...s.asks].sort((a,b)=>a[0]-b[0])];
+const view=s=>[s.recv,s.bid,s.bids.get(s.bid)??0,[...s.asks].sort((a,b)=>a[0]-b[0])];
 function quote(m,allowRest=true){
   const at=now();
-  if(bookSocket?.readyState===WebSocket.OPEN&&m.books.every(b=>b.ready&&at-b.recv<=3250&&at-b.event<=4500&&maxPrice(b.bids)<minPrice(b.asks)&&b.asks.size>0)) {
+  if(m.awaitPair)return null;
+  if(bookSocket?.readyState===WebSocket.OPEN&&canQuote(m,at)) {
     return {book:m.books.map(view),source:'Polymarket CLOB market WebSocket',eventTimes:m.books.map(b=>b.event),receivedTimes:m.books.map(b=>b.recv)};
   }
   if(allowRest&&restData?.start===m.start&&at-restData.at<2500&&restData.book.every(b=>at-b[0]<=4500))return restData;
@@ -183,46 +185,30 @@ function onBookPayload(m,o){
   const t=now(),event=Number(o.timestamp);
   if(!Number.isFinite(event)||event>t+2500||event<m.start*1000-300000)return;
   observedFrames++;
-  if(o.event_type==='book'){
-    const i=m.tokens.indexOf(o.asset_id);if(i<0||!Array.isArray(o.bids)||!Array.isArray(o.asks))return;
-    const b=m.books[i];if(event<b.event)return;
-    b.bids=new Map(o.bids.map(entry).filter(valid));b.asks=new Map(o.asks.map(entry).filter(valid));
-    b.event=event;b.recv=t;b.ready=true;observedBooks++;
-  }else if(o.event_type==='price_change'&&Array.isArray(o.price_changes)){
-    const updates=new Map();
-    for(const r of o.price_changes){
-      const i=m.tokens.indexOf(r.asset_id);if(i<0)continue;
-      const b=m.books[i],p=+r.price,q=+r.size;
-      if(event<b.event||!b.ready||!(p>0&&p<1)||!(q>=0&&Number.isFinite(q)))continue;
-      const levels=r.side==='BUY'?b.bids:r.side==='SELL'?b.asks:null;
-      if(!levels)continue;
-      if(q>0)levels.set(p,q);else levels.delete(p);
-      updates.set(i,r);
-      b.event=event;b.recv=t;
-    }
-    for(const [i,r] of updates){
-      const b=m.books[i];
-      if(r.best_ask!=null&&Math.abs((b.asks.size?minPrice(b.asks):1)-Number(r.best_ask))>.00001||
-         r.best_bid!=null&&Math.abs(maxPrice(b.bids)-Number(r.best_bid))>.00001){b.ready=false;b.recv=0;}
-    }
+  if(o.event_type==='book'||o.event_type==='price_change'){
+    observedBooks+=applyDepth(m,o,t);
   }else if(o.event_type==='last_trade_price')onTrade(m,o,t);
 }
 function startBook(m){
   if(shuttingDown||current!==m||bookSocket||m.endMs<=now())return;
-  m.books=[emptyBook(),emptyBook()];
+  startPair(m);
   const ws=new WebSocket(feeds.market);bookSocket=ws;
   lastBookFrame=now();m.bookStartedAt=lastBookFrame;
   let pingAt=null;
   ws.onopen=()=>ws.send(JSON.stringify({type:'market',assets_ids:m.tokens,custom_feature_enabled:true}));
   ws.onmessage=e=>{
-    if(current!==m||bookSocket!==ws)return;
+    if(current!==m||bookSocket!==ws||ws.readyState!==WebSocket.OPEN)return;
     lastBookFrame=now();
     if(e.data==='PONG'){
       if(filtered&&pingAt!=null)addLatency(wallet.latency,'polymarketWebSocketPingRtt',performance.now()-pingAt);
       pingAt=null;return;
     }
     try {const data=JSON.parse(e.data);for(const row of Array.isArray(data)?data:[data])onBookPayload(m,row);}
-    catch(error){emit('feed_error',{feed:'Polymarket WS',message:error.message});}
+    catch(error){
+      if(!m.depth.failed&&!(error instanceof SyntaxError))throw error;
+      invalidate(m);restData=null;ws.close();
+      emit('feed_error',{feed:'Polymarket WS',message:m.depth.failed?error.message:'invalid JSON'});
+    }
   };
   ws.onerror=()=>{};
   const heartbeat=setInterval(()=>{
@@ -411,6 +397,7 @@ function writeStatus(t){
     virtualStartingCash:unmicro(wallet.startCash),virtualCash:unmicro(wallet.cash),realizedPnl:unmicro(wallet.realized),maxRealizedDrawdown:unmicro(wallet.drawdown),
     fees:unmicro(wallet.fees),filled:wallet.fillCount,settled:wallet.marketsSettled,wins:wallet.wins,kindFills:wallet.kindFills,
     marketsSeenThisProcess:seenMarkets,framesThisProcess:observedFrames,fullBookSnapshotsThisProcess:observedBooks,
+    nex:current?.depth?.health(),awaitPair:!!current?.awaitPair,
     currentMarket:current?.slug??null,bookSource:q?.source??feeds.market,bookAvailable:Boolean(q),
     signalAvailable:leg==='maker'?Boolean(current&&quote(current,false)):Boolean(current?.loggedSignal&&t-lastSpot<=3500),
     upAsk:q?.book[0][3][0][0]??null,downAsk:q?.book[1][3][0][0]??null,

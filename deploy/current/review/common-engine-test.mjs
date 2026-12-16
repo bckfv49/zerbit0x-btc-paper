@@ -62,7 +62,7 @@ const main=async()=>{
   function snapshot(){
     ++seq
     market.emit(tokens.map((token,i)=>({event_type:'book',market:condition,epoch:'test',seq,
-      timestamp:now,asset_id:token,bids:[{price:i?.57:.42,size:500}],asks:[{price:i?.58:.43,size:500}]})))
+      timestamp:now,asset_id:token,bids:[{price:i?.57:.42,size:500}],asks:[{price:i?.58:.43,size:70}]})))
   }
   function delta(){
     seq++
@@ -83,6 +83,19 @@ const main=async()=>{
   advance(entry+180);tradeMark();assert(!load()[0].control);delta()
   advance(entry+290);snapshot()
   advance(entry+351);tradeMark();delta()
+  const previous=Math.max(...load().map(r=>r.rev))
+  const print={event_type:'last_trade_price',market:condition,asset_id:tokens[0],timestamp:now,
+    transaction_hash:'unique',side:'SELL',size:5,price:.45}
+  market.emit(print)
+  market.emit(print)
+  const updated=load()
+  assert.equal(Math.max(...updated.map(r=>r.rev)),previous+2)
+  for(const row of updated.filter(r=>!isV3(r.model))){
+    assert.equal(row.half.fill.qty,40)
+    assert.equal(row.slowHalf.fill.qty,40)
+    assert.equal(row.thin.fill.qty,12)
+    assert.equal(row.thin.prints.length,1)
+  }
   advance(entry+6000)
   const events=load()
   assert.deepEqual(new Set(events.map(r=>r.model)),new Set(['replica','replicaFast','v3','v3Fast']))

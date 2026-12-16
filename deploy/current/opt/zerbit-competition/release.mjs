@@ -5,20 +5,27 @@ export class Releases {
   constructor(guard=null){this.guard=guard}
   pending=new Set()
   counts={priced:0,skipped:0}
-  add(book,side,at,delay,oneSided,done){
-    const job={book,side,at,target:at+delay,oneSided,done,broken:book.broken}
+  add(book,side,at,delay,oneSided,done,commit){
+    const job={book,side,at,target:at+delay,oneSided,done,commit,broken:book.broken}
     this.pending.add(job)
     job.timer=setTimeout(()=>this.finish(job,Date.now(),null,'watermark_timeout'),
       Math.max(0,job.target+book.limit+1-Date.now()))
   }
-  finish(job,rx,frozen,reason){
+  finish(job,rx,frozen,reason,commits){
     if(!this.pending.delete(job))return
     clearTimeout(job.timer)
     if(reason)this.counts.skipped++;else this.counts.priced++
     job.done({at:job.target,observedAt:rx,levels:null,ahead:0,...(reason?{reason}:frozen)})
+    if(job.commit){
+      if(commits)commits.add(job.commit)
+      else job.commit() // Individual timeout, not part of a book event.
+    }
   }
   cancel(rx,reason='disconnect'){
-    for(const job of this.pending)this.finish(job,rx,null,reason)
+    if(!this.pending.size)return
+    const commits=new Set()
+    for(const job of this.pending)this.finish(job,rx,null,reason,commits)
+    for(const commit of commits)commit()
   }
   freeze(job,rx){
     const {book:b,at,target,side,oneSided}=job
@@ -51,6 +58,10 @@ export class Releases {
     b.read(x,rx)
     if(!due||b.duplicates!==duplicates)return
     if(x.event_type==='price_change'&&sequence===b.sequenced)return
+    // One incoming update can release several lag probes on the same row.
+    // Keep callbacks in order. Persist each distinct row synchronously before
+    // accepting the next update, even if it is in the same WebSocket frame.
+    const commits=new Set()
     for(const [job,result] of due){
       let reason=result.reason
       if(b.blocked||b.broken!==job.broken)reason='unverified_book'
@@ -58,7 +69,8 @@ export class Releases {
       if(!reason&&x.event_type==='book'&&x.seq!==result.seq)reason='snapshot_jump'
       // A repeated snapshot does not prove continuity beyond its timestamp.
       if(x.event_type==='book'&&!reason)continue
-      this.finish(job,rx,result,reason)
+      this.finish(job,rx,result,reason,commits)
     }
+    for(const commit of commits)commit()
   }
 }

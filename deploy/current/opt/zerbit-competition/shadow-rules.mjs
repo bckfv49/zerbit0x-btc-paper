@@ -1,4 +1,4 @@
-import {probe,intent,qualify,stats,firstOnly,guarded,risk} from './paired-core.mjs';
+import {probe,intent,inBand,qualify,stats,firstOnly,guarded,risk} from './paired-core.mjs';
 export const lags=[0,50,100,150,175,250,500,750];
 export const legs=['early','late'];
 export function marketFilters(row){
@@ -11,10 +11,15 @@ export function select(sec,move){
   if(sec>=15&&sec<150)return 'early';
   return qualify(sec,move,[])?'late':null;
 }
+const earlyCap=.46;
+export function possiblePrice(leg,ask){return leg==='early'?ask<=earlyCap:inBand(ask);}
+export function canPlan(leg,sec,prior){
+  return leg==='early'?prior.length===0:qualify(sec,2,prior);
+}
 export function plan(leg,sec,prior,levels,rate,min){
-  if(leg==='early'?prior.length>0:!qualify(sec,2,prior))return {reason:'cooldown_or_limit'};
+  if(!canPlan(leg,sec,prior))return {reason:'cooldown_or_limit'};
   if(!levels?.length)return {reason:'no_fresh_book'};
-  const order=leg==='early'?{shares:50,maxPrice:.46}:intent(levels);
+  const order=leg==='early'?{shares:50,maxPrice:earlyCap}:intent(levels);
   if(!order||levels[0][0]>order.maxPrice)return {reason:'price_band'};
   const instant=probe(levels,order,rate,min);
   return instant.fill?{order,instant}:{reason:'depth'};

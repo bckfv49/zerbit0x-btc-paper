@@ -37,9 +37,10 @@ export function guarded(rows,key){
 export function qualify(sec,move,prior){
   return sec>=155&&sec<=255&&Number.isFinite(move)&&Math.abs(move)>=2&&prior.length<2&&(!prior.length||sec-prior.at(-1)>=20);
 }
+export function inBand(ask){return ask>=.23&&ask<=.75;}
 export function intent(levels){
   const ask=levels?.[0]?.[0];
-  return ask>=.23&&ask<=.75?{dollars:5,maxPrice:Math.min(.75,ask+.02)}:null;
+  return inBand(ask)?{dollars:5,maxPrice:Math.min(.75,ask+.02)}:null;
 }
 export function probe(levels,order,rate,min){
   if(!levels?.length)return {reason:'no_fresh_book'};

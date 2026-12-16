@@ -12,6 +12,9 @@ function equalLevels(a,b){
 export function selectBook(a,b,t){
   if(!usable(a,t))return usable(b,t)?b:null
   if(!usable(b,t))return a
+  return compareUsable(a,b,t)
+}
+function compareUsable(a,b,t){
   const x=a.cursors[0],y=b.cursors[0]
   if(x.epoch!==y.epoch)return null
   if(x.seq!==y.seq)return x.seq>y.seq?a:b
@@ -28,10 +31,12 @@ export class MarketFeeds {
   get primary(){return this.lanes[0].book}
   select(t){
     const a=this.primary,b=this.lanes[1].book
-    if(!usable(a,t)||!usable(b,t)||a.cursors[0].seq!==b.cursors[0].seq)return selectBook(a,b,t)
+    if(!usable(a,t))return usable(b,t)?b:null
+    if(!usable(b,t))return a
+    if(a.cursors[0].seq!==b.cursors[0].seq)return compareUsable(a,b,t)
     const x=this.comparison
     if(x&&x.a===a&&x.b===b&&x.seq===a.cursors[0].seq&&x.snaps===a.snapshots+b.snapshots)return x.book
-    const book=selectBook(a,b,t)
+    const book=compareUsable(a,b,t)
     this.comparison={a,b,seq:a.cursors[0].seq,snaps:a.snapshots+b.snapshots,book}
     return book
   }

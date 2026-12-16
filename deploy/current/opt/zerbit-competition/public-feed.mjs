@@ -24,11 +24,15 @@ export function publish(path=socketPath){
   push(book,raw,at){
    if(!peers.size)return
    if(book.failed||book.blocked){reset();return}
-   let snapshot
+   let snapshot,frame
    for(const s of peers){
     if(s.destroyed)continue
     if(s.writableLength>262144){s.destroy();continue}
-    if(s.started){s.write((raw.includes('\n')?raw.replaceAll('\n',''):raw)+'\n');continue}
+    if(s.started){
+     // Encode once per event. Sockets keep independent queues and limits.
+     frame??=Buffer.from((raw.includes('\n')?raw.replaceAll('\n',''):raw)+'\n')
+     s.write(frame);continue
+    }
     if(!book.synced(at)||!book.cursors[0])continue
     snapshot??=JSON.stringify(book.books.map((b,i)=>({
      event_type:'book',lane:book.lane,market:book.meta.condition,asset_id:book.meta.tokens[i],

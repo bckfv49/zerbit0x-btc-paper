@@ -56,3 +56,51 @@ assert.equal(sockets.length,3)
 snap(a,30);assert.equal(pool.select(now),null)
 pool.close('shutdown')
 console.log('OK: isolated lanes, failover, pinning, gaps, epochs, timer cancellation and window rollover')
+
+import {startPair,invalidate,applyDepth,canQuote} from '../opt/zerbit-paper-filters/book-pair.mjs'
+{
+ const m={condition:market,tokens:meta.tokens}
+ const snapshots=(seq,epoch='a')=>meta.tokens.forEach((asset_id,i)=>applyDepth(m,{
+   market,asset_id,event_type:'book',timestamp:now,epoch,seq,
+   bids:[{price:i?.55:.44,size:10}],asks:[{price:i?.56:.45,size:10}]},now))
+ function change(seq,epoch='a',size=11,ids=meta.tokens){
+  applyDepth(m,{market,event_type:'price_change',timestamp:now,price_changes:ids.map(asset_id=>({
+   asset_id,side:asset_id==='u'?'SELL':'BUY',price:asset_id==='u'?.45:.55,size,epoch,seq}))},now)
+ }
+ startPair(m);snapshots(5)
+ assert(canQuote(m,now))
+ change(6,'a',20,['u']);assert(!canQuote(m,now))
+ change(6,'a',20,['d']);assert(canQuote(m,now))
+ change(6,'a',900);assert.equal(m.books[0].asks.get(.45),20)
+ assert(!canQuote(m,now+3251))
+ assert.throws(()=>change(9),/nex_gap/);assert(m.awaitPair);assert(!canQuote(m,now))
+ startPair(m);assert(!canQuote(m,now));assert(m.awaitPair)
+ snapshots(10);assert(canQuote(m,now))
+ assert.throws(()=>change(11,'b'),/nex_epoch/);assert(!canQuote(m,now))
+ startPair(m);snapshots(null,null);assert(!canQuote(m,now))
+ change(380);assert(canQuote(m,now))
+ invalidate(m);assert(!canQuote(m,now))
+ console.log('Legacy NEX books: paired snapshots, sequence, duplicates, stale data and reconnect OK')
+}
+// Same-frame durability. Multiple accounts sharing one event must not
+// collapse into one ledger entry. A timer has to commit without another tick.
+import {Releases} from '../opt/zerbit-competition/release.mjs'
+{
+ const jobs=new Releases(),log=[]
+ const b={meta:{condition:'x'},limit:500,broken:0,synced:()=>false,duplicates:0,sequenced:1,read(){this.sequenced++}}
+ const apply=id=>result=>log.push([id,result.reason])
+ const first=()=>log.push('saved first'),second=()=>log.push('saved second')
+ const add=(id,fn)=>jobs.add(b,0,now,100,false,apply(id),fn)
+ add(1,first);add(2,second);add(3,first)
+ jobs.read(b,{market:'x',event_type:'price_change',timestamp:now+121},now+130)
+ assert.deepEqual(log,[[1,'unverified_book'],[2,'unverified_book'],[3,'unverified_book'],'saved first','saved second'])
+ log.length=0
+ add(1,first);add(2,first);jobs.cancel(now)
+ assert.deepEqual(log,[[1,'disconnect'],[2,'disconnect'],'saved first'])
+ log.length=0;add(1,first)
+ const job=[...jobs.pending][0]
+ jobs.finish(job,now+601,null,'watermark_timeout')
+ jobs.finish(job,now+602,null,'watermark_timeout')
+ assert.deepEqual(log,[[1,'watermark_timeout'],'saved first'])
+ console.log('Same-event ledger writes, disconnects, idempotent timeouts OK')
+}
