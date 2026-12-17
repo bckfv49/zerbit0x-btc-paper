@@ -3,6 +3,18 @@ import net from 'node:net'
 import fs from 'node:fs'
 const socketPath='/run/zerbit-competition/public-feed.sock'
 const levels=m=>Array.from(m,([price,size])=>({price:String(price),size:String(size)}))
+// Network chunks can be shared by multiple incoming frames. Copy only the
+// exact frame into the outbound queue, including its single line delimiter.
+export function relayLine(raw){
+ if(Buffer.isBuffer(raw)&&!raw.includes(10)){
+  const line=Buffer.allocUnsafe(raw.length+1)
+  raw.copy(line)
+  line[raw.length]=10
+  return line
+ }
+ const text=String(raw)
+ return Buffer.from((text.includes('\n')?text.replaceAll('\n',''):text)+'\n')
+}
 export function publish(path=socketPath){
  const peers=new Set()
  const server=net.createServer(s=>{
@@ -30,7 +42,7 @@ export function publish(path=socketPath){
     if(s.writableLength>262144){s.destroy();continue}
     if(s.started){
      // Encode once per event. Sockets keep independent queues and limits.
-     frame??=Buffer.from((raw.includes('\n')?raw.replaceAll('\n',''):raw)+'\n')
+     frame??=relayLine(raw)
      s.write(frame);continue
     }
     if(!book.synced(at)||!book.cursors[0])continue

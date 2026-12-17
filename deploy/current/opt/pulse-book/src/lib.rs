@@ -1,7 +1,7 @@
 //! In-process Polymarket order book. Each instance belongs to exactly one socket.
 //! No I/O, clocks, credentials, trading rules or external pointers in this crate.
 #![deny(unsafe_op_in_unsafe_fn)]
-use napi::bindgen_prelude::Float64ArraySlice;
+use napi::bindgen_prelude::{BufferSlice, Float64ArraySlice};
 // Private ABI: the JS adapter allocates an unshared, dedicated Float64Array
 // for each instance. No JS calls, references to other JS buffers or asynchronous
 // work are allowed inside the write. Never retain the slice beyond this call.
@@ -398,6 +398,30 @@ impl Pair {
         out: Float64ArraySlice<'_>,
         through: f64,
     ) -> napi::Result<u32> {
+        self.parse(&raw, now, out, through)
+    }
+    // A borrowed view of the helper's UTF-8 bytes. As with apply_through,
+    // rejection never changes the book. Input and output have separate owners.
+    #[napi]
+    pub fn apply_bytes(
+        &mut self,
+        raw: BufferSlice<'_>,
+        now: f64,
+        out: Float64ArraySlice<'_>,
+        through: f64,
+    ) -> napi::Result<u32> {
+        let Ok(text) = std::str::from_utf8(&raw) else {
+            return Ok(0);
+        };
+        self.parse(text, now, out, through)
+    }
+    fn parse(
+        &mut self,
+        raw: &str,
+        now: f64,
+        out: Float64ArraySlice<'_>,
+        through: f64,
+    ) -> napi::Result<u32> {
         if self.failed {
             return Err(napi::Error::from_reason("nex_resync"));
         }
@@ -406,7 +430,7 @@ impl Pair {
         }
         // Zero always means NO mutation. Let JS handle arrays, prints, and unusual
         // scalar formats with precisely the same rules as the original engine.
-        let Ok(m) = serde_json::from_str::<Message>(&raw) else {
+        let Ok(m) = serde_json::from_str::<Message>(raw) else {
             return Ok(0);
         };
         if m.market != self.market

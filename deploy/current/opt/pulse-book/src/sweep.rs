@@ -78,3 +78,43 @@ pub fn sweep_batch(depth: &[f64], params: &[f64], fractions: &[f64]) -> Float64A
     }
     Float64Array::from(out)
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn partial_depth_and_price_cap() {
+        let depth = [0.46, 60., 0.47, 100.];
+        let mut order = Order {
+            amount: 50.,
+            shares: true,
+            cap: 0.46,
+            rate: 0.,
+            partial: false,
+        };
+        assert_eq!(order.walk(&depth, 1.).qty, 50.);
+        assert_eq!(order.walk(&depth, 0.5).qty, 0.);
+        order.partial = true;
+        let fill = order.walk(&depth, 0.5);
+        assert_eq!(fill.qty, 30.);
+        assert_eq!(fill.gross, 0.46 * 30.);
+    }
+
+    #[test]
+    fn dollar_budget_includes_multiple_levels() {
+        let order = Order {
+            amount: 5.,
+            shares: false,
+            cap: 0.5,
+            rate: 0.05,
+            partial: false,
+        };
+        let depth = [0.4, 5., 0.5, 6.];
+        let fill = order.walk(&depth, 1.);
+        assert_eq!(fill.qty, 11.);
+        assert_eq!(fill.gross, 5.);
+        assert!((fill.fee - 0.135).abs() < 1e-12);
+        assert_eq!(order.walk(&depth, 0.1).gross, 0.);
+    }
+}

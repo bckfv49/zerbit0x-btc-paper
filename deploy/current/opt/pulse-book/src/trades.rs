@@ -1,6 +1,6 @@
 //! Same trade-time window as trade-window.mjs. ID gaps and time reversals
 //! discard the entire lookback. No interpolation or candle construction.
-use super::{write_output, Float64ArraySlice, Num, JS_MAX};
+use super::{write_output, BufferSlice, Float64ArraySlice, Num, JS_MAX};
 use napi_derive::napi;
 use serde::Deserialize;
 use std::collections::VecDeque;
@@ -82,7 +82,17 @@ impl Trades {
     }
     #[napi]
     pub fn push(&mut self, raw: String, now: f64, out: Float64ArraySlice<'_>) -> u32 {
-        let Ok(m) = serde_json::from_str::<Message>(&raw) else {
+        self.parse(&raw, now, out)
+    }
+    #[napi]
+    pub fn push_bytes(&mut self, raw: BufferSlice<'_>, now: f64, out: Float64ArraySlice<'_>) -> u32 {
+        let Ok(text) = std::str::from_utf8(&raw) else {
+            return 0;
+        };
+        self.parse(text, now, out)
+    }
+    fn parse(&mut self, raw: &str, now: f64, out: Float64ArraySlice<'_>) -> u32 {
+        let Ok(m) = serde_json::from_str::<Message>(raw) else {
             return 0;
         };
         if m.e != "trade" || m.s != "BTCUSDT" {

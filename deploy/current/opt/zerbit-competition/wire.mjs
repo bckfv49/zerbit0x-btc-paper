@@ -3,32 +3,64 @@ import {spawn} from 'node:child_process'
 import {existsSync} from 'node:fs'
 import {fileURLToPath} from 'node:url'
 const bin=fileURLToPath(new URL('../pulse-wire/pulse-wire',import.meta.url))
+const bytes=process.env.PULSE_WIRE_BYTES!=='off'
 const enabled=process.env.PULSE_WIRE!=='js'&&existsSync(bin)
 const head=17,max=2*1024*1024
 export class Decoder{
-  constructor(onFrame,invalid){this.onFrame=onFrame;this.invalid=invalid}
+  constructor(onFrame,invalid,bytes=false){this.onFrame=onFrame;this.invalid=invalid;this.bytes=bytes}
+  // Fast path borrows directly from a complete pipe chunk. Split frames
+  // receive one bounded allocation after validating the entire header.
+  emit(b,pos,end){
+    const id=b.readUInt32LE(pos+4),kind=b[pos+16]
+    const received=b.readUInt32LE(pos+8)+4294967296*b.readUInt32LE(pos+12)
+    const raw=this.bytes&&kind===2?b.subarray(pos+head,end):b.toString('utf8',pos+head,end)
+    this.onFrame(id,kind,raw,received)
+  }
   read(chunk){
-    let b=this.tail?Buffer.concat([this.tail,chunk]):chunk
-    this.tail=null
     let pos=0
-    while(b.length-pos>=head){
-      const size=b.readUInt32LE(pos),kind=b[pos+16]
-      if(size>max||kind<1||kind>3)return this.invalid()
-      const end=pos+head+size
-      if(end>b.length)break
-      const id=b.readUInt32LE(pos+4)
-      const received=b.readUInt32LE(pos+8)+4294967296*b.readUInt32LE(pos+12)
-      this.onFrame(id,kind,b.toString('utf8',pos+head,end),received)
-      pos=end
+    while(pos<chunk.length){
+      if(this.partial){
+        const dst=this.partial
+        const n=Math.min(dst.length-this.used,chunk.length-pos)
+        chunk.copy(dst,this.used,pos,pos+n)
+        this.used+=n;pos+=n
+        if(this.used<dst.length)return
+        if(dst.length===head){
+          const size=dst.readUInt32LE(0)
+          if(size>max||dst[16]<1||dst[16]>3)return this.invalid()
+          if(size){
+            this.partial=Buffer.allocUnsafe(head+size)
+            dst.copy(this.partial)
+            continue
+          }
+        }
+        this.partial=null
+        this.emit(dst,0,dst.length)
+        continue
+      }
+      const left=chunk.length-pos
+      let length=head
+      if(left>=head){
+        const size=chunk.readUInt32LE(pos),kind=chunk[pos+16]
+        if(size>max||kind<1||kind>3)return this.invalid()
+        length+=size
+        if(left>=length){
+          this.emit(chunk,pos,pos+length)
+          pos+=length
+          continue
+        }
+      }
+      this.partial=Buffer.allocUnsafe(length)
+      this.used=chunk.copy(this.partial,0,pos)
+      return
     }
-    if(pos<b.length)this.tail=b.subarray(pos)
   }
 }
 const totals={starts:0,losses:0,opens:0,errors:0,frames:0,within1ms:0,over20ms:0,worstMs:0,jsFallback:0}
 const sessions=new Map()
 let current,seq=0,retry=0
 export function wireInfo(){
- return {...totals,enabled,connected:sessions.size,helper:!!current,retry}
+ return {...totals,enabled,bytes,connected:sessions.size,helper:!!current,retry}
 }
 function end(s){
  if(!sessions.delete(s.id))return
@@ -64,7 +96,7 @@ function helper(){
    child.kill()
    for(const s of [...sessions.values()])end(s)
  }
- const decoder=new Decoder(incoming,fail)
+ const decoder=new Decoder(incoming,fail,bytes)
  child.stdout.on('data',chunk=>{if(child===current)decoder.read(chunk)})
  for(const stream of [child,child.stdin,child.stdout])stream.on('error',fail)
  child.on('exit',(code,signal)=>{totals.exitCode=code??signal;fail()})

@@ -17,3 +17,6 @@ node_modules/
 /deploy/current/trade1
 /deploy/current/Pulse-BTC-Replay-*.zip
 /deploy/current/**/__pycache__/
+/deploy/current/opt/pulse-wire/target/
+/deploy/current/opt/pulse-wire/pulse-wire
+/deploy/current/opt/pulse-wire/.verify-*/

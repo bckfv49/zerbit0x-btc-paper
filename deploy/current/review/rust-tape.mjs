@@ -58,7 +58,7 @@ async function verify(){
     probes+=3
   }
   try{for(const x of frames)ra.read(a,x,at)}catch(e){if(!a.failed)throw e;ea=e.message}
-  try{if(!rb.ingest(b,raw,at))for(const x of frames)rb.read(b,x,at)}catch(e){if(!b.failed)throw e;eb=e.message}
+  try{if(!rb.ingest(b,mode==='bytes'?Buffer.from(raw):raw,at))for(const x of frames)rb.read(b,x,at)}catch(e){if(!b.failed)throw e;eb=e.message}
   assert.equal(ea,eb)
   if(ea)errors++
   const detail=n%101===0||frames.some(x=>x.event_type==='book')
@@ -72,7 +72,7 @@ async function verify(){
  const r=new TradeWindow(),t=newTradeReader(TradeWindow,true)
  for await(const line of lines(binance)){
   const [at,raw]=decode(line)
-  assert.deepEqual(t(raw,at),r.push(JSON.parse(raw),at))
+  assert.deepEqual(t(mode==='bytes'?Buffer.from(raw):raw,at),r.push(JSON.parse(raw),at))
   trades++
  }
  console.log(JSON.stringify({n,sessions,full,trades,errors,probes,counters}))
@@ -123,4 +123,4 @@ async function bench(){
  }
  console.log(JSON.stringify({data:data.length,trades:ticks.length,results,counters,cpu:process.cpuUsage(start)}))
 }
-if(mode==='verify')await verify();else await bench()
+if(mode==='verify'||mode==='bytes')await verify();else await bench()

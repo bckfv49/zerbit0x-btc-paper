@@ -1,5 +1,9 @@
 // Public wire format, recovery and redundancy. Offline and deterministic.
 import assert from 'node:assert/strict'
+import {relayLine} from '../opt/zerbit-competition/public-feed.mjs'
+import {native,newTradeReader,upgradeBooks} from '../opt/pulse-book/engine.mjs'
+import {TradeWindow} from '../opt/zerbit-competition/trade-window.mjs'
+import {Books} from '../opt/zerbit-competition/nex-book.mjs'
 import {Decoder} from '../opt/zerbit-competition/wire.mjs'
 import {deliver} from '../opt/zerbit-competition/delivery.mjs'
 import {MarketFeeds} from '../opt/zerbit-competition/market-feeds.mjs'
@@ -24,6 +28,53 @@ for(const bad of [frame(2,0,''),frame(4,4,''),Buffer.alloc(17,255)]){
  new Decoder(()=>assert.fail(),()=>invalid=true).read(bad)
  assert.equal(invalid,true)
 }
+// Empty frames, split UTF-8, adjacent headers, exact maximum and oversized
+// payloads. Control events always stay strings. No bytes from adjacent frames.
+const mixed=Buffer.concat([stream,frame(3,2,''),frame(5,2,'{}')])
+for(let step=1;step<=mixed.length;step++){
+ const frames=[],d=new Decoder((...p)=>frames.push(p),()=>assert.fail('framing'),true)
+ for(let i=0;i<mixed.length;i+=step)d.read(mixed.subarray(i,i+step))
+ assert.deepEqual(frames,[[41,1,'',t],[41,2,Buffer.from(msg),t],[42,3,'done',t],[3,2,Buffer.alloc(0),t],[5,2,Buffer.from('{}'),t]])
+}
+{
+ const s='a'.repeat(2*1024*1024),b=frame(5,2,s)
+ let count=0
+ const d=new Decoder((id,k,value)=>{assert.equal(value.toString(),s);count++},()=>assert.fail(),true)
+ for(let p=0;p<b.length;p+=509)d.read(b.subarray(p,p+509))
+ assert.equal(count,1)
+ b.writeUInt32LE(s.length+1)
+ let failed=0
+ const bad=new Decoder(()=>assert.fail(),()=>failed++,true)
+ bad.read(b.subarray(0,16));bad.read(b.subarray(16))
+ assert.equal(failed,1)
+}
+for(const s of ['{}','{"a":\n"🔥"}','{"name":"\\\\n"}','[1,2,3]']){
+ const data=Buffer.from('X'+s+'Z').subarray(1,-1)
+ assert.deepEqual(relayLine(data),relayLine(s))
+ assert.deepEqual(JSON.parse(relayLine(data)),JSON.parse(s))
+}
+{
+ const r=newTradeReader(TradeWindow)
+ const a='{"e":"trade","s":"BTCUSDT","t":17,"T":7000,"p":"123.45"}'
+ assert.equal(r(Buffer.from(a),7000).c,123.45)
+ assert.equal(r(a,7000),null)
+ if(native){
+   assert.equal(typeof native.Pair.prototype.applyBytes,'function')
+   assert.equal(typeof native.Trades.prototype.pushBytes,'function')
+   const R=upgradeBooks(Books),b=new R({condition:'m',tokens:['u','d']})
+   const event='{"market":"m","asset_id":"u","event_type":"book","timestamp":"100","seq":5,"epoch":"a","bids":[{"price":"0.4","size":"50"}],"asks":[]}'
+   const raw=Buffer.from('!'+event+'!').subarray(1,-1)
+   assert.equal(b.ingestThrough(raw,110,99),0)
+   assert.equal(b.books[0],null)
+   assert.equal(b.ingestThrough(Buffer.from([123,255]),110,100),0)
+   assert.equal(b.ingestThrough(raw,110,100),2)
+   assert.equal(b.books[0].bid,.4)
+   assert.equal(b.cursors[0].seq,5)
+   assert.equal(b.ingest(Buffer.from('['+event+']'),110),0)
+   assert.equal(b.snapshots,1)
+ }
+}
+console.log('OK: bounded split frames, native bytes, relay and time boundaries')
 function attempt({cause='watermark_timeout',mutate=noop,broken=noop,alt={},other,paused=false}={}){
  const lanes=[0,1,2].map(lane=>{
   const book={lane,limit:500,meta:{condition:'c'},cursors:[0,1].map(()=>({epoch:'a',seq:7})),broken:0,synced:()=>true}

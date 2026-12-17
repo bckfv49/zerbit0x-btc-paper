@@ -23,7 +23,7 @@ function load(){
   }
 }
 export const native=load()
-export const counters={engine:native?'rust':'js',deltas:0,snapshots:0,demotions:0,trades:0,batches:0}
+export const counters={engine:native?'rust':'js',byteBooks:0,byteTrades:0,deltas:0,snapshots:0,demotions:0,trades:0,batches:0}
 function unpack(data){
   const pairs=new Array(data.length/2)
   for(let i=0;i<data.length;i+=2)pairs[i/2]=[data[i],data[i+1]]
@@ -74,10 +74,17 @@ export function upgradeBooks(Reference){
       return this.ingest(raw,at,through)
     }
     ingest(raw,at,through){
-      if(!this.core||this.failed||raw[0]!=='{')return 0
+      if(!this.core||this.failed)return 0
+      const bytes=typeof raw!=='string'
+      if(raw[0] !== (bytes?123:'{'))return 0
       let code
       try{
-        code=through===undefined?this.core.apply(raw,at,this.#out):this.core.applyThrough(raw,at,this.#out,through)
+        if(bytes&&this.core.applyBytes){
+          code=this.core.applyBytes(raw,at,this.#out,through??Infinity)
+        }else{
+          const text=bytes?raw.toString('utf8'):raw
+          code=through===undefined?this.core.apply(text,at,this.#out):this.core.applyThrough(text,at,this.#out,through)
+        }
         if(!code)return 0
         this.sync(code)
       }catch(error){
@@ -88,6 +95,7 @@ export function upgradeBooks(Reference){
         this.skipped=o[8];this.changes=o[6];this.sequenced=o[10];this.duplicates=o[9]
         throw error
       }
+      if(bytes&&this.core.applyBytes)counters.byteBooks++
       if(code&1)counters.deltas++;else counters.snapshots++
       return code&3
     }
@@ -131,7 +139,8 @@ export function newTradeReader(Reference,reuse=false){
     return v
   }
   return (raw,at)=>{
-    let flags=engine.push(raw,at,out)
+    let flags=typeof raw==='string'?engine.push(raw,at,out):
+      engine.pushBytes?engine.pushBytes(raw,at,out):engine.push(raw.toString('utf8'),at,out)
     if(!flags){
       const x=JSON.parse(raw)
       if(x.e!=='trade'||x.s!=='BTCUSDT'||!Number.isSafeInteger(x.t)||!Number.isSafeInteger(x.T))return null
@@ -145,6 +154,7 @@ export function newTradeReader(Reference,reuse=false){
     if(flags&8)closes[5]=tick(3)
     if(flags&16)closes[3]=tick(6)
     if(flags&32)closes[0]=tick(9)
+    if(typeof raw!=='string'&&engine.pushBytes)counters.byteTrades++
     counters.trades++
     result.t=out[0];result.c=out[1];result.id=out[2];result.gap=!!(flags&4)
     return result
