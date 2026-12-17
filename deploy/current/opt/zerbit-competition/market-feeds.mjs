@@ -1,5 +1,6 @@
 // Each websocket owns a separate snapshot, cursor pair, execution clock and prints.
-// Only the decision may choose a lane. No fill can switch to a better price later.
+// Only independent, sequenced books may participate. Never select by price.
+import {transport as openWire} from './wire.mjs'
 import {Books as Reference,Retry,failure} from './nex-book.mjs'
 import {upgradeBooks} from '../pulse-book/engine.mjs'
 const Books=upgradeBooks(Reference)
@@ -27,13 +28,23 @@ function compareUsable(a,b,t){
   return a.age(t)<=b.age(t)?a:b
 }
 export class MarketFeeds {
-  constructor({limit,relay,fault,onPrint,onClose,dual=true,guard=null,printsOnly=false}){
-    Object.assign(this,{limit,relay,fault,onPrint,onClose,dual,printsOnly})
-    this.lanes=[0,1].map(id=>({id,release:new Releases(guard),retry:new Retry(),next:0,backlog:0,ping:0,opens:0}))
-    this.health={checks:0,primaryReady:0,backupReady:0,backupOnly:0,selectedBackup:0,conflicts:0,bothConnected:0}
+  constructor({limit,relay,fault,onPrint,onClose,dual=true,guard=null,printsOnly=false,transport='js',third=false,pinned=null,standby=false}){
+    Object.assign(this,{limit,relay,fault,onPrint,onClose,dual,printsOnly,transport,third,pinned})
+    this.lanes=(third&&dual?[0,1,2]:[0,1]).map(id=>({id,release:new Releases(guard),retry:new Retry(),next:0,backlog:0,ping:0,opens:0}))
+    if(standby&&third&&dual)this.spare={id:3,release:new Releases(guard),retry:new Retry(),next:0,backlog:0,ping:0,opens:0}
+    this.health={checks:0,primaryReady:0,backupReady:0,backupOnly:0,selectedBackup:0,conflicts:0,bothConnected:0,thirdOnly:0,noFreshPair:0,oneSided:0}
   }
   get primary(){return this.lanes[0].book}
   select(t){
+    const first=this.pair(t)
+    if(this.lanes.length<3)return first
+    const c=this.lanes[2].book
+    if(!usable(c,t))return first
+    // Do not conceal a disagreement between the first two lanes.
+    if(!first)return this.lanes.some(l=>l.id<2&&usable(l.book,t))?null:c
+    return compareUsable(first,c,t)
+  }
+  pair(t){
     const a=this.primary,b=this.lanes[1].book
     if(!usable(a,t))return usable(b,t)?b:null
     if(!usable(b,t))return a
@@ -44,14 +55,36 @@ export class MarketFeeds {
     this.comparison={a,b,seq:a.cursors[0].seq,snaps:a.snapshots+b.snapshots,book}
     return book
   }
-  live(b){return b!=null&&this.lanes[b.lane]?.book===b}
-  release(b){return this.lanes[b.lane].release}
+  lane(b){return b.lane===3?this.spare:this.lanes[b.lane]}
+  live(b){return b!=null&&this.lane(b)?.book===b}
+  release(b){return this.lane(b).release}
+  // A parked connection has no prices. It cannot provide a trading signal.
+  // Subscribe only after a Fast decision, and only for that instant.
+  arm(t){
+    const l=this.spare
+    if(!l||l.wakeAt!=null||l.socket?.readyState!==1||!l.socket.wake?.())return false
+    l.wakeAt=t
+    this.health.armed=(this.health.armed??0)+1
+    return true
+  }
+  parked(meta,t){
+    const l=this.spare
+    if(!l||t<meta.start*1000)return
+    if(l.socket){
+      if(l.wakeAt==null)return
+      if(t-l.wakeAt<=1200||l.release.pending.size||this.pinned?.(l.book)||t<(l.hold??0))return
+      this.disconnect(l,null)
+      l.next=t+500
+    }
+    if(t>=l.next&&t<(meta.start+300)*1000-1500)this.connect(l,meta,t)
+  }
   get counts(){
-    const [a,b]=this.lanes.map(l=>l.release.counts)
-    return {priced:a.priced+b.priced,skipped:a.skipped+b.skipped}
+    return this.lanes.reduce((v,l)=>({priced:v.priced+l.release.counts.priced,
+      skipped:v.skipped+l.release.counts.skipped}),{priced:0,skipped:0})
   }
   describe(t){
-    return {...this.health,relayLane:this.relayBook?.lane??null,lanes:this.lanes.map(l=>({opens:l.opens,age:l.book?.age(t)??null,
+    return {...this.health,standby:this.spare?{connected:this.spare.socket?.readyState===1,
+      opens:this.spare.opens,at:this.spare.wakeAt??null}:null,relayLane:this.relayBook?.lane??null,lanes:this.lanes.map(l=>({opens:l.opens,age:l.book?.age(t)??null,
       connected:l.socket?.readyState===1,releases:l.release.counts}))}
   }
   disconnect(l,reason){
@@ -66,18 +99,31 @@ export class MarketFeeds {
     const healthy=b.sequenced>0&&(reason==='nex_backlog'||Date.now()-l.opened>15000)
     l.socket=null;l.book=null;l.next=reason?Date.now()+l.retry.delay(healthy):0
     old.close()
-    if(reason&&reason!=='shutdown')this.fault((l.id?'backup_':'')+reason)
+    if(reason&&reason!=='shutdown')this.fault((l.id===3?'standby_':l.id===2?'reserve_':l.id?'backup_':'')+reason)
   }
   close(reason){
     for(const l of this.lanes){this.disconnect(l,reason);l.next=0;l.backlog=0;l.retry=new Retry()}
+    if(this.spare){
+      this.disconnect(this.spare,reason)
+      this.spare.next=0;this.spare.retry=new Retry()
+    }
     this.comparison=null;this.meta=null;this.standbyAt=null;this.nextReset=0
   }
   connect(l,meta,t){
-    const s=l.socket=new WebSocket(URL)
+    const idle=l.id===3
+    if(idle){l.wakeAt=null;l.hold=0}
+    const s=l.socket=openWire(URL,[idle?'park':'market',...meta.tokens,l.id===0?1:0].join(' '),this.transport)
     const b=l.book=new Books(meta,this.limit)
     b.lane=l.id
     l.opened=t;l.opens++;l.ping=t
-    s.onopen=()=>{if(s===l.socket)s.send(JSON.stringify({type:'market',assets_ids:meta.tokens,custom_feature_enabled:l.id===0}))}
+    s.onopen=()=>{
+      if(s!==l.socket)return
+      if(idle){
+        // The fallback client has no parked mode.
+        if(!s.wake){this.disconnect(l,null);l.next=Date.now()+30000}
+        return
+      }
+      s.send(JSON.stringify({type:'market',assets_ids:meta.tokens,custom_feature_enabled:l.id===0}))}
     s.onmessage=e=>{
       if(s!==l.socket||e.data==='PONG')return
       const at=Date.now()
@@ -111,12 +157,34 @@ export class MarketFeeds {
       }
       // Relay one contiguous stream. On a failover force a fresh snapshot,
       // never splice updates from both sockets into the same client book.
-      if(this.relay){
+      if(!idle&&this.relay){
         if(!this.relayBook&&usable(b,at))this.relayBook=this.select(at)
         if(this.relayBook===b)this.relay.push(b,e.data,at)
       }
     }
     s.onclose=s.onerror=()=>{if(s===l.socket)this.disconnect(l,'book_disconnect')}
+  }
+  // Data may still flow continuously while all sockets drift behind venue time.
+  // Refresh only an idle, non-selected connection. Never interrupt a resting
+  // order, proof, relay, warm market or an unhealthy connection's backoff.
+  refresh(meta,t,selected){
+    if(!this.third||this.lanes.length!==3||!selected||!Number.isSafeInteger(meta.start)||t<(this.nextReset??0)||
+      selected.age(t)<100||t<meta.start*1000||t>=(meta.start+300)*1000-15000)return
+    let pick,age=120
+    for(const l of this.lanes){
+      const b=l.book
+      if(!b||l.socket?.readyState!==1||!b.sequenced||b.blocked||b.failed)return
+      if(t<l.backlog||b===selected||b===this.relayBook||l.release.pending.size||
+        t-b.last>100||this.pinned?.(b))continue
+      const lag=b.age(t)
+      if(lag>age){pick=l;age=lag}
+    }
+    if(!pick)return
+    this.nextReset=t+2000
+    pick.backlog=t+8000+Math.floor(Math.random()*2000)
+    this.disconnect(pick,null)
+    this.connect(pick,meta,t)
+    this.health.refreshed=(this.health.refreshed??0)+1
   }
   tick(meta,t){
     if(!meta)return
@@ -126,14 +194,18 @@ export class MarketFeeds {
     // Keep both streams open. Stagger the initial handshakes by one tick.
     this.standbyAt??=t+250
     for(const l of this.lanes){
-      if(!l.socket&&t>=l.next&&(!l.id||(this.dual&&t>=this.standbyAt)))this.connect(l,meta,t)
+      if(!l.socket&&t>=l.next&&(!l.id||(this.dual&&t>=this.standbyAt+(l.id-1)*250)))this.connect(l,meta,t)
       if(!l.socket)continue
       const w=l.book
-      if(w.staleSince&&t-w.staleSince>1500&&t>=l.backlog&&w.age(t)>this.limit&&t>=(this.nextReset??0)){
+      if(w.staleSince&&t-w.staleSince>(this.third?850:1500)&&t>=l.backlog&&w.age(t)>this.limit&&t>=(this.nextReset??0)&&
+        (!this.third||(!l.release.pending.size&&!this.pinned?.(w)))){
         // Stagger voluntary backlog resets, never defer a sequence-gap reset.
-        this.nextReset=t+750
+        this.nextReset=t+(this.third?1000:750)
         l.backlog=t+8000+Math.floor(Math.random()*2000)
-        this.disconnect(l,'nex_backlog');continue
+        const quick=this.third&&w.sequenced>0
+        this.disconnect(l,'nex_backlog')
+        if(quick)this.connect(l,meta,t)
+        continue
       }
       if(t-(w.last||l.opened)>12000){this.disconnect(l,'book_idle');continue}
       if(w.blocked&&t-w.blocked>3000){this.disconnect(l,'resync_timeout');continue}
@@ -141,7 +213,7 @@ export class MarketFeeds {
     }
     const selected=this.select(t),h=this.health
     const handoff=selected&&this.relayBook&&!usable(this.relayBook,t)
-    const conflict=!selected&&usable(a.book,t)&&usable(b.book,t)
+    const conflict=!selected&&this.lanes.some(l=>usable(l.book,t))
     if(this.relay&&this.relayBook&&(handoff||conflict)){
       this.relay.reset()
       this.relayBook=selected
@@ -152,7 +224,12 @@ export class MarketFeeds {
     if(ok)h.primaryReady++
     if(bk)h.backupReady++
     if(bk&&!ok)h.backupOnly++
-    if(selected?.lane===1)h.selectedBackup++
-    if(!selected&&ok&&bk)h.conflicts++
+    if(!selected)h.noFreshPair++
+    else if(!selected.ready(t))h.oneSided++
+    if(selected?.lane===2&&!ok&&!bk&&selected.ready(t))h.thirdOnly++
+    if(selected?.lane>0)h.selectedBackup++
+    if(this.third)this.refresh(meta,t,selected)
+    this.parked(meta,t)
+    if(conflict)h.conflicts++
   }
 }

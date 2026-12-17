@@ -134,4 +134,12 @@ except Exception as error:
  import sys
  print('shadow comparisons unavailable',type(error).__name__,file=sys.stderr)
  shadowError=True
-print(json.dumps(dict(now=int(time.time()),accounts=accounts,legacyErrors=missing,shadowError=shadowError,resumed=RESUMED,common=common),separators=(',',':'),allow_nan=False))
+reactionInfo=None
+try:
+ from reaction import derive as reaction_accounts
+ tabs,reactionInfo=reaction_accounts(accounts,journals,int(time.time()*1000),common)
+ accounts.update(tabs)
+except Exception as error:
+ import sys
+ print('reaction comparison unavailable',type(error).__name__,file=sys.stderr)
+print(json.dumps(dict(now=int(time.time()),accounts=accounts,legacyErrors=missing,shadowError=shadowError,reaction=reactionInfo,resumed=RESUMED,common=common),separators=(',',':'),allow_nan=False))

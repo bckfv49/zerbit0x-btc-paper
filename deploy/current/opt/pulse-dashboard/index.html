@@ -15,7 +15,7 @@ nav [aria-current]{color:#52e0bd;border-color:currentColor}
 </style>
 <header><h1><b>∿ Pulse</b>　 BTC / 5 мин</h1><span class="muted">POLYMARKET　·　ВИРТУАЛЬНЫЕ СЧЕТА</span><span id="live">Подключение…</span></header>
 <nav aria-label="Разделы Pulse"><a href="#models" id="mainTab">Модели</a><a href="#experiments" id="testTab">Эксперименты · 6</a></nav>
-<div class="bar"><select id="group"><option value="">Основные · 15</option><option value="price|">Цена сигнала · V3</option><option value="guard|">Защита · $50</option><option value="near|">Порог BTC · $25</option><option value="control|">Конкуренция · контроль</option><option value="queue|">Очередь · 100%</option><option value="half|">Объём · 50%</option><option value="thin|">Объём · 10%</option><option value="slowHalf|">Объём · 50% / 350 мс</option><option value="minute|">Тест · первая минута</option></select>
+<div class="bar"><select id="group"><option value="">Основные · 15</option><option value="reaction|">Реакция · 5 с</option><option value="price|">Цена сигнала · V3</option><option value="guard|">Защита · $50</option><option value="near|">Порог BTC · $25</option><option value="control|">Конкуренция · контроль</option><option value="queue|">Очередь · 100%</option><option value="half|">Объём · 50%</option><option value="thin|">Объём · 10%</option><option value="slowHalf|">Объём · 50% / 350 мс</option><option value="minute|">Тест · первая минута</option></select>
 <select id="against" hidden aria-label="Добавить модель для сравнения"></select>
 <div id="ranges"><button data-h="-3" id="common" hidden>С синхронизации</button> <button data-h="-2" id="resumed" hidden>С возобновления</button> <button data-h="1">1 ч</button> <button data-h="6">6 ч</button> <button data-h="24">24 ч</button> <button data-h="168">7 д</button> <button data-h="0" class="active">Всё время</button> <button id="forward" data-h="-1" hidden>С начала теста</button></div>
 <select id="metric"><option>Прибыль, $</option><option>Просадка, $</option><option>Баланс, $</option></select></div>
@@ -33,6 +33,7 @@ let experiments=false
 const extra=new Set(['Replica'])
 const lab=k=>k.slice('legacy|'.length)
 const compareDefaults={
+ 'reaction|':['Replica · база','Replica · фильтр','V3 · база','V3 · фильтр'],
  'guard|':['Replica · база','Replica · $50','V3 Fast · база','V3 Fast · $50'],
  'price|':['V3 Fast · база','V3 Fast · цена','V3 Fast · цена + $50'],
  'near|':['Replica · база','Replica · порог','Replica · порог + $50']
@@ -58,7 +59,7 @@ function comparison(k){
  if(!k.includes('|'))return k
  const [group,name]=k.split('|')
  if(group==='minute')return name
- return ({guard:'Защита',price:'Цена заявки',near:'Порог BTC',control:'Контроль',queue:'Очередь',half:'50%',thin:'10%',slowHalf:'50% / 350 мс'})[group]+' · '+name
+ return ({reaction:'Реакция',guard:'Защита',price:'Цена заявки',near:'Порог BTC',control:'Контроль',queue:'Очередь',half:'50%',thin:'10%',slowHalf:'50% / 350 мс'})[group]+' · '+name
 }
 function experimentsList(met){
  const entries=Object.entries(data.accounts)
@@ -103,7 +104,8 @@ function render(){
  if(!data)return
  const g=experiments?'legacy|':$('#group').value,met=$('#metric').selectedIndex
  end=data.now
- const accounts=experiments?experimentsList(met):Object.entries(data.accounts).filter(([k])=>g?k.startsWith(g)||data.accounts[k].external:!k.includes('|'))
+ const activeReaction=g==='reaction|'
+ const accounts=experiments?experimentsList(met):activeReaction&&!data.reaction?[]:Object.entries(data.accounts).filter(([k])=>g?k.startsWith(g)||data.accounts[k].external:!k.includes('|'))
  $('#forward').hidden=g!=='minute|'
  $('#common').hidden=!data.common
  if(hours===-3&&!data.common){
@@ -130,7 +132,7 @@ function render(){
  const invalid=begin>=end
  if(invalid)begin=end-1
  const staleWallet=wallets.some(([,a])=>data.now-a.coveredTo>1200)
- $('#compare').textContent=invalid?(compareDefaults[g]&&!comparing?'Сбор начнётся 16.12 в 11:30 МСК.':hours===-1?'Проверка с 15.12, 19:20 МСК. Ждём данных за общий период.':'Нет общего периода. Снимите выбор кошелька или новой модели.'):(comparing?'Сравнение с кошельком · ':'')+date(begin)+' → '+date(end)+' МСК'+(comparing?' · только рассчитанные рынки · баланс ботов за всё время показан на текущий момент'+(staleWallet?' · данные кошелька отстают более чем на 20 минут':''):'')
+ $('#compare').textContent=invalid?(compareDefaults[g]&&!comparing?(activeReaction?'Ждём начала сравнения и первых расчётов.':'Сбор начнётся 16.12 в 11:30 МСК.'):hours===-1?'Проверка с 15.12, 19:20 МСК. Ждём данных за общий период.':'Нет общего периода. Снимите выбор кошелька или новой модели.'):(comparing?'Сравнение с кошельком · ':'')+date(begin)+' → '+date(end)+' МСК'+(comparing?' · только рассчитанные рынки · баланс ботов за всё время показан на текущий момент'+(staleWallet?' · данные кошелька отстают более чем на 20 минут':''):'')
  rows=accounts.filter(([,a])=>met!==2||!a.external).map(([k,a])=>{
  let name=label([k,a]),sum=0,pnl=0,peak=0,dd=0,n=0,pts=[],lastT=0,total=0
  const from=Math.max(start(a),begin),to=Math.min(end,a.external?a.coveredTo:end)
@@ -155,7 +157,8 @@ function render(){
  if(!rows.length){
    lines=[]
    for(const id of ['#cards','#legend','#feed','#notice','tbody','thead tr'])$(id).replaceChildren()
-   if(data.shadowError)$('#notice').textContent='Дополнительные расчёты временно недоступны.'
+   if(activeReaction)$('#notice').textContent='Нет данных теста. Основные счета доступны в меню.'
+   else if(data.shadowError)$('#notice').textContent='Дополнительные расчёты временно недоступны.'
    ctx.clearRect(0,0,cv.width,cv.height)
    $('#tip').hidden=true
    return
@@ -176,13 +179,22 @@ function render(){
    return msg?'<em>'+r.name+' · '+msg+'</em><br>':''
  }).join('')
  const warning=Array.from(pauses,([why,n])=>'<em>'+n.join(', ')+'</em> · '+why).slice(-5)
+ const gate=data.reaction
+ const state=activeReaction&&gate?(end<gate.start?'Ждём начала теста':!gate.decided?'Нет решения до старта рынка · крупные входы закрыты':
+    gate.edge==null?'Мало наблюдений · крупные входы закрыты':
+    (gate.edge>0?'Входы по 50 долей открыты':'Входы по 50 долей закрыты')+' · '+(100*gate.edge).toFixed(2).replace('.',',')+' ¢ на долю'):''
  const shadowText={
+  'reaction|':activeReaction&&gate?'<strong>'+state+'</strong> · '+date(gate.market)+' МСК · '+gate.samples+' из 24 рынков.'+
+   (gate.fresh?'':' <em>Ждём синхронизации V3.</em>')+'<br>До открытия рынка проверяем, была ли через 5 секунд середина стакана выше цены покупки с комиссией, в среднем по V3 и V3 Fast за 2 часа. Нужно минимум 10 рынков. Входы на $5 сохраняются.':'',
   'guard|':'Отдельный лимит на каждый счёт. Резервируем всю заявку с запасом на комиссию до расчёта. Если с учётом заявки просадка от максимума за последние 24 ч может превысить $50, вход пропускается.',
   'near|':'Для 50 долей допускаем отставание BTC до $25 от среднего за минуту перед стартом. Источник — Binance BTC/USDT. Без полных 60 секунд пропускаем крупный вход. Малые входы без фильтра.',
   'price|':'Покупка только при достаточном объёме по лучшей цене сигнала или дешевле. Проверяем объём при сигнале и через 175 мс. При нехватке пропускаем весь вход.'
  }
  const details=lines.filter(r=>r.account?.shadow&&r.account.shadow!=='base').map(r=>{
   const a=r.account,reasons=[]
+  if(a.blocked)reasons.push('реакция ≤ 0 · '+a.blocked)
+  if(a.insufficient)reasons.push('мало данных · '+a.insufficient)
+  if(a.absent)reasons.push('нет решения · '+a.absent)
   if(a.stopped)reasons.push('лимит '+a.stopped)
   if(a.thin)reasons.push('мало объёма '+a.thin)
   if(a.missed)reasons.push('пропущено исполнений из базы '+a.missed)
@@ -190,9 +202,9 @@ function render(){
   if(a.missing)reasons.push('нет ориентира '+a.missing)
   return reasons.length?r.name+' — '+reasons.join(', '):''
  }).filter(Boolean)
- const panel=data.shadowError?'<em>Дополнительные расчёты временно недоступны.</em><br>':shadowText[g]?
-  'Виртуальное сравнение с 16.12, 11:30 МСК. По $4 114 на вариант. Те же сигналы без повторных попыток. '+shadowText[g]+
-  (g==='guard|'?'':' Вариант «+ $50» дополнительно ограничивает риск за скользящие 24 ч.')+'<br>'+
+ const panel=data.shadowError&&!activeReaction?'<em>Дополнительные расчёты временно недоступны.</em><br>':shadowText[g]?
+  'Виртуальное сравнение с '+(activeReaction?date(gate.start):'16.12, 11:30')+' МСК. По $4 114 на вариант. Те же сигналы без повторных попыток. '+shadowText[g]+
+  (g==='guard|'||activeReaction?'':' Вариант «+ $50» дополнительно ограничивает риск за скользящие 24 ч.')+'<br>'+
   (details.length?'С начала теста · '+details.join(' / ')+'<br>':''):''
  const sim=g==='minute|'||experiments&&lines.some(r=>r.name.endsWith(' · 60с'))?'Расчёт «60с» исключает крупные сигналы до 60-й секунды. Остальные исполнения те же, без повторного входа. Начало проверки на новых данных — 15.12, 19:20 МСК.<br>':''
  const sync=data.common&&(hours===-3||g==='control|')?

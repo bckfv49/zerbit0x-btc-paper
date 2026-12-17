@@ -9,12 +9,22 @@ import fs from 'node:fs';
 import {probe,stats,maxAge,payout} from './paired-core.mjs';
 import {candle} from './replica-feed.mjs';
 import {MarketFeeds} from './market-feeds.mjs';
+import {transport,wireInfo} from './wire.mjs'
+import {deliver} from './delivery.mjs'
+// Only the shared VPS producer has a real relay. Keep unit tests and offline
+// replays on the mockable reference client.
+const mode=relay&&process.env.PULSE_WIRE!=='js'?'rust':'js'
+const third=mode==='rust'&&process.env.PULSE_RESERVE!=='off'
+const resilient=mode==='rust'&&process.env.PULSE_PROOF!=='off'
+const binance=mode==='rust'&&process.env.PULSE_BINANCE!=='js'?'rust':'js'
 import {newTradeReader,counters} from '../pulse-book/engine.mjs'
 import {computeBatch} from '../pulse-book/batch.mjs'
 import {MarketGate} from './market-gate.mjs'
 const gate=new MarketGate()
 import {BookRotation} from './book-rotation.mjs'
-const feedOptions={limit:maxAge,guard:gate,relay,fault,onPrint:print,onClose:closeRest,dual:!!relay,printsOnly:true}
+const pinned=b=>{for(const x of active.values())if(x.bound===b)return true;return false}
+const standby=resilient&&third&&process.env.PULSE_STANDBY!=='off'
+const feedOptions={transport:mode,third,pinned,standby,limit:maxAge,guard:gate,relay,fault,onPrint:print,onClose:closeRest,dual:!!relay,printsOnly:true}
 let feeds=new MarketFeeds(feedOptions)
 const rotation=new BookRotation(feedOptions,fetchMarket)
 const dir=process.env.STATE_DIRECTORY;
@@ -193,6 +203,8 @@ function diagnostics(row,instant,book,commit){
  }
 }
 function record(book,row,levels,instant){
+ const fastProof=standby&&(row.model==='replicaFast'||row.model==='v3Fast')
+ if(fastProof)feeds.arm(row.at)
  row.reserve=(row.order.dollars??23)*(1+row.rate)+.0001
  row.initial=levels.slice(0,20)
  row.nex={lane:book.lane,times:book.books.map(b=>[b.t,b.rx]),age:book.age(row.at),...book.cursors[row.side]}
@@ -212,7 +224,12 @@ function record(book,row,levels,instant){
  dirty=true
  row.pricing='nex-event-v2'
  for(const delay of delays){
-  feeds.release(book).add(book,row.side,row.at,delay,row.model==='extra',result=>{
+   const onProof=(result,source=book)=>{
+    if(result.backup){
+      row.delivery??={}
+      row.delivery[delay]={source:source.lane,decision:book.lane,deadline:result.observedAt,
+        confirmed:result.confirmedAt,reason:'watermark_timeout'}
+    }
    const {at,observedAt,reason,levels:offers,ahead,age,seq,epoch}=result
    row.depth??={}
    row.depth[delay]={at,observedAt,valid:!reason,reason,seq,epoch,ahead,age,offers:offers?.slice(0,20)}
@@ -222,12 +239,14 @@ function record(book,row,levels,instant){
     const tr=row[key]=reason?{reason,at}:cross(row,key,offers,ahead,at,fills?.[key])
     if(key==='control'){
       Object.assign(tr,{ms:at-row.at,observedAt,age,seq})
-      marks(row,tr,book)
+      marks(row,tr,source)
     }
-    if(tr.resting)active.set(tr,{row,key,seen:new Set(),bound:book})
+    if(tr.resting)active.set(tr,{row,key,seen:new Set(),bound:source})
    }
    dirty=true
-  },commit)
+   }
+   if(resilient)deliver(feeds,book,row.side,row.at,delay,row.model==='extra',onProof,commit,fastProof)
+   else feeds.release(book).add(book,row.side,row.at,delay,row.model==='extra',onProof,commit,fastProof)
  }
  commit()
 }
@@ -299,14 +318,14 @@ function decide(t,at,prices,isFast,v3Only=false){
  }
 }
 function connectFast(){
- const socket=fast=new WebSocket('wss://stream.binance.com:443/ws/btcusdt@trade')
+ const socket=fast=transport('wss://stream.binance.com:443/ws/btcusdt@trade','trade',binance)
  const readTrade=newTradeReader(TradeWindow,true)
  fastRx=now()
  socket.onmessage=e=>{
   if(socket!==fast)return
   const at=now(),begin=performance.now()
   let x
-  try{x=readTrade(e.data,at)}catch{return socket.close()}
+  try{x=readTrade(e.data,at)}catch{socket.close();if(socket===fast)socket.onclose();return}
   if(!x)return
   fastRx=at
   if(x.gap)inc(session,'fastGaps')
@@ -342,7 +361,7 @@ function disconnectSpot(reason){
   const old=spot;spot=null;closes.length=0;binanceNext=now()+1800;old?.close();fault(reason);
 }
 function connectSpot(){
-  const s=spot=new WebSocket('wss://stream.binance.com:443/ws/btcusdt@kline_1s');
+  const s=spot=transport('wss://stream.binance.com:443/ws/btcusdt@kline_1s','candle',binance);
   binanceOpened=now();spotRx=0;
   s.onmessage=e=>{
     if(s!==spot)return;
@@ -440,7 +459,7 @@ function report(t){
   }
   try{oracle=health(t)}catch{oracle={readable:false}}
   const selected=feeds.select(t),book=selected??feeds.primary;
-  const status={native:{...counters},localMicros:timings(),marketGate:gate.report(t),channels:feeds.describe(t),prewarm:rotation.describe(t),common:{start:opening.start,after:revision},fastLag,rxAt:book?.last??0,rxLag:book?.age(t)??null,subscribers:relay?.count(),pricing:'nex-event-v2',releases:feeds.counts,nex:book?.health()??null,fastRx,oracle,anchor,lateCount:closed.extra+rows.filter(r=>r.model==='extra').length,paper:true,time:t,started:state.started,ends:null,market:meta?.start,
+  const status={wire:{...wireInfo(),mode,third,resilient,binance,standby},native:{...counters},localMicros:timings(),marketGate:gate.report(t),channels:feeds.describe(t),prewarm:rotation.describe(t),common:{start:opening.start,after:revision},fastLag,rxAt:book?.last??0,rxLag:book?.age(t)??null,subscribers:relay?.count(),pricing:'nex-event-v2',releases:feeds.counts,nex:book?.health()??null,fastRx,oracle,anchor,lateCount:closed.extra+rows.filter(r=>r.model==='extra').length,paper:true,time:t,started:state.started,ends:null,market:meta?.start,
    rate:meta?.rate,ready:selected?.ready(t)??false,age:book?.age(t),session,spotRx,
    spotLag:spotRx&&closes.length?spotRx-closes.at(-1).t:null,changes:book?.changes,
    blocked:book?.blocked??null,quarantines:book?.broken,recoveries:book?.recovered??0,

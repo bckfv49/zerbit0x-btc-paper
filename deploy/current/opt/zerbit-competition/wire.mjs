@@ -1,0 +1,95 @@
+// Read-only WSS transport. One helper per process. No wallet access or order API.
+import {spawn} from 'node:child_process'
+import {existsSync} from 'node:fs'
+import {fileURLToPath} from 'node:url'
+const bin=fileURLToPath(new URL('../pulse-wire/pulse-wire',import.meta.url))
+const enabled=process.env.PULSE_WIRE!=='js'&&existsSync(bin)
+const head=17,max=2*1024*1024
+export class Decoder{
+  constructor(onFrame,invalid){this.onFrame=onFrame;this.invalid=invalid}
+  read(chunk){
+    let b=this.tail?Buffer.concat([this.tail,chunk]):chunk
+    this.tail=null
+    let pos=0
+    while(b.length-pos>=head){
+      const size=b.readUInt32LE(pos),kind=b[pos+16]
+      if(size>max||kind<1||kind>3)return this.invalid()
+      const end=pos+head+size
+      if(end>b.length)break
+      const id=b.readUInt32LE(pos+4)
+      const received=b.readUInt32LE(pos+8)+4294967296*b.readUInt32LE(pos+12)
+      this.onFrame(id,kind,b.toString('utf8',pos+head,end),received)
+      pos=end
+    }
+    if(pos<b.length)this.tail=b.subarray(pos)
+  }
+}
+const totals={starts:0,losses:0,opens:0,errors:0,frames:0,within1ms:0,over20ms:0,worstMs:0,jsFallback:0}
+const sessions=new Map()
+let current,seq=0,retry=0
+export function wireInfo(){
+ return {...totals,enabled,connected:sessions.size,helper:!!current,retry}
+}
+function end(s){
+ if(!sessions.delete(s.id))return
+ s.readyState=3
+ s.onclose?.()
+}
+function incoming(id,kind,data,received){
+ const s=sessions.get(id)
+ if(!s)return
+ if(kind===1){
+   totals.opens++
+   s.readyState=1
+   s.onopen?.()
+ }else if(kind===3){
+   totals.errors++;end(s)
+ }else if(s.readyState===1){
+   const lag=Date.now()-received
+   totals.frames++
+   if(lag<=1)totals.within1ms++
+   if(lag>20)totals.over20ms++
+   if(lag>totals.worstMs)totals.worstMs=lag
+   // Preserve the actual application observation time. No backdating signals.
+   s.onmessage?.({data,received})
+ }
+}
+function helper(){
+ if(current)return current
+ const child=current=spawn(bin,[],{stdio:['pipe','pipe','ignore'],env:{},windowsHide:true})
+ totals.starts++
+ const fail=()=>{
+   if(child!==current)return
+   current=null;totals.losses++;retry=Date.now()+30000
+   child.kill()
+   for(const s of [...sessions.values()])end(s)
+ }
+ const decoder=new Decoder(incoming,fail)
+ child.stdout.on('data',chunk=>{if(child===current)decoder.read(chunk)})
+ for(const stream of [child,child.stdin,child.stdout])stream.on('error',fail)
+ child.on('exit',(code,signal)=>{totals.exitCode=code??signal;fail()})
+ child.stdout.on('end',fail)
+ return child
+}
+export function transport(url,kind,mode='js'){
+ if(mode!=='rust'||!enabled||Date.now()<retry){
+   if(mode==='rust')totals.jsFallback++
+   return new WebSocket(url)
+ }
+ const c=helper()
+ const id=++seq
+ const socket={id,rust:true,readyState:0,send(){/* subscriptions and keepalives are native */},
+  wake(){
+    if(!sessions.has(id)||current!==c||this.readyState!==1)return false
+    c.stdin.write(id+' wake\n')
+    return true
+  },
+  close(){
+    if(!sessions.delete(id))return
+    this.readyState=3
+    if(current===c)c.stdin.write(id+' close\n')
+  }}
+ sessions.set(id,socket)
+ c.stdin.write(id+' '+kind+'\n')
+ return socket
+}
