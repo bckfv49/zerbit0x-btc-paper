@@ -56,11 +56,11 @@ export function publish(path=socketPath){
 }
 // Followers re-use their existing snapshot, sequence, freshness and disconnect checks.
 // If no initial matching snapshot arrives, use the regular exchange socket.
-export function follow(meta,url,path=socketPath){
+export function follow(meta,url,path=socketPath,retryInitial=false){
  let direct,buffer='',closed=false,started=false
- const peer=net.createConnection(path)
+ let peer,reconnect,tries=0
  const api={readyState:0,source:'waiting',
-  close(){closed=true;api.readyState=3;clearTimeout(timer);peer.destroy();direct?.close()},
+  close(){closed=true;api.readyState=3;clearTimeout(timer);clearTimeout(reconnect);peer?.destroy();direct?.close()},
   send(msg){if(direct?.readyState===1)direct.send(msg)}
  }
  function end(){
@@ -70,7 +70,7 @@ export function follow(meta,url,path=socketPath){
  function fallback(){
   if(closed||direct)return
   if(started)return end()
-  clearTimeout(timer);peer.destroy()
+  clearTimeout(timer);clearTimeout(reconnect);peer?.destroy()
   api.source='direct'
   direct=new WebSocket(url)
   direct.onopen=()=>{if(!closed){api.readyState=1;api.onopen?.()}}
@@ -78,24 +78,38 @@ export function follow(meta,url,path=socketPath){
   direct.onerror=direct.onclose=end
  }
  const timer=setTimeout(fallback,1700)
- peer.on('error',()=>peer.destroy())
- peer.on('close',fallback)
- peer.setEncoding('utf8')
- peer.on('data',chunk=>{
-  if(closed||direct)return
-  const lines=(buffer+chunk).split('\n')
-  buffer=lines.pop()
-  if(buffer.length>1048576)return end()
-  for(const data of lines){
-   if(closed||direct)return
-   if(!started){
-    let pair
-    try{pair=JSON.parse(data)}catch{return fallback()}
-    if(!Array.isArray(pair)||pair.length!==2||pair.some((x,i)=>x?.event_type!=='book'||x.market!==meta.condition||x.asset_id!==meta.tokens[i]))return fallback()
-    api.lane=pair[0].lane;started=true;clearTimeout(timer);api.readyState=1;api.source='shared';api.onopen?.()
+ // A legacy reader can cross the boundary before the publisher. Only retry
+ // BEFORE accepting the first snapshot. The overall 1700 ms limit is fixed.
+ function attach(){
+  const sock=peer=net.createConnection(path)
+  sock.on('error',()=>sock.destroy())
+  sock.on('close',()=>{
+   if(closed||direct||sock!==peer)return
+   if(started||!retryInitial||tries>=4)return fallback()
+   buffer=''
+   reconnect=setTimeout(attach,50*(2**tries++))
+  })
+  sock.setEncoding('utf8')
+  sock.on('data',chunk=>{
+   if(closed||direct||sock.destroyed||sock!==peer)return
+   const lines=(buffer+chunk).split('\n')
+   buffer=lines.pop()
+   if(buffer.length>1048576)return end()
+   for(const data of lines){
+    if(closed||direct)return
+    if(!started){
+     let pair
+     try{pair=JSON.parse(data)}catch{return fallback()}
+     if(!Array.isArray(pair)||pair.length!==2||pair.some((x,i)=>x?.event_type!=='book'||x.market!==meta.condition||x.asset_id!==meta.tokens[i])){
+      if(retryInitial)return sock.destroy()
+      return fallback()
+     }
+     api.lane=pair[0].lane;started=true;clearTimeout(timer);api.readyState=1;api.source='shared';api.onopen?.()
+    }
+    api.onmessage?.({data})
    }
-   api.onmessage?.({data})
-  }
- })
+  })
+ }
+ attach()
  return api
 }

@@ -224,8 +224,16 @@ export class MarketFeeds {
     if(ok)h.primaryReady++
     if(bk)h.backupReady++
     if(bk&&!ok)h.backupOnly++
-    if(!selected)h.noFreshPair++
-    else if(!selected.ready(t))h.oneSided++
+    if(!selected){
+      h.noFreshPair++
+      // Count once per tick across all lanes. Age alone never proves a
+      // network fault. A quiet book can also exceed the freshness limit.
+      const why=h.unavailable??={}
+      const key=conflict?'conflict':
+        this.lanes.some(l=>l.book?.cursors?.[1]&&l.book.age(t)<=this.limit)?'verification':
+        this.lanes.some(l=>l.book?.cursors?.[1])?'age':'noSnapshot'
+      why[key]=(why[key]??0)+1
+    }else if(!selected.ready(t))h.oneSided++
     if(selected?.lane===2&&!ok&&!bk&&selected.ready(t))h.thirdOnly++
     if(selected?.lane>0)h.selectedBackup++
     if(this.third)this.refresh(meta,t,selected)

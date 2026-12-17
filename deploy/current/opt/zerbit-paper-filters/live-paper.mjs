@@ -188,10 +188,11 @@ function onBookPayload(m,o){
     observedBooks+=applyDepth(m,o,t);
   }else if(o.event_type==='last_trade_price')onTrade(m,o,t);
 }
+import {marketReader} from './shared-market.mjs'
 function startBook(m){
   if(shuttingDown||current!==m||bookSocket||m.endMs<=now())return;
   startPair(m);
-  const ws=new WebSocket(feeds.market);bookSocket=ws;
+  const ws=marketReader(m,feeds.market);bookSocket=ws;
   lastBookFrame=now();m.bookStartedAt=lastBookFrame;
   let pingAt=null;
   ws.onopen=()=>ws.send(JSON.stringify({type:'market',assets_ids:m.tokens,custom_feature_enabled:true}));
@@ -400,6 +401,7 @@ function writeStatus(t){
     virtualStartingCash:unmicro(wallet.startCash),virtualCash:unmicro(wallet.cash),realizedPnl:unmicro(wallet.realized),maxRealizedDrawdown:unmicro(wallet.drawdown),
     fees:unmicro(wallet.fees),filled:wallet.fillCount,settled:wallet.marketsSettled,wins:wallet.wins,kindFills:wallet.kindFills,
     marketsSeenThisProcess:seenMarkets,framesThisProcess:observedFrames,fullBookSnapshotsThisProcess:observedBooks,
+    transport:bookSocket?.source??(bookSocket?"direct":"offline"),
     nex:current?.depth?.health(),awaitPair:!!current?.awaitPair,
     currentMarket:current?.slug??null,bookSource:q?.source??feeds.market,bookAvailable:Boolean(q),
     signalAvailable:leg==='maker'?Boolean(current&&quote(current,false)):Boolean(current?.loggedSignal&&t-lastSpot<=3500),

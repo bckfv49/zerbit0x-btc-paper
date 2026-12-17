@@ -165,6 +165,8 @@ function quote(m,allowRest=true){
   if(allowRest&&restData?.start===m.start&&at-restData.at<2500&&restData.book.every(b=>at-b[0]<=4500))return restData;
   return null;
 }
+import {publicSource} from './shared-market.mjs'
+const shared=publicSource()
 let latestPing=null;
 function imbalance(book){
   if(!book.ready||!book.bids.size||!book.asks.size||maxPrice(book.bids)>=minPrice(book.asks))return null;
@@ -222,6 +224,7 @@ function afterDepth(m,t){
 }
 function startBook(m){
   if(shuttingDown||current!==m||bookSocket||m.endMs<=now())return;
+  shared?.reset();
   startPair(m);
   const ws=new WebSocket(feeds.market);bookSocket=ws;
   lastBookFrame=now();m.bookStartedAt=m.lastData=lastBookFrame;m.invalidSince=0;latestPing=null;
@@ -244,10 +247,11 @@ function startBook(m){
         const data=JSON.parse(e.data);
         for(const row of Array.isArray(data)?data:[data])onBookPayload(m,row);
       }
+      if(bookSocket===ws&&current===m&&ws.readyState===WebSocket.OPEN)shared?.push(m.depth,e.data,t);
     }
     catch(error){
       if(!m.depth.failed&&!(error instanceof SyntaxError))throw error;
-      invalidate(m);restData=null;ws.close();
+      shared?.reset();invalidate(m);restData=null;ws.close();
       emit('feed_error',{feed:'Polymarket WS',message:m.depth.failed?error.message:'invalid JSON'});
     }
   };
@@ -259,7 +263,7 @@ function startBook(m){
   ws.onclose=()=>{
     clearInterval(heartbeat);
     if(bookSocket===ws){
-      bookSocket=null;
+      shared?.reset();bookSocket=null;
       finishLimit(m,now());
       if(filtered&&m.rest)emit('virtual_limit_end',{market:m.slug,reason:'websocket_closed',remaining:m.rest.remaining});
       m.recent=null;
@@ -300,6 +304,7 @@ async function switchMarket(){
     const tokens=m.positionIds??JSON.parse(m.clobTokenIds);
     const labels=JSON.parse(m.outcomes);
     if(tokens.length!==2||labels.join(',')!=='Up,Down'||!Number.isFinite(m.feeSchedule.rate)||typeof m.conditionId!=='string')return;
+    shared?.reset();
     const prior=bookSocket;bookSocket=null;if(prior)prior.close();
     current={start,slug,endMs:(start+300)*1000,condition:m.conditionId,tokens,rate:m.feeSchedule.rate,
       minimumMarketShares:Number(m.orderMinSize??5),feature:spotReader.window(start),books:[emptyBook(),emptyBook()],
@@ -439,6 +444,7 @@ function writeStatus(t){
     virtualStartingCash:unmicro(wallet.startCash),virtualCash:unmicro(wallet.cash),realizedPnl:unmicro(wallet.realized),maxRealizedDrawdown:unmicro(wallet.drawdown),
     fees:unmicro(wallet.fees),filled:wallet.fillCount,settled:wallet.marketsSettled,wins:wallet.wins,kindFills:wallet.kindFills,
     marketsSeenThisProcess:seenMarkets,framesThisProcess:observedFrames,fullBookSnapshotsThisProcess:observedBooks,
+    sharedReaders:shared?.count()??0,
     nex:current?.depth?.health(),awaitPair:!!current?.awaitPair,
     currentMarket:current?.slug??null,bookSource:q?.source??feeds.market,bookAvailable:Boolean(q),
     signalAvailable:leg==='maker'?Boolean(current&&quote(current,false)):Boolean(current?.loggedSignal&&t-lastSpot<=3500),
@@ -449,7 +455,7 @@ function writeStatus(t){
       latencyMs:latencySummary(wallet.latency)}:{})});
 }
 function stop(){
-  shuttingDown=true;if(bookSocket)bookSocket.close();if(spotSocket)spotSocket.close();
+  shuttingDown=true;shared?.close();if(bookSocket)bookSocket.close();if(spotSocket)spotSocket.close();
   writeStatus(now());persist(ledgerPath,wallet);
 }
 for(const signal of ['SIGINT','SIGTERM'])process.on(signal,()=>{stop();process.exit(0);});

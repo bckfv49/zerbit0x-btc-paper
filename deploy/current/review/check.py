@@ -29,7 +29,8 @@ tests.append(root / 'review' / 'common-engine-test.mjs')
 tests.append(root / 'review' / 'check-feeds.mjs')
 tests.append(root / 'review' / 'rust-parity.mjs')
 tests.append(root / 'review' / 'wire-test.mjs')
-if len(tests) != 18:
+tests.append(root / 'review' / 'shared-market-test.mjs')
+if len(tests) != 19:
     raise ValueError(f'Unexpected test inventory: {len(tests)+3}')
 for test in tests:
     subprocess.run(['node', test.name], cwd=test.parent, check=True, timeout=30)

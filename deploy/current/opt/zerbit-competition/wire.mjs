@@ -57,10 +57,13 @@ export class Decoder{
   }
 }
 const totals={starts:0,losses:0,opens:0,errors:0,frames:0,within1ms:0,over20ms:0,worstMs:0,jsFallback:0}
+// Rust reports a bounded category, never expose a payload, token or URL.
+const errorsByReason={},errorsBySource={}
+const reasons=new Set(['closed','read','capacity','timeout','connect','standby','ping','pong','subscribe'])
 const sessions=new Map()
 let current,seq=0,retry=0
 export function wireInfo(){
- return {...totals,enabled,bytes,connected:sessions.size,helper:!!current,retry}
+ return {...totals,errorsByReason:{...errorsByReason},errorsBySource:{...errorsBySource},enabled,bytes,connected:sessions.size,helper:!!current,retry}
 }
 function end(s){
  if(!sessions.delete(s.id))return
@@ -75,6 +78,11 @@ function incoming(id,kind,data,received){
    s.readyState=1
    s.onopen?.()
  }else if(kind===3){
+   const reason=reasons.has(data)?data:'other'
+   const source=s.source
+   errorsByReason[reason]=(errorsByReason[reason]??0)+1
+   errorsBySource[source]=(errorsBySource[source]??0)+1
+   totals.lastError={source,reason,at:received,opened:s.readyState===1,lifeMs:received-s.created}
    totals.errors++;end(s)
  }else if(s.readyState===1){
    const lag=Date.now()-received
@@ -110,7 +118,8 @@ export function transport(url,kind,mode='js'){
  }
  const c=helper()
  const id=++seq
- const socket={id,rust:true,readyState:0,send(){/* subscriptions and keepalives are native */},
+ const source=/^(market|park|trade|candle)(?: |$)/.exec(kind)?.[1]??'other'
+ const socket={id,source,created:Date.now(),rust:true,readyState:0,send(){/* subscriptions and keepalives are native */},
   wake(){
     if(!sessions.has(id)||current!==c||this.readyState!==1)return false
     c.stdin.write(id+' wake\n')
