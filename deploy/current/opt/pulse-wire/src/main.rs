@@ -13,6 +13,7 @@ use tokio::time::{interval, timeout, Duration, MissedTickBehavior};
 use tokio_tungstenite::{connect_async_with_config, tungstenite::{protocol::WebSocketConfig, Message}};
 
 const MARKET: &str = "wss://ws-subscriptions-clob.polymarket.com/ws/market";
+const DUBLIN: &str = "wss://nex-gateway.prod.defi.euw2.polymarket.sh/ws/market";
 const FAST: &str = "wss://stream.binance.com:443/ws/btcusdt@trade";
 const SPOT: &str = "wss://stream.binance.com:443/ws/btcusdt@kline_1s";
 const MAX: usize = 2 * 1024 * 1024;
@@ -41,7 +42,7 @@ fn parse(s: &str) -> Option<(u32, Action)> {
         [_, "trade"] => Action::Open(FAST,None),
         [_, "candle"] => Action::Open(SPOT,None),
         [_, cmd, a, b, mode] if matches!(*cmd, "market" | "park") && token(a) && token(b) && a != b && matches!(*mode,"0"|"1") => {
-            let sub = serde_json::json!({"type":"market","assets_ids":[a,b],"custom_feature_enabled": *mode=="1"});
+            let sub = serde_json::json!({"type":"market","assets_ids":[a,b],"initial_dump":true,"custom_feature_enabled": *mode=="1"});
             if *cmd=="park" {Action::Park(sub.to_string())}else{Action::Open(MARKET,Some(sub.to_string()))}
         }
         _ => return None,
@@ -65,6 +66,18 @@ fn emit(tx:&Tx,id:u32,kind:u8,payload:&[u8]) {
         std::process::exit(75);
     }
 }
+// Emit a fixed category only. A peer's free-text reason never enters the log.
+fn close_kind(code:u16, reason:&str) -> &'static str {
+    match code {
+        1013 => "retry_1013",
+        1000 if reason.trim().eq_ignore_ascii_case("all subscribed assets resolved") => "resolved",
+        1000 => "normal",
+        _ => "closed",
+    }
+}
+fn endpoint(url:&'static str,private:bool)->&'static str {
+    if private && url==MARKET {DUBLIN} else {url}
+}
 async fn pump(tx:&Tx,id:u32,url:&str,sub:Option<String>,wake:Option<oneshot::Receiver<()>>) -> Result<(), &'static str> {
     let cfg=WebSocketConfig::default().max_frame_size(Some(MAX)).max_message_size(Some(MAX))
         .read_buffer_size(65536).write_buffer_size(0).max_write_buffer_size(MAX);
@@ -86,6 +99,7 @@ async fn pump(tx:&Tx,id:u32,url:&str,sub:Option<String>,wake:Option<oneshot::Rec
                     Some(Ok(Message::Ping(_)))=>socket.flush().await.map_err(|_|"pong")?,
                     Some(Ok(Message::Pong(_)))=>(),
                     Some(Ok(Message::Text(t))) if t.as_str()=="PONG"=>(),
+                    Some(Ok(Message::Close(Some(c))))=>return Err(close_kind(c.code.into(),c.reason.as_str())),
                     _=>return Err("standby"),
                 },
             }
@@ -108,7 +122,8 @@ async fn pump(tx:&Tx,id:u32,url:&str,sub:Option<String>,wake:Option<oneshot::Rec
                     Some(Ok(Message::Text(t))) => if t.as_str()!="PONG" {emit(tx,id,2,t.as_bytes())},
                     Some(Ok(Message::Ping(_))) => socket.flush().await.map_err(|_|"pong")?,
                     Some(Ok(Message::Pong(_)))=>(),
-                    Some(Ok(Message::Close(_)))|None=>return Ok(()),
+                    Some(Ok(Message::Close(Some(c))))=>return Err(close_kind(c.code.into(),c.reason.as_str())),
+                    Some(Ok(Message::Close(None)))|None=>return Ok(()),
                     _=>return Err("read"),
                 }
             }
@@ -137,6 +152,7 @@ async fn main() {
             if out.write_all(&buf).and_then(|_|out.flush()).is_err(){std::process::exit(0)}
         }
     });
+    let private=std::env::var("PULSE_DUBLIN_LINK").as_deref()==Ok("1");
     let mut jobs:HashMap<u32,(tokio::task::JoinHandle<()>,Option<oneshot::Sender<()>>)>=HashMap::new();
     let mut input=tokio::io::BufReader::new(tokio::io::stdin()).lines();
     while let Ok(Some(line))=input.next_line().await {
@@ -161,7 +177,7 @@ async fn main() {
         if jobs.len()>=9 {emit(&tx,id,3,b"capacity");continue}
         let sink=tx.clone();
         let task=tokio::spawn(async move{
-            let reason=pump(&sink,id,url,sub,wake).await.err().unwrap_or("closed");
+            let reason=pump(&sink,id,endpoint(url,private),sub,wake).await.err().unwrap_or("closed");
             emit(&sink,id,3,reason.as_bytes());
         });
         jobs.insert(id,(task,sender));
@@ -188,7 +204,23 @@ mod tests {
         if let Some((_,Action::Open(MARKET,Some(s))))=parse("42 market 12 30 1") {
             let sub:serde_json::Value=serde_json::from_str(&s).unwrap();
             assert_eq!(sub["assets_ids"][0],"12");
+            assert_eq!(sub["initial_dump"],true);
             assert_eq!(sub["custom_feature_enabled"],true);
+        } else {panic!()}
+    }
+    #[test]
+    fn public_default_and_only_market_opt_in() {
+        assert_eq!(endpoint(MARKET,false),MARKET);
+        assert_eq!(endpoint(MARKET,true),DUBLIN);
+        assert_eq!(endpoint(FAST,true),FAST);
+        assert_eq!(endpoint(SPOT,true),SPOT);
+        assert_eq!(close_kind(1013,"all subscribed assets resolved"),"retry_1013");
+        assert_eq!(close_kind(1000,"All subscribed assets resolved"),"resolved");
+        assert_eq!(close_kind(1000,""),"normal");
+        assert_eq!(close_kind(1001,"private text"),"closed");
+        if let Some((_,Action::Park(s)))=parse("42 park 12 30 0") {
+            let sub:serde_json::Value=serde_json::from_str(&s).unwrap();
+            assert_eq!(sub["initial_dump"],true);
         } else {panic!()}
     }
     #[test]

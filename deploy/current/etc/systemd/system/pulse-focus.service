@@ -1,0 +1,32 @@
+[Unit]
+Description=Pulse BTC 5m - six filtered paper accounts
+Wants=network-online.target
+After=network-online.target zerbit-gravia-twap.service zerbit-competition.service
+StartLimitIntervalSec=0
+[Service]
+Type=simple
+DynamicUser=yes
+StateDirectory=pulse-focus
+StateDirectoryMode=0700
+SupplementaryGroups=zerbit-books zerbit-gravia-readers
+BindReadOnlyPaths=/var/lib/zerbit-gravia-twap/twap60.jsonl:/opt/pulse-focus/twap60.jsonl
+WorkingDirectory=/opt/pulse-focus
+Environment=PAPER_ONLY=1
+ExecStart=/opt/zerbit-paper/bin/node /opt/pulse-focus/live.mjs
+UMask=0077
+Restart=always
+RestartSec=8
+RuntimeMaxSec=infinity
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectHome=yes
+ProtectSystem=strict
+ProtectKernelTunables=yes
+ProtectControlGroups=yes
+RestrictSUIDSGID=yes
+RestrictAddressFamilies=AF_UNIX
+MemoryMax=190M
+CPUQuota=20%
+Nice=8
+[Install]
+WantedBy=multi-user.target

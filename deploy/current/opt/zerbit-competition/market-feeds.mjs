@@ -1,11 +1,11 @@
 // Each websocket owns a separate snapshot, cursor pair, execution clock and prints.
 // Only independent, sequenced books may participate. Never select by price.
-import {transport as openWire} from './wire.mjs'
+import {transport as openWire,marketUrl as URL} from './wire.mjs'
 import {Books as Reference,Retry,failure} from './nex-book.mjs'
 import {upgradeBooks} from '../pulse-book/engine.mjs'
 const Books=upgradeBooks(Reference)
 import {Releases} from './release.mjs'
-const URL='wss://ws-subscriptions-clob.polymarket.com/ws/market'
+const tickSizes=new Set([.1,.01,.001,.0001])
 const usable=(b,t)=>b?.synced(t)&&!!b.cursors[0]&&!!b.cursors[1]
 function equalLevels(a,b){
   if(a.size!==b.size)return false
@@ -83,7 +83,7 @@ export class MarketFeeds {
       skipped:v.skipped+l.release.counts.skipped}),{priced:0,skipped:0})
   }
   describe(t){
-    return {...this.health,standby:this.spare?{connected:this.spare.socket?.readyState===1,
+    return {...this.health,tickSize:this.tickSize??null,ended:!!this.ended,standby:this.spare?{connected:this.spare.socket?.readyState===1,
       opens:this.spare.opens,at:this.spare.wakeAt??null}:null,relayLane:this.relayBook?.lane??null,lanes:this.lanes.map(l=>({opens:l.opens,age:l.book?.age(t)??null,
       connected:l.socket?.readyState===1,releases:l.release.counts}))}
   }
@@ -108,6 +108,7 @@ export class MarketFeeds {
       this.spare.next=0;this.spare.retry=new Retry()
     }
     this.comparison=null;this.meta=null;this.standbyAt=null;this.nextReset=0
+    this.ended=false;this.tickSize=null
   }
   connect(l,meta,t){
     const idle=l.id===3
@@ -123,7 +124,7 @@ export class MarketFeeds {
         if(!s.wake){this.disconnect(l,null);l.next=Date.now()+30000}
         return
       }
-      s.send(JSON.stringify({type:'market',assets_ids:meta.tokens,custom_feature_enabled:l.id===0}))}
+      s.send(JSON.stringify({type:'market',assets_ids:meta.tokens,initial_dump:true,custom_feature_enabled:l.id===0}))}
     s.onmessage=e=>{
       if(s!==l.socket||e.data==='PONG')return
       const at=Date.now()
@@ -145,6 +146,15 @@ export class MarketFeeds {
           messages=Array.isArray(data)?data:[data]
         }catch{return this.disconnect(l,'bad_book')}
         for(const x of messages){
+          if(x?.event_type==='tick_size_change'&&x.market===meta.condition&&meta.tokens.includes(x.asset_id)){
+            // Both outcomes use the same grid. A late copy from a slower
+            // socket must not roll a tighter tick back. Never reprice orders.
+            const step=Number(x.new_tick_size)
+            if(tickSizes.has(step)&&step<(this.tickSize??Infinity)){
+              this.tickSize=step
+              this.health.tickChanges=(this.health.tickChanges??0)+1
+            }
+          }
           try{l.release.read(b,x,at)}
           catch(err){
             // Do not turn storage failures into a silent reconnect.
@@ -162,7 +172,20 @@ export class MarketFeeds {
         if(this.relayBook===b)this.relay.push(b,e.data,at)
       }
     }
-    s.onclose=s.onerror=()=>{if(s===l.socket)this.disconnect(l,'book_disconnect')}
+    s.onclose=e=>{
+      if(s!==l.socket)return
+      const resolved=e?.wireReason==='resolved'||(e?.code===1000&&
+        String(e.reason).trim().toLowerCase()==='all subscribed assets resolved')
+      if(resolved&&!idle){
+        // Retire this subscription only. Payouts still require the resolution API.
+        this.close()
+        this.meta=meta;this.ended=true
+        this.health.resolvedCloses=(this.health.resolvedCloses??0)+1
+        return
+      }
+      this.disconnect(l,e?.wireReason==='retry_1013'||e?.code===1013?'book_retry_1013':'book_disconnect')
+    }
+    s.onerror=()=>{if(s===l.socket)this.disconnect(l,'book_disconnect')}
   }
   // Data may still flow continuously while all sockets drift behind venue time.
   // Refresh only an idle, non-selected connection. Never interrupt a resting
@@ -190,6 +213,8 @@ export class MarketFeeds {
     if(!meta)return
     if(this.meta&&this.meta!==meta)this.close()
     this.meta=meta
+    if(this.ended)return
+    if(tickSizes.has(meta.tickSize)&&meta.tickSize<(this.tickSize??Infinity))this.tickSize=meta.tickSize
     const [a,b]=this.lanes
     // Keep both streams open. Stagger the initial handshakes by one tick.
     this.standbyAt??=t+250

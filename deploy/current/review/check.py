@@ -30,11 +30,14 @@ tests.append(root / 'review' / 'check-feeds.mjs')
 tests.append(root / 'review' / 'rust-parity.mjs')
 tests.append(root / 'review' / 'wire-test.mjs')
 tests.append(root / 'review' / 'shared-market-test.mjs')
-if len(tests) != 19:
-    raise ValueError(f'Unexpected test inventory: {len(tests)+3}')
+tests.append(root / 'review' / 'near-test.mjs')
+if len(tests) != 22:
+    raise ValueError(f'Unexpected test inventory: {len(tests)+5}')
 for test in tests:
     subprocess.run(['node', test.name], cwd=test.parent, check=True, timeout=30)
 subprocess.run([sys.executable, '-B', str(root / 'review' / 'legacy-test.py')], check=True, timeout=30)
 subprocess.run([sys.executable, '-B', str(root / 'review' / 'check-guard.py')], check=True, timeout=30)
 subprocess.run([sys.executable, '-B', str(root / 'review' / 'check-reaction.py')], check=True, timeout=30)
-print(f'Verified {len(entries)} files and {len(tests)+3} test programs.')
+for name in ('check-risk.py', 'check-selection.py'):
+    subprocess.run([sys.executable, '-B', str(root / 'review' / name)], check=True, timeout=30)
+print(f'Verified {len(entries)} files and {len(tests)+5} test programs.')

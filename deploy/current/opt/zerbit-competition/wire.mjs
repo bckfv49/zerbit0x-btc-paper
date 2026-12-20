@@ -5,6 +5,8 @@ import {fileURLToPath} from 'node:url'
 const bin=fileURLToPath(new URL('../pulse-wire/pulse-wire',import.meta.url))
 const bytes=process.env.PULSE_WIRE_BYTES!=='off'
 const enabled=process.env.PULSE_WIRE!=='js'&&existsSync(bin)
+const dublin=process.env.PULSE_DUBLIN_LINK==='1'
+export const marketUrl=dublin?'wss://nex-gateway.prod.defi.euw2.polymarket.sh/ws/market':'wss://ws-subscriptions-clob.polymarket.com/ws/market'
 const head=17,max=2*1024*1024
 export class Decoder{
   constructor(onFrame,invalid,bytes=false){this.onFrame=onFrame;this.invalid=invalid;this.bytes=bytes}
@@ -59,16 +61,16 @@ export class Decoder{
 const totals={starts:0,losses:0,opens:0,errors:0,frames:0,within1ms:0,over20ms:0,worstMs:0,jsFallback:0}
 // Rust reports a bounded category, never expose a payload, token or URL.
 const errorsByReason={},errorsBySource={}
-const reasons=new Set(['closed','read','capacity','timeout','connect','standby','ping','pong','subscribe'])
+const reasons=new Set(['closed','normal','resolved','retry_1013','read','capacity','timeout','connect','standby','ping','pong','subscribe'])
 const sessions=new Map()
 let current,seq=0,retry=0
 export function wireInfo(){
- return {...totals,errorsByReason:{...errorsByReason},errorsBySource:{...errorsBySource},enabled,bytes,connected:sessions.size,helper:!!current,retry}
+ return {...totals,errorsByReason:{...errorsByReason},errorsBySource:{...errorsBySource},route:dublin?'dublin':'public',enabled,bytes,connected:sessions.size,helper:!!current,retry}
 }
-function end(s){
+function end(s,reason){
  if(!sessions.delete(s.id))return
  s.readyState=3
- s.onclose?.()
+ s.onclose?.({wireReason:reason})
 }
 function incoming(id,kind,data,received){
  const s=sessions.get(id)
@@ -80,10 +82,14 @@ function incoming(id,kind,data,received){
  }else if(kind===3){
    const reason=reasons.has(data)?data:'other'
    const source=s.source
+   if(reason==='resolved'&&source==='market'){
+     totals.resolved=(totals.resolved??0)+1
+     return end(s,reason)
+   }
    errorsByReason[reason]=(errorsByReason[reason]??0)+1
    errorsBySource[source]=(errorsBySource[source]??0)+1
    totals.lastError={source,reason,at:received,opened:s.readyState===1,lifeMs:received-s.created}
-   totals.errors++;end(s)
+   totals.errors++;end(s,reason)
  }else if(s.readyState===1){
    const lag=Date.now()-received
    totals.frames++
@@ -96,7 +102,7 @@ function incoming(id,kind,data,received){
 }
 function helper(){
  if(current)return current
- const child=current=spawn(bin,[],{stdio:['pipe','pipe','ignore'],env:{},windowsHide:true})
+ const child=current=spawn(bin,[],{stdio:['pipe','pipe','ignore'],env:dublin?{PULSE_DUBLIN_LINK:'1'}:{},windowsHide:true})
  totals.starts++
  const fail=()=>{
    if(child!==current)return

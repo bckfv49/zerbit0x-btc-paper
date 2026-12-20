@@ -20,3 +20,10 @@ node_modules/
 /deploy/current/opt/pulse-wire/target/
 /deploy/current/opt/pulse-wire/pulse-wire
 /deploy/current/opt/pulse-wire/.verify-*/
+
+# Local deployment state, reports regenerated from external archives and test data
+/deploy/current/**/*.sqlite*
+/deploy/current/**/*.db
+/deploy/current/**/twap60.jsonl
+/deploy/current/**/journal.jsonl
+/deploy/current/review/validation-20261220/results/

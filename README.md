@@ -1,6 +1,8 @@
 # BTC 5m · Polymarket paper trading
 
-**Текущая версия с VPS от 17 декабря 2026 года находится в [deploy/current](deploy/current/README.md).** Все счета виртуальные. В [pulse-wire](deploy/current/opt/pulse-wire/src/main.rs) работает клиент публичных WebSocket Polymarket и Binance. В [pulse-book](deploy/current/opt/pulse-book/src) обрабатываются стаканы, сделки Binance Fast и расчёты объёма для ряда сценариев конкуренции. Оба компонента написаны на Rust. Правила решений, цены виртуального исполнения, размеры и история счетов сохранены.
+**Текущая версия с VPS от 20 декабря 2026 года находится в [deploy/current](deploy/current/README.md).** Все счета виртуальные. В [pulse-wire](deploy/current/opt/pulse-wire/src/main.rs) работает клиент публичных WebSocket Polymarket и Binance. В [pulse-book](deploy/current/opt/pulse-book/src) обрабатываются стаканы, сделки Binance Fast и расчёты объёма для ряда сценариев конкуренции. Оба компонента написаны на Rust. Журналы виртуальных счетов, ключи и пароли хранятся отдельно от исходного кода.
+
+Последняя версия включает [Replica Near](deploy/current/opt/zerbit-replica-near/near.mjs), [Replica Strict](deploy/current/opt/pulse-dashboard/strict.py), [пять экспериментальных моделей](deploy/current/opt/pulse-five/rules.mjs), [шесть вариантов отбора](deploy/current/opt/pulse-focus/rules.mjs) и [защиту](deploy/current/opt/pulse-dashboard/risk.py). В [архивной проверке](deploy/current/review/validation-20261220/README.md) есть отчёты и исходные сигналы для пересчёта результатов при задержке 175 мс.
 
 ## Быстрый старт
 
@@ -28,7 +30,7 @@ PULSE_NATIVE=off python3 -B review/check.py
 - [Общая подписка пяти ранних экспериментов](deploy/current/opt/zerbit-paper-filters/shared-market.mjs) передаёт публичные котировки. У каждого эксперимента свой баланс и журнал. При переносе нужны три файла `shared-market.conf` из [настроек служб](deploy/current/etc/systemd/system/). [Проверка смены рынка и восстановления](deploy/current/review/shared-market-test.mjs) входит в стандартный набор тестов.
 - [Парный тест WebSocket](deploy/current/review/wire-study.mjs) работает отдельно от торговых моделей. [Порядок измерений и проверки сохранности](deploy/current/README.md).
 - [Общий поток решений](deploy/current/opt/zerbit-competition/live.mjs) использует [основное и резервное подключения к стакану](deploy/current/opt/zerbit-competition/market-feeds.mjs). Выбранный поток закрепляется за сигналом до расчёта исполнения.
-- [Pulse](deploy/current/opt/pulse-dashboard/) показывает 15 основных моделей, 55 сценариев конкуренции, шесть ранних экспериментов, два публичных кошелька и дополнительные сравнения. С 16 декабря, 11:30 МСК, отдельно проверяются [цена сигнала, лимит риска $50 и порог BTC $25](deploy/current/opt/pulse-dashboard/guard.py). Исходные стратегии работают параллельно.
+- [Pulse](deploy/current/opt/pulse-dashboard/) показывает 16 основных моделей, 55 сценариев конкуренции, шесть ранних экспериментов, две публичные истории и дополнительные сравнения. Для «Отбора» можно включить отдельный график с защитой. С 16 декабря, 11:30 МСК, отдельно проверяются [цена сигнала, лимит риска $50 и порог BTC $25](deploy/current/opt/pulse-dashboard/guard.py). Исходные стратегии работают параллельно.
 - [Инструкция и тесты](deploy/current/README.md) позволяют воспроизвести результаты 15 моделей за ночь на 16 декабря. [Отчёт с графиками](deploy/current/Pulse-BTC-2026-12-16.html) можно скачать и открыть в браузере.
 
 Все счета виртуальные. В рабочей папке опубликованы примеры конфигурации без ключей и приватных адресов. Ночные результаты относятся к прошлому периоду и не гарантируют будущую доходность.

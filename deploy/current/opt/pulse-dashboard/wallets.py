@@ -64,6 +64,14 @@ def main():
             profit=sum((1 if r['side']=='BUY' else -1)*(outcomes[slug][r['outcome_index']]*r['size']-r['usdc_size']) for r in group)
             points.append([close,round(profit,7),len(group)])
         output[name]=dict(points=points,coveredFrom=START,coveredTo=end,external=True,open=None,time=int(time.time()*1000))
+        if name=='zerbit0x':
+            try:
+                from near_compare import wallet_entries
+                status=json.loads(Path('/var/lib/zerbit-replica-near/status.json').read_text())
+                first=status['started']//1000
+                output[name]['nearEntries']=dict(first=first,rows=wallet_entries(grouped,first,end))
+            except Exception as error:
+                print('near entries unavailable',type(error).__name__,flush=True)
         print(name,len(rows),len(points),'unresolved',len([s for s in missing if s not in outcomes]),'through',end,flush=True)
     write('wallets.json',output)
 if __name__=='__main__':main()

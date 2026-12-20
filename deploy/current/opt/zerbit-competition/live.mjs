@@ -250,6 +250,16 @@ function record(book,row,levels,instant){
  }
  commit()
 }
+// Paper-only selection. Nothing below changes the source order or its fill.
+function strictFirst(r){
+ if(r.leg!=='big')return 'small'
+ if(!Number.isFinite(r.sec)||!(r.side===0||r.side===1))return 'missing'
+ if(r.sec<=30)return 'early'
+ const move3=r.move3
+ if(!Number.isFinite(move3)||!Number.isFinite(r.refGap))return 'missing'
+ if(Math.abs(r.refGap)>25+1e-8)return 'far'
+ return move3*(1-2*r.side)>=10-1e-8?'pass':'weak'
+}
 function decide(t,at,prices,isFast,v3Only=false){
  const start=windowAt(at),sec=t/1000-start
  if(gate.blocked(at)||start<opening.start||meta?.start!==start||windowAt(t)!==start)return
@@ -297,6 +307,10 @@ function decide(t,at,prices,isFast,v3Only=false){
    if(!levels||levels[0][0]>a.cap)continue
    const order=leg==='big'?{shares:50,maxPrice:.46}:{dollars:5,maxPrice:a.cap}
    const r={...info,model,leg,order,side:a.side,move:a.move}
+   if(model==='replica'&&!history(start,model,'big').length&&!history(start,model,'small').length){
+    r.move3=prices[6].c-prices[3].c
+    r.strictV1=strictFirst(r)
+   }
    if(model==='replicaGravia'){
     const estimate=leg==='big'?{qty:50,cost:23+50*rate*.46*.54}:probe(levels,order,rate,min).fill
     if(!estimate||oracleDecision(r,estimate)!=='pass')continue
@@ -402,7 +416,7 @@ async function fetchMarket(start){
     if(m.closed||!m.acceptingOrders||JSON.parse(m.outcomes).join(',')!=='Up,Down'||tokens.length!==2||
        !tokens.every(t=>typeof t==='string'&&/^\d+$/.test(t))||tokens[0]===tokens[1]||!/^0x[0-9a-f]{64}$/i.test(m.conditionId)||
        m.feeSchedule.takerOnly===false||m.feeSchedule.exponent!==1||!Number.isFinite(rate)||rate<0||rate>.1||!Number.isFinite(min)||min<=0)throw Error('metadata');
-    return {start,condition:m.conditionId,tokens,rate,min}
+    return {start,condition:m.conditionId,tokens,rate,min,tickSize:Number(m.orderPriceMinTickSize)}
 }
 async function load(start){
   loading=true;lookup=now()+3500

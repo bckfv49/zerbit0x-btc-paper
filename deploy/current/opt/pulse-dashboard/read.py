@@ -9,6 +9,11 @@ try:
 except Exception:
  START,derive=10**14,None
 journals={}
+try:
+ with open('/var/lib/zerbit-replica-near/status.json') as f:near_start=int(json.load(f)['started'])//1000
+except Exception:
+ near_start=10**12
+near_logs={n:dict(fills=[],pending=10**12) for n in ('Replica','Replica Near')}
 
 paired=collections.defaultdict(dict)
 starts={}
@@ -18,6 +23,11 @@ def read(m,variants,db='paper'):
  status=json.load(open(path+'status.json'))
  con=sqlite3.connect('file:'+path+db+'.sqlite?mode=ro',uri=True)
  info=coverage(m,status)
+ if m=='vega-paper':
+  free=(status.get('summary')or{}).get('available')
+  if isinstance(free,(float,int)) and 0<=free<21.01:info['lowCash']=round(free,2)
+ if m in ('replica','replica-near'):
+  near_logs[next(iter(variants))]=dict(fills=[],pending=10**12)
  if status.get('common'):starts[m]=status['common']['start']
  groups={}
  def init(name):
@@ -44,7 +54,7 @@ def read(m,variants,db='paper'):
   if r['start']>=START:
    if m=='competition':
     # One and the same decision, depth proof and fill as normal vs control.
-    row={k:r[k] for k in ('leg','order','rate','start','at','side','settledMs','payouts','control','refGap') if k in r}
+    row={k:r[k] for k in ('leg','order','rate','start','at','side','settledMs','payouts','control','refGap','strictV1') if k in r}
     if r['model'].startswith('v3'):
      row['initial']=r.get('initial')
      row['depth']={'175':(r.get('depth') or {}).get('175')}
@@ -73,6 +83,10 @@ def read(m,variants,db='paper'):
         r.get('payouts'),r.get('settledMs'),expected],sort_keys=True,separators=(',',':')).encode()).digest()
    if skipped_late or (m=='competition' and skip_scene):continue
    f=(r.get(key) or {}).get('fill')
+   if name in near_logs and r['start']>=near_start:
+    log=near_logs[name]
+    if f and r.get('payouts'):log['fills'].append((r['start'],r['side'],r['leg'],r['sec']))
+    elif f or not r.get(key):log['pending']=min(log['pending'],r['start'])
    if not f:continue
    if 'payouts' not in r:
     accounts[name]['pending']+=1
@@ -126,7 +140,13 @@ try:
 except FileNotFoundError: pass
 experiments,missing=load_legacy(coverage,cache.setdefault('legacy_journals',{}))
 accounts.update(experiments)
-save_coverage()
+try:
+ from strict import derive as strict_account
+ if not derive:raise RuntimeError('missing journal')
+ accounts['legacy|Replica Strict']=strict_account(accounts['control|Replica'],journals['Replica'],int(time.time()*1000))
+except Exception as error:
+ import sys
+ print('strict comparison unavailable',type(error).__name__,file=sys.stderr)
 shadowError=False
 try:
  accounts.update(derive(accounts,journals,int(time.time()*1000)))
@@ -142,4 +162,47 @@ try:
 except Exception as error:
  import sys
  print('reaction comparison unavailable',type(error).__name__,file=sys.stderr)
-print(json.dumps(dict(now=int(time.time()),accounts=accounts,legacyErrors=missing,shadowError=shadowError,reaction=reactionInfo,resumed=RESUMED,common=common),separators=(',',':'),allow_nan=False))
+near=None
+near_rows=accounts.get('zerbit0x',{}).pop('nearEntries',None)
+try:
+ from near_compare import compare
+ read('replica-near',{'Replica Near':'trade'})
+ near=compare(accounts,near_logs,near_rows)
+except Exception as error:
+ import sys
+ print('near comparison unavailable',type(error).__name__,file=sys.stderr)
+five=None
+try:
+ from five import read_five
+ extra,five=read_five()
+ if accounts.keys() & extra.keys():raise ValueError('duplicate paper account')
+ accounts.update(extra)
+except Exception as error:
+ import sys
+ print('five accounts unavailable',type(error).__name__,file=sys.stderr)
+ five=None
+focus=None
+try:
+ from focus import read_focus
+ selected,focus=read_focus()
+ if accounts.keys() & selected.keys():raise ValueError('duplicate paper account')
+ accounts.update(selected)
+except Exception as error:
+ import sys
+ print('focus unavailable',type(error).__name__,file=sys.stderr)
+ focus=None
+risk=None
+if focus:
+ try:
+  from risk import read_risk
+  from pathlib import Path
+  start_risk=int(Path(__file__).with_name('risk-start.txt').read_text('ascii').strip())
+  extra,meta=read_risk(accounts,focus,start_risk)
+  if accounts.keys() & extra.keys():raise ValueError('duplicate paper account')
+  accounts.update(extra)
+  risk=meta
+ except Exception as error:
+  import sys
+  print('risk comparison unavailable',type(error).__name__,file=sys.stderr)
+save_coverage()
+print(json.dumps(dict(risk=risk,now=int(time.time()),accounts=accounts,focus=focus,five=five,near=near,legacyErrors=missing,shadowError=shadowError,reaction=reactionInfo,resumed=RESUMED,common=common),separators=(',',':'),allow_nan=False))
