@@ -2,6 +2,8 @@ from coverage import coverage, save_coverage, cache
 from legacy import load_legacy, RESUMED
 import json,sqlite3,time,collections,hashlib
 accounts={}
+observations=[]
+first_obs=int(time.time()*1000)-480000
 # These are derived comparisons only. A simulation failure must never
 # interrupt ingestion or suppress the original account histories.
 try:
@@ -18,6 +20,8 @@ near_logs={n:dict(fills=[],pending=10**12) for n in ('Replica','Replica Near')}
 paired=collections.defaultdict(dict)
 starts={}
 names=dict(zip('replica replicaFast replicaGravia v3 v3Fast v3Gravia lateControl late5 late6 lateGravia5 lateGravia6'.split(),['Replica','Replica Fast','Replica + Gravia','V3','V3 Fast','V3 + Gravia','Late Control','Late $5','Late $6','Late $5 + Gravia','Late $6 + Gravia']))
+minute_pending={}
+minute_unfunded={}
 def read(m,variants,db='paper'):
  path='/var/lib/zerbit-'+m+'/'
  status=json.load(open(path+'status.json'))
@@ -87,7 +91,13 @@ def read(m,variants,db='paper'):
     log=near_logs[name]
     if f and r.get('payouts'):log['fills'].append((r['start'],r['side'],r['leg'],r['sec']))
     elif f or not r.get(key):log['pending']=min(log['pending'],r['start'])
+   if test and name==base and (r.get(key) or {}).get('reason')=='cash':
+    minute_unfunded.setdefault(name,set()).add(r['start']+300)
+   if test and name==base and not r.get('payouts') and (f or not r.get(key) or r[key].get('resting')):
+    minute_pending[name]=min(r['start'],minute_pending.get(name,r['start']))
    if not f:continue
+   if r.get('at',0)>=first_obs and (r.get(key) or {}).get('prints'):
+    observations.append((name,r,r[key]))
    if 'payouts' not in r:
     accounts[name]['pending']+=1
     accounts[name]['open']+=f['cost']
@@ -101,6 +111,8 @@ def read(m,variants,db='paper'):
  if test:accounts['minute|'+base]=accounts[base]
 def paired_snapshot():
  paired.clear()
+ minute_pending.clear()
+ minute_unfunded.clear()
  starts.clear()
  read('competition',{})
  for m,k in [('replica','replica'),('latency-v3','v3'),('fast-replica','replicaFast'),('fast-v3','v3Fast'),('gravia-replica','replicaGravia'),('gravia-v3','v3Gravia')]:
@@ -194,15 +206,74 @@ except Exception as error:
 risk=None
 if focus:
  try:
-  from risk import read_risk
+  from risk import read_synced
   from pathlib import Path
   start_risk=int(Path(__file__).with_name('risk-start.txt').read_text('ascii').strip())
-  extra,meta=read_risk(accounts,focus,start_risk)
+  extra,meta,recent,sample=read_synced(accounts,focus,start_risk,read_focus)
   if accounts.keys() & extra.keys():raise ValueError('duplicate paper account')
+  accounts.update(recent)
+  focus=sample
   accounts.update(extra)
   risk=meta
  except Exception as error:
   import sys
   print('risk comparison unavailable',type(error).__name__,file=sys.stderr)
+minute=None
+try:
+ from minute import read_minute
+ fresh,meta=read_minute(accounts,minute_pending,unfunded=minute_unfunded)
+ if accounts.keys() & fresh.keys():raise ValueError('duplicate paper account')
+ accounts.update(fresh)
+ minute=meta
+except Exception as error:
+ import sys
+ print('minute test unavailable',type(error).__name__,file=sys.stderr)
+reactionLive=None
+try:
+ from reaction_live import read_live
+ fresh,meta=read_live(accounts,minute_pending,minute_unfunded)
+ if accounts.keys() & fresh.keys():raise ValueError('duplicate paper account')
+ accounts.update(fresh)
+ reactionLive=meta
+except Exception as error:
+ import sys
+ print('reaction accounts unavailable',type(error).__name__,file=sys.stderr)
+fastCombo=None
+try:
+ from fast_combo import compare as compare_fast, KEY as fast_key
+ live,meta=compare_fast(accounts,minute_pending)
+ if fast_key in accounts:raise ValueError('duplicate paper account')
+ accounts[fast_key]=live
+ fastCombo=meta
+except Exception as error:
+ import sys
+ print('fast combo unavailable',type(error).__name__,file=sys.stderr)
+traders=None
+try:
+ from traders import read_traders
+ extra,meta=read_traders()
+ if accounts.keys() & extra.keys():raise ValueError('duplicate paper account')
+ accounts.update(extra)
+ traders=meta
+except Exception as error:
+ import sys
+ print('traders unavailable',type(error).__name__,file=sys.stderr)
 save_coverage()
-print(json.dumps(dict(risk=risk,now=int(time.time()),accounts=accounts,focus=focus,five=five,near=near,legacyErrors=missing,shadowError=shadowError,reaction=reactionInfo,resumed=RESUMED,common=common),separators=(',',':'),allow_nan=False))
+for tag,v in accounts.items():
+ for r,tr in v.pop('_impact',[]):observations.append((tag,r,tr))
+ab=None
+try:
+ from ab import load_ab
+ ab=load_ab(accounts)
+except Exception as error:
+ import sys
+ print('AB unavailable',type(error).__name__,file=sys.stderr)
+if ab:
+ try:
+  from impact import update,prints
+  events=[e for tag,r,tr in observations for e in prints(tag,r,tr,first_obs)]
+  ab['impact']=update(accounts,ab,events)
+ except Exception as error:
+  import sys
+  print('markouts unavailable',type(error).__name__,file=sys.stderr)
+print(json.dumps(dict(ab=ab,traders=traders,fastCombo=fastCombo,reactionLive=reactionLive,minute=minute,risk=risk,now=int(time.time()),accounts=accounts,focus=focus,five=five,near=near,legacyErrors=missing,shadowError=shadowError,reaction=reactionInfo,resumed=RESUMED,common=common),separators=(',',':'),allow_nan=False))

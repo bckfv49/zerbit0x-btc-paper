@@ -1,0 +1,34 @@
+[Unit]
+Description=Pulse BTC paper Replica Fast - 60s and 10 cent filters
+After=zerbit-competition.service
+StartLimitIntervalSec=0
+[Service]
+Type=simple
+DynamicUser=yes
+User=zerbit-competition
+WorkingDirectory=/opt/pulse-fast-combo
+Environment=PAPER_ONLY=1
+StateDirectory=pulse-fast-combo
+StateDirectoryMode=0700
+BindReadOnlyPaths=/var/lib/private/zerbit-competition:/run/market-journal
+ExecStart=/usr/bin/python3 -I -B /opt/pulse-fast-combo/bot.py
+UMask=0077
+Restart=always
+RestartSec=5
+RuntimeMaxSec=infinity
+PrivateTmp=yes
+PrivateNetwork=yes
+ProtectSystem=strict
+ProtectHome=yes
+ProtectKernelTunables=yes
+ProtectControlGroups=yes
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+RestrictAddressFamilies=AF_UNIX
+RestrictSUIDSGID=yes
+MemoryMax=105M
+CPUQuota=12%
+Nice=12
+[Install]
+WantedBy=multi-user.target
+

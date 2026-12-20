@@ -1,5 +1,6 @@
 """Forward-only views of Pulse Focus paper orders. No trades, funds or networking."""
 import collections
+import time
 import math
 import sqlite3
 import json
@@ -28,7 +29,7 @@ def simulate(model, records, since, now, cap=LIMIT):
     equity=reserved=prev=0
     history=collections.deque()
     highs=collections.deque()
-    points=[]
+    points=[];diagnostics=[]
     stats=collections.Counter()
     def settle(t):
         nonlocal equity,reserved,prev
@@ -73,6 +74,8 @@ def simulate(model, records, since, now, cap=LIMIT):
         stats['attempts']+=1
         # Never inspect the fill of a rejected order.
         tr=r.get('tr')
+        if tr and tr.get('prints') and at>=now-480000:
+            diagnostics.append((r,tr))
         if not tr or tr.get('resting'):
             stats['pending']+=1
             stats['open']+=((tr or {}).get('fill') or {}).get('cost',0)
@@ -96,7 +99,7 @@ def simulate(model, records, since, now, cap=LIMIT):
         heappush(released,(ts,amount,math.floor(net*UNIT)))
         points.append([s+300,round(net,7),1])
     left=settle(now)
-    return dict(points=points,attempts=stats['attempts'],blocked=stats['band']+stats['limit'],
+    return dict(_impact=diagnostics,points=points,attempts=stats['attempts'],blocked=stats['band']+stats['limit'],
                 skips=dict(band=stats['band'],limit=stats['limit']),open=round(stats['open'],6),
                 pending=stats['pending'],miss=stats['miss'],reserved=reserved/UNIT,
                 headroom=left/UNIT,balance=round(4114+math.fsum(r[1] for r in points),7))
@@ -116,7 +119,10 @@ def read_risk(accounts,info,since,path=DB):
             # Do not publish a child that already contains a newer settlement than its parent.
             known={x[0]:x[1] for x in parent['points'] if x[0]>since}
             child=simulate(model,items,since,stamp)
-            require(all(t in known and abs(known[t]-v)<1e-6 for t,v,_ in child['points']))
+            for t,v,_ in child['points']:
+                if t not in known:
+                    raise PendingSnapshot('settlement missing from parent')
+                require(abs(known[t]-v)<1e-6)
             link={k:parent[k] for k in ('connected','time','source','gaps','age','ready')}
             link['gaps']=[r for r in link['gaps'] if r[1]>since]
             result['risk|'+name]=dict(**link,**child,started=since*1000)
@@ -124,3 +130,22 @@ def read_risk(accounts,info,since,path=DB):
         db.close()
     return result,dict(start=since,now=stamp,cap=LIMIT/UNIT)
 
+
+class PendingSnapshot(ValueError):
+    """The journal can commit just before the parent publishes its status."""
+
+
+def read_synced(accounts, info, since, refresh, path=DB, pause=time.sleep):
+    """Read status and protected variants as one generation. No locks while waiting."""
+    parents, current, updated = accounts, info, {}
+    for attempt in range(11):
+        try:
+            extra, meta = read_risk(parents, current, since, path)
+            return extra, meta, updated, current
+        except PendingSnapshot:
+            if attempt == 10:
+                raise
+            pause(.5)
+            fresh, stamp = refresh()
+            require(stamp['start'] == info['start'] and stamp['now'] >= current['now'])
+            parents, current, updated = fresh, stamp, fresh

@@ -4,6 +4,8 @@
 
 Последняя версия включает [Replica Near](deploy/current/opt/zerbit-replica-near/near.mjs), [Replica Strict](deploy/current/opt/pulse-dashboard/strict.py), [пять экспериментальных моделей](deploy/current/opt/pulse-five/rules.mjs), [шесть вариантов отбора](deploy/current/opt/pulse-focus/rules.mjs) и [защиту](deploy/current/opt/pulse-dashboard/risk.py). В [архивной проверке](deploy/current/review/validation-20261220/README.md) есть отчёты и исходные сигналы для пересчёта результатов при задержке 175 мс.
 
+В вечернем обновлении появились [36 параллельных счетов A/B](deploy/current/opt/pulse-ab/rules.mjs), [16 моделей трейдеров](deploy/current/opt/pulse-dashboard/traders.py), [пропуск первой минуты](deploy/current/opt/pulse-minute/bot.py), [онлайн-фильтр реакции стакана](deploy/current/opt/pulse-reaction/gate.py) и [сравнение Replica Fast](deploy/current/opt/pulse-fast-combo/bot.py). В [Pulse](deploy/current/opt/pulse-dashboard/index.html) откройте «Модели → A/B · 36» и выберите семейство. [Условия теста и восстановление](deploy/current/README.md#pulse-ab).
+
 ## Быстрый старт
 
 Для проверки в локальной копии нужны Python 3 и Node.js 24. Сборка двух компонентов Rust проверена на Linux с Rust 1.100.1, Cargo и системным линковщиком. Зависимости зафиксированы в Cargo.lock. Команды выполняются из корня репозитория.

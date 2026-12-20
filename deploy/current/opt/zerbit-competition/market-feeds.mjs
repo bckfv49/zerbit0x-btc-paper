@@ -5,7 +5,7 @@ import {Books as Reference,Retry,failure} from './nex-book.mjs'
 import {upgradeBooks} from '../pulse-book/engine.mjs'
 const Books=upgradeBooks(Reference)
 import {Releases} from './release.mjs'
-const tickSizes=new Set([.1,.01,.001,.0001])
+const tickSizes=new Set([.1,.01,.005,.0025,.001,.0001])
 const usable=(b,t)=>b?.synced(t)&&!!b.cursors[0]&&!!b.cursors[1]
 function equalLevels(a,b){
   if(a.size!==b.size)return false
@@ -108,7 +108,7 @@ export class MarketFeeds {
       this.spare.next=0;this.spare.retry=new Retry()
     }
     this.comparison=null;this.meta=null;this.standbyAt=null;this.nextReset=0
-    this.ended=false;this.tickSize=null
+    this.ended=false;this.tickSize=null;this.tickAt=0
   }
   connect(l,meta,t){
     const idle=l.id===3
@@ -147,12 +147,16 @@ export class MarketFeeds {
         }catch{return this.disconnect(l,'bad_book')}
         for(const x of messages){
           if(x?.event_type==='tick_size_change'&&x.market===meta.condition&&meta.tokens.includes(x.asset_id)){
-            // Both outcomes use the same grid. A late copy from a slower
-            // socket must not roll a tighter tick back. Never reprice orders.
-            const step=Number(x.new_tick_size)
-            if(tickSizes.has(step)&&step<(this.tickSize??Infinity)){
-              this.tickSize=step
-              this.health.tickChanges=(this.health.tickChanges??0)+1
+            // An older event from a backup must not undo the current tick.
+            const step=Number(x.new_tick_size),ms=Number(x.timestamp)
+            const stamped=Number.isSafeInteger(ms)&&ms>0
+            if(tickSizes.has(step)&&(stamped?ms>=(this.tickAt||0)&&ms<=at+500:l.id===0)){
+              if(stamped)this.tickAt=ms
+              if(step!==this.tickSize){
+                this.tickSize=meta.tickSize=step
+                this.health.tickChanges=(this.health.tickChanges??0)+1
+                if(this.guard)this.guard.nextAudit=0
+              }
             }
           }
           try{l.release.read(b,x,at)}
@@ -214,7 +218,7 @@ export class MarketFeeds {
     if(this.meta&&this.meta!==meta)this.close()
     this.meta=meta
     if(this.ended)return
-    if(tickSizes.has(meta.tickSize)&&meta.tickSize<(this.tickSize??Infinity))this.tickSize=meta.tickSize
+    if(this.tickSize==null&&tickSizes.has(meta.tickSize))this.tickSize=meta.tickSize
     const [a,b]=this.lanes
     // Keep both streams open. Stagger the initial handshakes by one tick.
     this.standbyAt??=t+250

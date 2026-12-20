@@ -139,6 +139,8 @@ def simulate(items, mode, cutoff):
             fill = None
         if fill and fill['cost']*1e6 > amount:
             raise ValueError('reserve_too_small')
+        if fill and tr.get('prints') and at >= cutoff-480000:
+            out.setdefault('_impact',[]).append((row,tr))
         ts = row.get('settledMs')
         if not (ts and at < ts < cutoff and row.get('payouts')):
             if fill:
