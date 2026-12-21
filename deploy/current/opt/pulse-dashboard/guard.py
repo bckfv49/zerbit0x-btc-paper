@@ -8,6 +8,7 @@ START = 1797409800
 DAY = 86400000
 CAP = 50000000  # micro dollars
 DEPOSIT = 4114000000
+LATE_BUDGET = {'plain5': 5, 'plain6': 6, 'gravia5': 5, 'gravia6': 6}
 
 
 def budget(row, key):
@@ -20,8 +21,8 @@ def budget(row, key):
         gross = order['shares'] * order['maxPrice']
     elif row['leg'] == 'vega':
         gross = 20
-    elif row['leg'] == 'late' and key in ('plain5','plain6','gravia5','gravia6'):
-        gross = int(key[-1])
+    elif row['leg'] == 'late' and key in LATE_BUDGET:
+        gross = LATE_BUDGET[key]
     else:
         raise ValueError('unknown_order')
     rate = row['rate']

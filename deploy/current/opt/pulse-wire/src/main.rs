@@ -155,8 +155,15 @@ async fn main() {
     let private=std::env::var("PULSE_DUBLIN_LINK").as_deref()==Ok("1");
     let mut jobs:HashMap<u32,(tokio::task::JoinHandle<()>,Option<oneshot::Sender<()>>)>=HashMap::new();
     let mut input=tokio::io::BufReader::new(tokio::io::stdin()).lines();
-    while let Ok(Some(line))=input.next_line().await {
-        let Some((id,action))=parse(&line) else {break};
+    loop {
+        let line = match input.next_line().await {
+            Ok(Some(line)) => line,
+            Ok(None) => break,
+            Err(_) => std::process::exit(74),
+        };
+        // Invalid commands are distinguishable from a clean parent shutdown.
+        // Never log the input line or any token ids.
+        let Some((id,action))=parse(&line) else {std::process::exit(64)};
         jobs.retain(|_,(task,_)|!task.is_finished());
         if let Action::Wake=action {
             if let Some((_,sender))=jobs.get_mut(&id){

@@ -47,6 +47,32 @@ function replay(messages){
  }
  return b
 }
+// A valid first change followed by a gap on the opposite token must
+// preserve diagnostic counts but never leak a partial quote.
+const brokenPair=delta()
+brokenPair.price_changes[1].seq=3
+assert(replay([...snapshots(),brokenPair]).failed)
+if(native){
+ const raw=new native.Pair('m','up','dn',500),out=new Float64Array(23)
+ for(const x of snapshots())raw.apply(JSON.stringify(x),now,out)
+ assert.throws(()=>raw.apply(JSON.stringify(brokenPair),now+10,out),/nex_gap/)
+ assert.equal(out[6],1)
+ assert.equal(out[10],1)
+ assert(out.slice(11).every(v=>v===0))
+ for(const token of [0,1]){
+   assert.equal(raw.epoch(token),null)
+   assert.equal(raw.bidSize(token,.46),0)
+   assert.equal(raw.levels(token,false,true).length,0)
+   assert.equal(raw.topBids(token,5).length,0)
+ }
+ assert.throws(()=>raw.apply(JSON.stringify(snap(0)),now+11,out),/nex_resync/)
+ const tr=new native.Trades(),buf=new Float64Array(12)
+ for(const bad of [NaN,Infinity,-Infinity,1.5,2**53,-(2**53)]){
+   assert.equal(tr.decoded(bad,1,1,now,buf),1)
+   assert.equal(tr.decoded(now,bad,1,now,buf),1)
+ }
+ assert.equal(tr.decoded(now,1,1,now,buf),2)
+}
 const base=[...snapshots(),delta()]
 assert(replay(base).ready(now+40))
 assert(replay([delta(),...snapshots(),delta(),delta(),snap(0),snap(1)]).duplicates===4)

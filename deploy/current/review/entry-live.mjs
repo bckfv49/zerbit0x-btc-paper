@@ -54,12 +54,32 @@ const main=async()=>{
     if(String(file).endsWith('/twap60.jsonl'))throw Error('no external input')
     return stat(file,...args)
   }
+  if(process.argv[2]==='--recover'){
+    now=base+300001
+    for(const name of ['paper.sqlite','paper.sqlite-wal']){
+      const src=path.join(process.argv[3],name)
+      if(fs.existsSync(src))fs.copyFileSync(src,path.join(dir,name))
+    }
+  }
   await import('../opt/zerbit-competition/live.mjs')
   await new Promise(r=>setImmediate(r))
   tick()
   const db=new DatabaseSync(dir+'/paper.sqlite',{readOnly:true})
   const load=()=>db.prepare('SELECT data FROM samples').all().map(r=>JSON.parse(r.data))
   databases.push(db)
+  if(process.argv[2]==='--recover'){
+    const rows=load()
+    assert.equal(rows.length,4)
+    for(const row of rows){
+      assert.deepEqual(row.payouts,[1e6,0])
+      assert.equal(row.control.fill.qty,50)
+    }
+    const before=JSON.stringify(rows)
+    advance(now+21000);tick()
+    await new Promise(r=>setImmediate(r))
+    assert.equal(JSON.stringify(load()),before)
+    return
+  }
   let seq=0,id=0
   function snapshot(){
     ++seq
@@ -111,11 +131,22 @@ const main=async()=>{
     assert.equal(r.slowHalf.at,entry+350)
     if(isV3(r.model)){
       for(const ms of [...lags,125,350])assert(main[ms])
+      assert.deepEqual(r.probes['0'],{reason:'retired'})
       assert.equal(main[125].observedAt,entry+180)
       assert.equal(main[350].observedAt,entry+351)
       assert.deepEqual(main[350].fill,main[175].fill)
       assert.equal(main[50].reason,'snapshot_jump')
     }
+  }
+  if(process.argv[2]==='--fault'){
+    // Force failure AFTER overwriting the first live row. ROLLBACK ends the
+    // transaction inside SQLite, whereas ABORT leaves it to the caller.
+    const action=process.argv[3]
+    assert(['ROLLBACK','ABORT'].includes(action))
+    databases[0].exec(`CREATE TEMP TRIGGER fail_payout BEFORE INSERT ON samples
+      WHEN json_extract(new.data,'$.payouts') IS NOT NULL AND
+        EXISTS(SELECT 1 FROM samples WHERE json_extract(data,'$.payouts') IS NOT NULL)
+      BEGIN SELECT RAISE(${action},'payout failure'); END`)
   }
   advance(base+300001)
   tick()

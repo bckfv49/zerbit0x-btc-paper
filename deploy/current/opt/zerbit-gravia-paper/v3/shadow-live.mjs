@@ -1,3 +1,4 @@
+import {settleMarkets,fatalSettlement} from '../../zerbit-competition/settlement.mjs'
 import {failure} from './nex-book.mjs';
 import {follow} from './public-feed.mjs';
 import {oracleDecision,health} from './gravia-gate.mjs';
@@ -160,38 +161,16 @@ async function settle(){
   if(!ids.length)return;
   resolving=true;
   try{
-    for(let i=0;i<ids.length;i+=20){
-      const batch=ids.slice(i,i+20);
-      const request=ids=>json('https://data-api.polymarket.com/v2/resolutions?condition='+ids.join(','));
-      let data=await request(batch);
-      if(batch.length===1&&data.data.some(r=>r.status==='resolved'&&!payout(r,batch))){
-        const row=rows.find(r=>r.condition===batch[0]);
-        if(now()>(row.start+360)*1000){
-          const slug='btc-updown-5m-'+(row.start-300);
-          const previous=await json('https://gamma-api.polymarket.com/events/slug/'+slug);
-          const other=previous.markets.find(v=>v.slug===slug)?.conditionId;
-          if(/^0x[0-9a-f]{64}$/i.test(other)&&other!==batch[0]){
-            data=await request([batch[0],other]);
-            state.groupChecks=(state.groupChecks??0)+1;
-          }
-        }
-      }
-      for(const r of data.data){
-        const p=payout(r,batch);
-        if(!p)continue;
-        const settledAt=now();
-        const batchRows=rows.filter(row=>!row.payouts&&row.condition===r.condition_id);
-        if(!batchRows.length)continue;
-        db.exec('BEGIN IMMEDIATE');
+    await settleMarkets({
+      ids,rows,json,now,payout,db,state,fault,save,
+      apply(batchRows,id,p,settledAt){
         for(const row of batchRows){
           row.payouts=p;row.settledMs=settledAt;write(row);dirty=true;
           for(const k of lags)if(row[k].fill)balances[row.leg][k]+=row[k].fill.qty*p[row.side]/1e6;
         }
-        db.exec('COMMIT');
-        save();
       }
-    }
-  }catch(err){if(db.isTransaction){db.exec('ROLLBACK');throw err}fault('settlement')}finally{resolving=false}
+    })
+  }finally{resolving=false}
 }
 function report(t){
   if(dirty){
@@ -209,7 +188,7 @@ function report(t){
 }
 function tick(){
   const t=now(),start=windowAt(t);
-  if(t>resolution&&!resolving){resolution=t+20000;void settle()}
+  if(t>resolution&&!resolving){resolution=t+20000;void settle().catch(fatalSettlement)}
   {
     session.samples++;if(book?.ready(t))session.readySamples++;
     if(meta&&meta.start!==start){disconnectBook();meta=null}

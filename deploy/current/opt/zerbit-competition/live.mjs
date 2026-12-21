@@ -1,3 +1,4 @@
+import {settleMarkets,fatalSettlement} from './settlement.mjs'
 import {RiskWindow,protectedFill,version} from './entry-risk.mjs'
 const entryWindow=new RiskWindow()
 import {feed} from './decision-feed.mjs'
@@ -121,6 +122,8 @@ const rows=closed.load(db,(r,id)=>{
   reserves.update(r)
 })
 const channel=feed(replay,opening)
+import {timingLog} from './timing.mjs'
+const timing=timingLog(dir+'/timing.csv',fault)
 const clocks={candle:[],fast:[]}
 let fastLag=null,lastSecond=-1
 const active=new Map()
@@ -427,8 +430,11 @@ function connectSpot(){
     }
     if(revision!==before)observe(latency.candleEntry,begin)
     const book=feeds.select(at)??feeds.primary
-    if(end&&end!==last)clocks.candle.push([end,at,at-end,book?.age(at)??'',book?.ready(at)?1:0])
-    if(end&&end!==last)fs.appendFileSync(dir+'/timing.csv',[end,at,at-end,book?.age(at)??'',book?.ready(at)?1:0].join(',')+'\n');
+    if(end&&end!==last){
+      const sample=[end,at,at-end,book?.age(at)??'',book?.ready(at)?1:0]
+      clocks.candle.push(sample)
+      timing.add(sample)
+    }
   };
   s.onclose=s.onerror=()=>{if(s===spot)disconnectSpot('spot_disconnect')};
 }
@@ -456,39 +462,18 @@ async function settle(){
   if(!ids.length)return;
   resolving=true;
   try{
-    for(let i=0;i<ids.length;i+=20){
-      const batch=ids.slice(i,i+20);
-      const request=ids=>json('https://data-api.polymarket.com/v2/resolutions?condition='+ids.join(','));
-      let data=await request(batch);
-      if(batch.length===1&&data.data.some(r=>r.status==='resolved'&&!payout(r,batch))){
-        const row=rows.find(r=>r.condition===batch[0])??opening.pending[batch[0]];
-        if(now()>(row.start+360)*1000){
-          const slug='btc-updown-5m-'+(row.start-300);
-          const previous=await json('https://gamma-api.polymarket.com/events/slug/'+slug);
-          const other=previous.markets.find(v=>v.slug===slug)?.conditionId;
-          if(/^0x[0-9a-f]{64}$/i.test(other)&&other!==batch[0]){
-            data=await request([batch[0],other]);
-            state.groupChecks=(state.groupChecks??0)+1;
-          }
-        }
-      }
-      for(const r of data.data){
-        const p=payout(r,batch);
-        if(!p)continue;
-        const settledAt=now();
-        const batchRows=rows.filter(row=>!row.payouts&&row.condition===r.condition_id);
-        if(!batchRows.length&&!opening.pending[r.condition_id])continue;
-        db.exec('BEGIN IMMEDIATE');
+    await settleMarkets({
+      ids,rows,json,now,payout,db,state,fault,save,
+      pending:opening.pending,
+      committed(batchRows){for(const row of batchRows)entryWindow.note(row)},
+      apply(batchRows,id,p,settledAt){
         for(const row of batchRows){
           row.payouts=p;row.settledMs=settledAt;write(row);dirty=true;
         }
-        reserves.resolve(r.condition_id,p,settledAt)
-        save()
-        db.exec('COMMIT');
-        for(const row of batchRows)entryWindow.note(row)
+        reserves.resolve(id,p,settledAt)
       }
-    }
-  }catch(err){if(db.isTransaction){db.exec('ROLLBACK');throw err}fault('settlement')}finally{resolving=false}
+    })
+  }finally{resolving=false}
 }
 function report(t){
   if(dirty){
@@ -510,7 +495,7 @@ function report(t){
 function tick(){
   const t=now(),start=windowAt(t);
   if(active.size)closeRest('timeout');
-  if(t>resolution&&!resolving){resolution=t+20000;void settle()}
+  if(t>resolution&&!resolving){resolution=t+20000;void settle().catch(fatalSettlement)}
   {
     if(meta&&meta.start!==start){
       feeds.close();meta=null;lookup=0
@@ -530,8 +515,12 @@ function tick(){
   }
   if(t>statusTime&&(t>statusTime+2000||!rows.length||t-rows.at(-1).at>850)){statusTime=t+5000;report(t)}
 }
-process.on('SIGTERM',()=>{rotation.discard();feeds.close('shutdown');closeRest('shutdown');save();report(now());channel.close();process.exit(0)});
-tick();setInterval(tick,250);
-
-
-
+process.once('SIGTERM',()=>{
+  clearInterval(timer)
+  spot=fast=null
+  rotation.discard();feeds.close('shutdown');closeRest('shutdown');save();report(now());channel.close()
+  setTimeout(()=>process.exit(0),2000).unref()
+  void timing.flush().then(()=>process.exit(0))
+})
+tick()
+const timer=setInterval(tick,250)

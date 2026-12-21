@@ -1,6 +1,13 @@
-from coverage import coverage, save_coverage, cache
+from contextlib import closing
+import sys, traceback
 from legacy import load_legacy, RESUMED
 import json,sqlite3,time,collections,hashlib
+def unavailable(label,error):
+ # Keep locations for operators without exposing raw exchange data in logs.
+ frames=traceback.extract_tb(error.__traceback__)[-4:]
+ where=' > '.join(f"{frame.name}@{frame.lineno}" for frame in frames)
+ print(label,type(error).__name__,where,file=sys.stderr)
+
 accounts={}
 observations=[]
 first_obs=int(time.time()*1000)-480000
@@ -8,13 +15,11 @@ first_obs=int(time.time()*1000)-480000
 # interrupt ingestion or suppress the original account histories.
 try:
  from guard import START, derive
-except Exception:
+except Exception as error:
+ unavailable("guard unavailable",error)
  START,derive=10**14,None
 journals={}
-try:
- with open('/var/lib/zerbit-replica-near/status.json') as f:near_start=int(json.load(f)['started'])//1000
-except Exception:
- near_start=10**12
+near_start=10**12
 near_logs={n:dict(fills=[],pending=10**12) for n in ('Replica','Replica Near')}
 
 paired=collections.defaultdict(dict)
@@ -24,8 +29,12 @@ minute_pending={}
 minute_unfunded={}
 def read(m,variants,db='paper'):
  path='/var/lib/zerbit-'+m+'/'
- status=json.load(open(path+'status.json'))
- con=sqlite3.connect('file:'+path+db+'.sqlite?mode=ro',uri=True)
+ with open(path+'status.json') as f:status=json.load(f)
+ with closing(sqlite3.connect('file:'+path+db+'.sqlite?mode=ro',uri=True)) as con:
+  read_samples(m,variants,db,status,con)
+
+def read_samples(m,variants,db,status,con):
+ from coverage import coverage
  info=coverage(m,status)
  if m=='vega-paper':
   free=(status.get('summary')or{}).get('available')
@@ -105,7 +114,6 @@ def read(m,variants,db='paper'):
    a=groups[name][r['start']]
    a[0]+=r['payouts'][r['side']]/1e6*f['qty']-f['cost']
    a[1]+=1
- con.close()
  for name,g in groups.items():
   accounts[name]['points']=[[t+300,round(p,7),n] for t,(p,n) in sorted(g.items())]
  if test:accounts['minute|'+base]=accounts[base]
@@ -143,147 +151,147 @@ def synchronized_snapshot():
   if pending:time.sleep(.25)
  return paired_snapshot()
 
-common=synchronized_snapshot()
-read('down',{'Replica Down':'trade'})
-read('vega-paper',{'Vega Paper':'trade'})
-for k in ['confirmed','retry']:read('replica-twap',{'TWAP '+k.title():'trade'},k)
-try:
- with open('/var/cache/pulse-dashboard/wallets.json') as f: accounts.update(json.load(f))
-except FileNotFoundError: pass
-experiments,missing=load_legacy(coverage,cache.setdefault('legacy_journals',{}))
-accounts.update(experiments)
-try:
- from strict import derive as strict_account
- if not derive:raise RuntimeError('missing journal')
- accounts['legacy|Replica Strict']=strict_account(accounts['control|Replica'],[item for item in journals['Replica'] if not item[0].get('solo')],int(time.time()*1000))
-except Exception as error:
- import sys
- print('strict comparison unavailable',type(error).__name__,file=sys.stderr)
-shadowError=False
-try:
- accounts.update(derive(accounts,journals,int(time.time()*1000)))
-except Exception as error:
- import sys
- print('shadow comparisons unavailable',type(error).__name__,file=sys.stderr)
- shadowError=True
-try:
- from first_entry import derive_first
- accounts.update(derive_first(accounts,journals,int(time.time()*1000)))
-except Exception as error:
- import sys
- print('first entry comparison unavailable',type(error).__name__,file=sys.stderr)
-reactionInfo=None
-try:
- from reaction import derive as reaction_accounts
- tabs,reactionInfo=reaction_accounts(accounts,journals,int(time.time()*1000),common)
- accounts.update(tabs)
-except Exception as error:
- import sys
- print('reaction comparison unavailable',type(error).__name__,file=sys.stderr)
-near=None
-near_rows=accounts.get('zerbit0x',{}).pop('nearEntries',None)
-try:
- from near_compare import compare
- read('replica-near',{'Replica Near':'trade'})
- near=compare(accounts,near_logs,near_rows)
-except Exception as error:
- import sys
- print('near comparison unavailable',type(error).__name__,file=sys.stderr)
-five=None
-try:
- from five import read_five
- extra,five=read_five()
- if accounts.keys() & extra.keys():raise ValueError('duplicate paper account')
- accounts.update(extra)
-except Exception as error:
- import sys
- print('five accounts unavailable',type(error).__name__,file=sys.stderr)
+def main():
+ global near_start
+ from coverage import coverage, save_coverage, cache
+ try:
+  with open('/var/lib/zerbit-replica-near/status.json') as f:near_start=int(json.load(f)['started'])//1000
+ except FileNotFoundError:
+  near_start=10**12
+ except Exception as error:
+  unavailable("near start unavailable",error)
+  near_start=10**12
+ common=synchronized_snapshot()
+ read('down',{'Replica Down':'trade'})
+ read('vega-paper',{'Vega Paper':'trade'})
+ for k in ['confirmed','retry']:read('replica-twap',{'TWAP '+k.title():'trade'},k)
+ try:
+  with open('/var/cache/pulse-dashboard/wallets.json') as f: accounts.update(json.load(f))
+ except FileNotFoundError: pass
+ experiments,missing=load_legacy(coverage,cache.setdefault('legacy_journals',{}))
+ accounts.update(experiments)
+ try:
+  from strict import derive as strict_account
+  if not derive:raise RuntimeError('missing journal')
+  accounts['legacy|Replica Strict']=strict_account(accounts['control|Replica'],[item for item in journals['Replica'] if not item[0].get('solo')],int(time.time()*1000))
+ except Exception as error:
+  unavailable('strict comparison unavailable',error)
+ shadowError=False
+ try:
+  accounts.update(derive(accounts,journals,int(time.time()*1000)))
+ except Exception as error:
+  unavailable('shadow comparisons unavailable',error)
+  shadowError=True
+ try:
+  from first_entry import derive_first
+  accounts.update(derive_first(accounts,journals,int(time.time()*1000)))
+ except Exception as error:
+  unavailable('first entry comparison unavailable',error)
+ reactionInfo=None
+ try:
+  from reaction import derive as reaction_accounts
+  tabs,reactionInfo=reaction_accounts(accounts,journals,int(time.time()*1000),common)
+  accounts.update(tabs)
+ except Exception as error:
+  unavailable('reaction comparison unavailable',error)
+ near=None
+ near_rows=accounts.get('zerbit0x',{}).pop('nearEntries',None)
+ try:
+  from near_compare import compare
+  read('replica-near',{'Replica Near':'trade'})
+  near=compare(accounts,near_logs,near_rows)
+ except Exception as error:
+  unavailable('near comparison unavailable',error)
  five=None
-focus=None
-try:
- from focus import read_focus
- selected,focus=read_focus()
- if accounts.keys() & selected.keys():raise ValueError('duplicate paper account')
- accounts.update(selected)
-except Exception as error:
- import sys
- print('focus unavailable',type(error).__name__,file=sys.stderr)
- focus=None
-risk=None
-if focus:
  try:
-  from risk import read_synced
-  from pathlib import Path
-  start_risk=int(Path(__file__).with_name('risk-start.txt').read_text('ascii').strip())
-  extra,meta,recent,sample=read_synced(accounts,focus,start_risk,read_focus)
+  from five import read_five
+  extra,five=read_five()
   if accounts.keys() & extra.keys():raise ValueError('duplicate paper account')
-  accounts.update(recent)
-  focus=sample
   accounts.update(extra)
-  risk=meta
  except Exception as error:
-  import sys
-  print('risk comparison unavailable',type(error).__name__,file=sys.stderr)
-minute=None
-try:
- from minute import read_minute
- fresh,meta=read_minute(accounts,minute_pending,unfunded=minute_unfunded)
- if accounts.keys() & fresh.keys():raise ValueError('duplicate paper account')
- accounts.update(fresh)
- minute=meta
-except Exception as error:
- import sys
- print('minute test unavailable',type(error).__name__,file=sys.stderr)
-reactionLive=None
-try:
- from reaction_live import read_live
- fresh,meta=read_live(accounts,minute_pending,minute_unfunded)
- if accounts.keys() & fresh.keys():raise ValueError('duplicate paper account')
- accounts.update(fresh)
- reactionLive=meta
-except Exception as error:
- import sys
- print('reaction accounts unavailable',type(error).__name__,file=sys.stderr)
-fastCombo=None
-try:
- from fast_combo import compare as compare_fast, KEY as fast_key
- live,meta=compare_fast(accounts,minute_pending)
- if fast_key in accounts:raise ValueError('duplicate paper account')
- accounts[fast_key]=live
- fastCombo=meta
-except Exception as error:
- import sys
- print('fast combo unavailable',type(error).__name__,file=sys.stderr)
-traders=None
-try:
- from traders import read_traders
- extra,meta=read_traders()
- if accounts.keys() & extra.keys():raise ValueError('duplicate paper account')
- accounts.update(extra)
- traders=meta
-except Exception as error:
- import sys
- print('traders unavailable',type(error).__name__,file=sys.stderr)
-save_coverage()
-for tag,v in accounts.items():
- for r,tr in v.pop('_impact',[]):observations.append((tag,r,tr))
-ab=None
-try:
- from ab import load_ab
- ab=load_ab(accounts)
-except Exception as error:
- import sys
- print('AB unavailable',type(error).__name__,file=sys.stderr)
-if ab:
+  unavailable('five accounts unavailable',error)
+  five=None
+ focus=None
  try:
-  from impact import update,prints
-  events=[e for tag,r,tr in observations for e in prints(tag,r,tr,first_obs)]
-  ab['impact']=update(accounts,ab,events)
+  from focus import read_focus
+  selected,focus=read_focus()
+  if accounts.keys() & selected.keys():raise ValueError('duplicate paper account')
+  accounts.update(selected)
  except Exception as error:
-  import sys
-  print('markouts unavailable',type(error).__name__,file=sys.stderr)
-retired=set(['control|Late Control', 'queue|Late Control', 'half|Late Control', 'thin|Late Control', 'slowHalf|Late Control', 'control|Late $5', 'queue|Late $5', 'half|Late $5', 'thin|Late $5', 'slowHalf|Late $5', 'control|Late $6', 'queue|Late $6', 'half|Late $6', 'thin|Late $6', 'slowHalf|Late $6', 'control|Late $5 + Gravia', 'queue|Late $5 + Gravia', 'half|Late $5 + Gravia', 'thin|Late $5 + Gravia', 'slowHalf|Late $5 + Gravia', 'control|Late $6 + Gravia', 'queue|Late $6 + Gravia', 'half|Late $6 + Gravia', 'thin|Late $6 + Gravia', 'slowHalf|Late $6 + Gravia', 'Late Control', 'Late $5', 'Late $6', 'Late $5 + Gravia', 'Late $6 + Gravia', 'Replica Down', 'Vega Paper', 'TWAP Confirmed', 'TWAP Retry', 'legacy|Maker · 46¢', 'legacy|Replica Strict', 'guard|Late Control · база', 'guard|Late Control · $50', 'guard|Late $5 · база', 'guard|Late $5 · $50', 'guard|Late $6 · база', 'guard|Late $6 · $50', 'guard|Late $5 + Gravia · база', 'guard|Late $5 + Gravia · $50', 'guard|Late $6 + Gravia · база', 'guard|Late $6 + Gravia · $50', 'guard|Replica Down · база', 'guard|Replica Down · $50', 'guard|Vega Paper · база', 'guard|Vega Paper · $50', 'guard|TWAP Confirmed · база', 'guard|TWAP Confirmed · $50', 'guard|TWAP Retry · база', 'guard|TWAP Retry · $50'])
-for key in retired:
- if key in accounts:accounts[key]['archived']=True
-entrySince=(json.load(open('/var/lib/zerbit-competition/status.json')).get('entrySince') or 0)//1000
-print(json.dumps(dict(entrySince=entrySince,ab=ab,traders=traders,fastCombo=fastCombo,reactionLive=reactionLive,minute=minute,risk=risk,now=int(time.time()),accounts=accounts,focus=focus,five=five,near=near,legacyErrors=missing,shadowError=shadowError,reaction=reactionInfo,resumed=RESUMED,common=common),separators=(',',':'),allow_nan=False))
+  unavailable('focus unavailable',error)
+  focus=None
+ risk=None
+ if focus:
+  try:
+   from risk import read_synced
+   from pathlib import Path
+   start_risk=int(Path(__file__).with_name('risk-start.txt').read_text('ascii').strip())
+   extra,meta,recent,sample=read_synced(accounts,focus,start_risk,read_focus)
+   if accounts.keys() & extra.keys():raise ValueError('duplicate paper account')
+   accounts.update(recent)
+   focus=sample
+   accounts.update(extra)
+   risk=meta
+  except Exception as error:
+   unavailable('risk comparison unavailable',error)
+ minute=None
+ try:
+  from minute import read_minute
+  fresh,meta=read_minute(accounts,minute_pending,unfunded=minute_unfunded)
+  if accounts.keys() & fresh.keys():raise ValueError('duplicate paper account')
+  accounts.update(fresh)
+  minute=meta
+ except Exception as error:
+  unavailable('minute test unavailable',error)
+ reactionLive=None
+ try:
+  from reaction_live import read_live
+  fresh,meta=read_live(accounts,minute_pending,minute_unfunded)
+  if accounts.keys() & fresh.keys():raise ValueError('duplicate paper account')
+  accounts.update(fresh)
+  reactionLive=meta
+ except Exception as error:
+  unavailable('reaction accounts unavailable',error)
+ fastCombo=None
+ try:
+  from fast_combo import compare as compare_fast, KEY as fast_key
+  live,meta=compare_fast(accounts,minute_pending)
+  if fast_key in accounts:raise ValueError('duplicate paper account')
+  accounts[fast_key]=live
+  fastCombo=meta
+ except Exception as error:
+  unavailable('fast combo unavailable',error)
+ traders=None
+ try:
+  from traders import read_traders
+  extra,meta=read_traders()
+  if accounts.keys() & extra.keys():raise ValueError('duplicate paper account')
+  accounts.update(extra)
+  traders=meta
+ except Exception as error:
+  unavailable('traders unavailable',error)
+ save_coverage()
+ for tag,v in accounts.items():
+  for r,tr in v.pop('_impact',[]):observations.append((tag,r,tr))
+ ab=None
+ try:
+  from ab import load_ab
+  ab=load_ab(accounts)
+ except Exception as error:
+  unavailable('AB unavailable',error)
+ if ab:
+  try:
+   from impact import update,prints
+   events=[e for tag,r,tr in observations for e in prints(tag,r,tr,first_obs)]
+   ab['impact']=update(accounts,ab,events)
+  except Exception as error:
+   unavailable('markouts unavailable',error)
+ retired=set(['control|Late Control', 'queue|Late Control', 'half|Late Control', 'thin|Late Control', 'slowHalf|Late Control', 'control|Late $5', 'queue|Late $5', 'half|Late $5', 'thin|Late $5', 'slowHalf|Late $5', 'control|Late $6', 'queue|Late $6', 'half|Late $6', 'thin|Late $6', 'slowHalf|Late $6', 'control|Late $5 + Gravia', 'queue|Late $5 + Gravia', 'half|Late $5 + Gravia', 'thin|Late $5 + Gravia', 'slowHalf|Late $5 + Gravia', 'control|Late $6 + Gravia', 'queue|Late $6 + Gravia', 'half|Late $6 + Gravia', 'thin|Late $6 + Gravia', 'slowHalf|Late $6 + Gravia', 'Late Control', 'Late $5', 'Late $6', 'Late $5 + Gravia', 'Late $6 + Gravia', 'Replica Down', 'Vega Paper', 'TWAP Confirmed', 'TWAP Retry', 'legacy|Maker · 46¢', 'legacy|Replica Strict', 'guard|Late Control · база', 'guard|Late Control · $50', 'guard|Late $5 · база', 'guard|Late $5 · $50', 'guard|Late $6 · база', 'guard|Late $6 · $50', 'guard|Late $5 + Gravia · база', 'guard|Late $5 + Gravia · $50', 'guard|Late $6 + Gravia · база', 'guard|Late $6 + Gravia · $50', 'guard|Replica Down · база', 'guard|Replica Down · $50', 'guard|Vega Paper · база', 'guard|Vega Paper · $50', 'guard|TWAP Confirmed · база', 'guard|TWAP Confirmed · $50', 'guard|TWAP Retry · база', 'guard|TWAP Retry · $50'])
+ for key in retired:
+  if key in accounts:accounts[key]['archived']=True
+ with open('/var/lib/zerbit-competition/status.json') as f:
+  entrySince=(json.load(f).get('entrySince') or 0)//1000
+ print(json.dumps(dict(entrySince=entrySince,ab=ab,traders=traders,fastCombo=fastCombo,reactionLive=reactionLive,minute=minute,risk=risk,now=int(time.time()),accounts=accounts,focus=focus,five=five,near=near,legacyErrors=missing,shadowError=shadowError,reaction=reactionInfo,resumed=RESUMED,common=common),separators=(',',':'),allow_nan=False))
+
+if __name__=='__main__':
+ main()

@@ -423,6 +423,7 @@ impl Pair {
         through: f64,
     ) -> napi::Result<u32> {
         if self.failed {
+            write_output(out, |o| o.fill(0.));
             return Err(napi::Error::from_reason("nex_resync"));
         }
         if out.len() != 23 || !now.is_finite() || now <= 0. {
@@ -447,15 +448,33 @@ impl Pair {
         }) {
             return Ok(0);
         }
-        let result = self.state.apply(m, &self.tokens, now, self.limit);
-        write_output(out, |o| self.state.output(o));
-        result.map_err(|reason| {
-            self.failed = true;
-            napi::Error::from_reason(reason)
-        })
+        match self.state.apply(m, &self.tokens, now, self.limit) {
+            Ok(flags) => {
+                write_output(out, |o| self.state.output(o));
+                Ok(flags)
+            }
+            Err(reason) => {
+                self.failed = true;
+                // A later change may have failed after the first token advanced.
+                // Discard both books, including cached prices exposed via getters.
+                self.state.sides = Default::default();
+                write_output(out, |o| {
+                    o.fill(0.);
+                    // engine.mjs reads these diagnostic counters in its catch path.
+                    o[6] = self.state.changes as f64;
+                    o[8] = self.state.skipped as f64;
+                    o[9] = self.state.duplicates as f64;
+                    o[10] = self.state.sequenced as f64;
+                });
+                Err(napi::Error::from_reason(reason))
+            }
+        }
     }
     #[napi]
     pub fn epoch(&self, index: u32) -> Option<String> {
+        if self.failed {
+            return None;
+        }
         self.state
             .sides
             .get(index as usize)

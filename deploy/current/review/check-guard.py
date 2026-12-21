@@ -4,6 +4,16 @@ from pathlib import Path
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]/'opt/pulse-dashboard'))
 from guard import simulate, START, DAY, budget
 
+late = dict(leg='late',rate=0)
+for label in ('plain','gravia'):
+    for size in (5,6):
+        assert budget(late,label+str(size)) == size*1000000+100
+try:
+    budget(late,'plain10')
+except ValueError as exc:
+    assert str(exc)=='unknown_order'
+else:
+    raise AssertionError('undeclared Late order accepted')
 base = START*1000
 def row(i=0, lag=303000, win=False, gap=0, qty=50):
     at = base+i*1000

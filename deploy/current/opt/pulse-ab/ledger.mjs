@@ -23,6 +23,11 @@ export class Ledger{
   this.save=db.prepare('update orders set body=? where id=?')
   this.add=db.prepare('insert into orders(model,market,at,body) values(?,?,?,?)')
   this.note=db.prepare('insert or ignore into marks values(?,?,?,?,?,?,?,?,?,?)')
+  this.updateMark=db.prepare('update marks set ms=?,delta=?-price,gap=?-mid where id=? and part=? and h=?')
+  this.aggregateMarks=db.prepare(`select count(delta) n,count(*)-count(delta) miss,coalesce(sum(case when delta is not null then q end),0) vol,
+    100*sum(q*delta)/sum(case when delta is not null then q end) mark,100*sum(q*gap)/sum(case when gap is not null then q end) move,
+    100*sum(case when gap< -1e-8 then q else 0 end)/sum(case when gap is not null then q end) bad
+    from marks where ms is not null and model=? and h=?`)
   this.report=Object.fromEntries(all.map(a=>[a.id,empty()]))
   this.markCache={}
   this.open=[];this.todo=[]
@@ -35,8 +40,9 @@ export class Ledger{
    if(!results.has(o.market))this.open.push(o)
    else this.count(o,results.get(o.market))
   }
+  const orderById=db.prepare('select body from orders where id=?')
   for(const z of db.prepare('select id,part,h,model,ms from marks where ms is null').all()){
-   const row=db.prepare('select body from orders where id=?').get(z.id)
+   const row=orderById.get(z.id)
    const o=JSON.parse(row.body)
    this.todo.push({...z,target:o.prints[z.part].ms+z.h*1000,side:o.side,start:o.market})
   }
@@ -99,7 +105,7 @@ export class Ledger{
    if(t.target>now)return true
    const m=now<=t.target+500?quote(t.start,t.side,t.target,now):null
    if(m==null&&now<=t.target+500)return true
-   this.db.prepare('update marks set ms=?,delta=?-price,gap=?-mid where id=? and part=? and h=?').run(now,m,m,t.id,t.part,t.h)
+   this.updateMark.run(now,m,m,t.id,t.part,t.h)
    delete this.markCache[t.model]
    return false
   })
@@ -108,10 +114,7 @@ export class Ledger{
   if(this.markCache[id])return this.markCache[id]
   const marks={}
   for(const h of [5,15,30]){
-   const z=this.db.prepare(`select count(delta) n,count(*)-count(delta) miss,coalesce(sum(case when delta is not null then q end),0) vol,
-    100*sum(q*delta)/sum(case when delta is not null then q end) mark,100*sum(q*gap)/sum(case when gap is not null then q end) move,
-    100*sum(case when gap< -1e-8 then q else 0 end)/sum(case when gap is not null then q end) bad
-    from marks where ms is not null and model=? and h=?`).get(id,h)
+   const z=this.aggregateMarks.get(id,h)
    marks[h]=z
   }
   return this.markCache[id]={from:this.config.start*1000,marks}

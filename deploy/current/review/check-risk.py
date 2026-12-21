@@ -28,6 +28,11 @@ class Guard(unittest.TestCase):
   q=[sample(i) for i in range(10)]
   for r in q:r['tr']={'reason':'no_book'}
   z=view(*q);self.assertEqual((z['miss'],z['balance'],z['reserved']),(10,4114,0))
+ def test_reserve_boundary(self):
+  r=sample(0)
+  r['tr']['fill']=dict(qty=50,fee=.6211,gross=23,cost=23.6211)
+  z=simulate('rep',[r],0,620000,cap=23621100)
+  self.assertEqual((z['attempts'],z['headroom'],z['reserved']),(1,0,0))
  def test_bounds(self):
   z=view(*[sample(i,x)for i,x in enumerate([.3,.31,.4,.41])])
   self.assertEqual(z['attempts'],2)

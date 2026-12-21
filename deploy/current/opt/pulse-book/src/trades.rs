@@ -119,7 +119,8 @@ impl Trades {
         now: f64,
         out: Float64ArraySlice<'_>,
     ) -> u32 {
-        if t.fract() != 0. || id.fract() != 0. {
+        let safe = |n: f64| n.is_finite() && n.abs() <= JS_MAX as f64 && n.fract() == 0.;
+        if !safe(t) || !safe(id) {
             return 1;
         }
         write_output(out, |o| {
