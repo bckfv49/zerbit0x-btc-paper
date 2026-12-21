@@ -1,4 +1,4 @@
-import {deposit,delay,cap,daily,round,frame} from '../pulse-traders/rules.mjs'
+import {deposit,delay,cap,daily,round,frame,takerEntry} from '../pulse-traders/rules.mjs'
 export {deposit,delay,cap,daily,round,frame}
 // Scaled paper variants. No maker/taker rebates or reward credits.
 export const specs={
@@ -31,15 +31,13 @@ export function propose(id,m,x,b,p,now){
   }
  }
  if(id==='turn'&&s>=5&&s<D-15){
-  // Active turnover control on the same horizons as tmsd-test. No rebate tier assumed.
+  // Reduce existing inventory independently of the gate for new risk.
   const i=p.qty[0]>=p.qty[1]?0:1
   if(p.qty[i]-p.qty[1-i]>=8&&b[i].bid>=.13){
    quote(i,8,Math.max(t,b[i].bid-t),true,false,'reduce',1,D-15)
   }else{
-   for(const j of [0,1]){
-    if(b[j].ask>=.13&&b[j].ask<=.93)
-     quote(j,8,b[j].ask+t,false,false,'cross',1,D-15)
-   }
+   const v=takerEntry(m,x,b,j=>b[j].ask>=.13,.93)
+   if(v)quote(v.side,8,v.px,false,false,'cross_edge',1,D-15)
   }
  }
  if(id==='split'&&p.split&&now>=p.usable&&s>=-58&&s<D-12){

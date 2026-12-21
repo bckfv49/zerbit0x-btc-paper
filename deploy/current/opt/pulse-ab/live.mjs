@@ -10,6 +10,7 @@ import {TradeWindow} from './base/trade-window.mjs'
 import {MarketGate} from './base/gate.mjs'
 import {probe} from './base/paired-core.mjs'
 import {wsWinner} from './base/result.mjs'
+import {settleDue} from './settlement.mjs'
 import {Oracle,market,candles} from './inputs.mjs'
 import {network} from './network.mjs'
 const dir=process.env.STATE_DIRECTORY
@@ -195,7 +196,7 @@ class Channel{
   }
  }
  run(t){
-  if(this.closed||this.winner)return
+  if(this.closed||this.winner||this.restOnly)return
   if(!this.m){if(t>=this.next&&!this.loading&&t<this.end)void this.lookup();return}
   if(t>=this.end&&!this.after){this.after=true;this.clear('expired',t)}
   if(t<this.end)void this.gate.poll(this.m,t)
@@ -233,27 +234,7 @@ class Channel{
 }
 
 function settle(t){
- for(const [k,c] of channels){
-  if(c.closed||t<c.end)continue
-  if(c.winner){
-   const {ms,side}=c.winner
-   const x=tape.reports.get(k*1000),y=tape.reports.get(c.end)
-   const exact=x&&y&&x.at<=t&&y.at<=t
-   if(exact&&(y.p>=x.p?0:1)!==side){
-    if(!c.conflict){fault('conflict');c.conflict=true}
-    continue
-   }
-   ledger.settle(c.m,side,ms,exact?'ws+twap':'ws')
-   c.closed=true;c.disconnect('rotation');channels.delete(k);inc(counts,exact?'both':'ws')
-  }else if(!ledger.open.some(o=>o.market===k&&o.qty>0)){
-   c.clear('expired',t)
-   // Persist a terminal no-trade state without fabricating a winner.
-   ledger.empty(k);c.closed=true;c.disconnect('rotation');channels.delete(k)
-  }else if(t>c.end+180000){
-   c.closed=true;c.disconnect('rotation');channels.delete(k)
-   fault('unconfirmed')
-  }
- }
+ settleDue(t,{channels,ledger,tape,fault,count:k=>inc(counts,k)})
 }
 function quote(k,side,target,now){
  const b=channels.get(k)?.book,l=b?.books?.[side]
@@ -324,6 +305,7 @@ for(const o of ledger.open){
  c.m={condition:o.condition,start:c.start,end:c.start+300,slug:'btc-updown-5m-'+c.start,tokens:o.tokens}
  channels.set(o.market,c)
 }
+console.info('paper revision 2026-12-21 REST recovery, rg vg tickFair',boot)
 const timer=setInterval(run,50)
 process.on('SIGINT',close);process.on('SIGTERM',close)
 run()

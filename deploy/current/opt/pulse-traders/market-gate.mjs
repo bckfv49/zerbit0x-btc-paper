@@ -66,9 +66,10 @@ export class MarketGate {
       if(meta!==this.meta)return
       if(v.condition_id!==meta.condition||typeof v.accepting_orders!=='boolean')throw Error('metadata')
       this.checked=this.clock();this.confirmed=true
+      this.acceptedAt=v.accepting_orders===true&&Number(response.headers?.get?.('age')??0)<=2?this.checked:0
       if(this.restart){this.restart=false;this.resume=this.checked+120000}
       this.reason=v.closed||!v.active||!v.accepting_orders||v.post_only||v.postOnly||v.paused?'not_accepting':null
-    }catch{this.errors=(this.errors??0)+1}
+    }catch{this.acceptedAt=0;this.errors=(this.errors??0)+1}
     finally{this.busy=false}
   }
   report(t){return {checked:this.checked,reason:this.blocked(t),resume:this.resume,errors:this.errors??0,

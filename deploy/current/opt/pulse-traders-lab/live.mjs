@@ -228,5 +228,6 @@ function shutdown(){
  for(const c of channels.values())c.stop()
  snapshot(Date.now());store.db.close();process.exit(0)
 }
+console.info('paper revision 2026-12-21 turn edge',Date.now())
 process.on('SIGINT',shutdown);process.on('SIGTERM',shutdown)
 loop();timer=setInterval(loop,70)

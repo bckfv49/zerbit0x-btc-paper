@@ -9,6 +9,7 @@ import {Tape} from './tape.mjs'
 import {targets,fetchMarket} from './markets.mjs'
 import {ids,specs,frame} from './rules.mjs'
 import {trade,printFill,tick,cancel} from './engine.mjs'
+import {guarded,TradeSpot,watchOrders} from './protection.mjs'
 const dir=process.env.STATE_DIRECTORY
 if(!dir||process.env.PAPER_ONLY!=='1')throw Error('paper simulation only')
 const config=JSON.parse(fs.readFileSync('start.json'))
@@ -19,6 +20,13 @@ const tape=new Tape(),oracle=new Oracle('twap60.jsonl',tape)
 const faults={},fault=k=>{faults[k]=(faults[k]||0)+1}
 const spot=candles(tape,fault),channels=new Map(),resolutions=new Map()
 const quality=new Quality(store,channels,Date.now())
+const riskSpot=new TradeSpot((price,now)=>{
+ for(const id of guarded){
+  const a=store.a[id]
+  for(const p of Object.values(a.markets))if(p.orders.length)
+   watchOrders(a,p,price,now,store.rec(id))
+ }
+},fault)
 let stopped=false
 const url='wss://ws-subscriptions-clob.polymarket.com/ws/market'
 class Channel{
@@ -63,7 +71,7 @@ class Channel{
   if(this.closed||this.invalid||!m||this.gate.blocked(now)||!this.gate.audit||!this.gate.confirmed||
     now-this.gate.audit.at>70000||(now<m.end*1000&&!spot.live(now))||!this.book?.cursors[0]||!this.book.cursors[1])return false
   if(now>=m.end*1000){
-   return m.period===300&&now<(m.end+37)*1000&&this.gate.checked>=m.end*1000&&
+   return m.period===300&&now<(m.end+20)*1000&&this.gate.checked>=m.end*1000&&
     now-this.gate.checked<=2500&&closingSide(tape,m,now)!==null&&this.book.synced(now)
   }
   return this.book.ready(now)
@@ -121,7 +129,7 @@ class Channel{
   if(!m){if(!this.loading&&now>=this.next)void this.lookup();return}
   if(now<m.end*1000&&!m.official&&!this.loading&&now>m.start*1000+3000&&now>=this.checkAnchor)void this.lookup()
   if(now>=m.end*1000&&!this.after){this.after=true;this.gate.next=0;this.clear('end',now)}
-  if(m.period===300&&now>=m.end*1000&&now<(m.end+37)*1000&&!this.gate.busy&&now-this.gate.checked>1200)
+  if(m.period===300&&now>=(m.end-17)*1000&&now<(m.end+20)*1000&&!this.gate.busy&&now-this.gate.checked>1200)
     this.gate.next=0
   void this.gate.poll(m,now)
   if(!this.sock){
@@ -144,13 +152,23 @@ class Channel{
   const x=now>=m.end*1000?
    {sec:now/1000-m.start,up:null,K:tape.reports.get(m.start*1000)?.p,final:closingSide(tape,m,now)}:frame(m,tape,now)
   if(!x){this.clear('spot',now);return}
+  x.refSpot=riskSpot.price(now)
+  if(m.period===300&&x.sec>=285){
+   x.accepting=!!this.gate.acceptedAt&&now-this.gate.acceptedAt<=2500&&
+    (x.sec<300||this.gate.acceptedAt>=m.end*1000)&&(!m.official||Math.abs(x.K-m.official)<=.01)
+  }
   this.lastFrame={at:now,up:x.up,anchor:Boolean(x.K),close:x.final}
   for(const id of this.models){
    if(x.sec<0&& !['pre','bone','wex'].includes(id))continue
    if(x.sec>=m.end-m.start&&id!=='shark')continue
+   if(id==='shark'&&m.period===300&&!x.accepting){
+    const a=store.a[id]
+    cancel(a,a.markets[m.slug],'acceptance',now,store.rec(id));continue
+   }
    if(id==='pre'&&x.sec>=0){const a=store.a[id];cancel(a,a.markets[m.slug],'open',now,store.rec(id));continue}
    if(id==='mo'&&x.up===null){const a=store.a[id];cancel(a,a.markets[m.slug],'oracle',now,store.rec(id));continue}
-   if(tick(store.a[id],id,m,x,b,now,store.rec(id)))store.dirty.add(id)
+   const signal=id==='wex'?frame(m,tape,now,true):x
+   if(tick(store.a[id],id,m,signal,b,now,store.rec(id)))store.dirty.add(id)
   }
  }
  report(now){
@@ -197,13 +215,15 @@ function snapshot(now){
   accounts['traders|'+name]={...store.status(id,now),id,source:'direct',time:now,ready:feeds.some(x=>x.ready),age:ages.length?Math.min(...ages):null,
    readyPercent:t.length?Math.round(t.reduce((sum,k)=>sum+k,0)*1000/t.length)/10:null,readySpan:t.length,spotTime:tape.newest||null}
  }
- const status={...config,accounts,now,stream,releases:quality.s.releases,spot:tape.newest,oracle:tape.lastReport,connected:spot.live(now)&&!stopped,faults}
+ const status={...config,accounts,now,stream,releases:quality.s.releases,spot:tape.newest,oracle:tape.lastReport,
+  riskTick:riskSpot.last?.t??null,connected:spot.live(now)&&!stopped,faults}
  fs.writeFileSync(dir+'/status.tmp',JSON.stringify(status)+'\n',{mode:0o600})
  fs.renameSync(dir+'/status.tmp',dir+'/status.json')
 }
 function loop(){
  const now=Date.now()
  spot.tick(now)
+ riskSpot.tick(now)
  if(now>=pollAt){pollAt=now+250;try{oracle.poll(now)}catch{fault('oracle')}}
  if(now>=trimAt){trimAt=now+30000;tape.trim(now)}
  if(now>=rotateAt){rotateAt=now+900;rotate(now)}
@@ -227,9 +247,10 @@ function loop(){
  else store.flush()
 }
 function shutdown(){
- stopped=true;clearInterval(timer);spot.close()
+ stopped=true;clearInterval(timer);spot.close();riskSpot.close()
  for(const c of channels.values())c.stop()
  snapshot(Date.now());store.db.close();process.exit(0)
 }
+console.info('paper revision 2026-12-21 TWAP, edge, maker protection, Sharky',Date.now())
 process.on('SIGINT',shutdown);process.on('SIGTERM',shutdown)
 loop();timer=setInterval(loop,70)

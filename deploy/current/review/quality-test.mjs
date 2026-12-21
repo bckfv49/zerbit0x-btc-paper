@@ -46,10 +46,11 @@ assert(issue(db.a.split,m,t-400000,db.rec('split')))
 const b={cursors:[{seq:5},{seq:5}],books:[{bid:.46,ask:.47,SELL:new Map(),BUY:new Map()},{bid:.53,ask:.54,SELL:new Map(),BUY:new Map()}]}
 for(const n of [10,10.2])for(const id of ['turn','split']){
  if(id==='turn'){b.books[0].SELL.set(.47,50);b.books[1].SELL.set(.54,50)}
- tick(db.a[id],id,m,{sec:n},b,t+n*1000,db.rec(id))
+ tick(db.a[id],id,m,{sec:n,up:.64},b,t+n*1000,db.rec(id))
 }
 printFill(db.a.split,'split',m,{i:1,q:55,ms:t+11000,price:.53,uid:'u'},t+11000,db.rec('split'))
 db.flush(t+11100)
+assert.equal(db.status('turn',t+11100).pending,1)
 assert(q2.confirm(m,1,'ws',time));q2.release(time)
 assert.equal(db.status('turn',time).pending,0)
 assert.equal(db.status('split',time).locked,50)

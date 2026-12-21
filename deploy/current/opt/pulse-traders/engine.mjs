@@ -1,6 +1,7 @@
 // An isolated simulation. Prices are per share, cash and shares rounded to 1e-6.
 // Only a print from the public market feed can advance a passive order.
 import {delay,deposit,cap,daily,round,specs,mergeModels,propose} from './rules.mjs'
+import {guarded} from './protection.mjs'
 const eps=1e-7
 export const day=t=>Math.floor((t+10800000)/86400000)
 export const sum=(xs,f)=>xs.reduce((s,x)=>s+f(x),0)
@@ -99,6 +100,12 @@ function activate(a,id,p,m,book,now,record){
  let dirty=false
  for(const o of p.orders.slice()){
   const drop=why=>{dirty=cancel(a,p,why,now,record,v=>v===o)||dirty}
+  if(o.cancelAt&&now>=o.cancelAt){
+   // A print can arrive after the cancel while its exchange time precedes it.
+   // Keep the reserve until the existing 1500ms print watermark has passed.
+   if(!o.live||now>=o.cancelAt+1500)drop(o.cancelReason)
+   continue
+  }
   if(o.deadline<=now){drop('expired');continue}
   if(Math.abs(o.px/m.tickSize-Math.round(o.px/m.tickSize))>1e-6){drop('tick');continue}
   if(o.live||now<o.due)continue
@@ -142,6 +149,7 @@ export function printFill(a,id,m,e,now,record){
  if(!p?.orders.length)return false
  let left=e.q,dirty=false
  const sorted=p.orders.filter(o=>o.live&&o.passive&&e.ms>o.live&&e.ms<o.deadline&&now<o.deadline&&
+  (!o.cancelAt||e.ms<o.cancelAt)&&
   bookSide(o)===e.i&&bidPrice(o)+eps>=e.price).sort((a,b)=>bidPrice(b)-bidPrice(a)||a.id-b.id)
  for(const o of sorted){
   if(left<=eps)break
@@ -172,10 +180,12 @@ export function tick(a,id,m,frame,book,now,record){
  const urgent=id==='wex'&&p.qty.some((q,i)=>q>=m.min&&book.books[i].bid<=.15)
  if(urgent&&p.orders.some(o=>!o.sell))dirty=cancel(a,p,'stop',now,record,o=>!o.sell)||dirty
  if(p.orders.length||now-p.last<(urgent?1500:spec[4]*1000))return dirty
+ if(guarded.has(id)&&!(Number.isFinite(frame.refSpot)&&frame.refSpot>0))return dirty
  const choices=propose(id,m,frame,book.books,p,now)
  if(!choices.length)return dirty
  p.last=now
  for(const o of choices){
+  if(o.passive&&guarded.has(id))o.refSpot=frame.refSpot
   if(place(a,id,p,m,o,now,record))dirty=true
  }
  return dirty

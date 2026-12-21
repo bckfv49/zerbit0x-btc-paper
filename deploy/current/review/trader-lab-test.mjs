@@ -8,7 +8,7 @@ function book(b=.46,a=.47){
  const p=[[b,a],[+(1-a).toFixed(3),+(1-b).toFixed(3)]]
  return {cursors:[{seq:5},{seq:5}],books:p.map(([bid,ask])=>({bid,ask,BUY:new Map([[bid,21]]),SELL:new Map([[ask,21]])}))}
 }
-const rec=()=>{},fire=(a,id,sec,b=book())=>tick(a,id,m,{sec},b,t0+Math.round(sec*1000),rec)
+const rec=()=>{},fire=(a,id,sec,b=book())=>tick(a,id,m,{sec,up:.64},b,t0+Math.round(sec*1000),rec)
 assert(targets(t0-410000,t-900).has(m.slug))
 for(const [n,w,earn] of [[0,0,0],[1,0,-2.65],[1,1,2.35],[2,0,.05],[2,1,.05]]){
  const a=initial()
@@ -43,8 +43,9 @@ assert(!fire(acct,'z46',60))
 const grid=initial()
 fire(grid,'turn',17)
 fire(grid,'turn',17.165);assert.equal(grid.filled,0)
-fire(grid,'turn',17.18);assert.equal(grid.taker,2)
-assert.equal(grid.fees,0.199)
+fire(grid,'turn',17.18);assert.equal(grid.taker,1)
+assert.equal(grid.fees,0.09964)
+assert.deepEqual(grid.markets[m.slug].qty,[8,0])
 const db=new Store(':memory:',{version:1,start:t-900,deposit:4114,delay:175,paper:true},t0-480000)
 issue(db.a.split,m,t0-400000,db.rec('split'));db.flush()
 db.release(m.slug,'rotation',t0+301000)

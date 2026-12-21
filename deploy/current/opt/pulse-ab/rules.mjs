@@ -3,6 +3,7 @@
 import {candidate,allowed} from './base/replica-rules.mjs'
 import {select,plan,possiblePrice} from './base/shadow-rules.mjs'
 import {probe} from './base/paired-core.mjs'
+import {fee} from './base/strategy.mjs'
 export const profiles={}
 function add(id,group,label,base,opts={}){
  profiles[id]={id,group,label,base,delay:175,...opts}
@@ -37,14 +38,25 @@ export function allowLarge(model,sec,side,gap,g,start){
 }
 export function visibility(price,model){return !model.floor||price+1e-10>=model.floor}
 // Depth and fee at decision time only. Never discard an actual fill retroactively.
-// Reduce the limit to stop a racing book from consuming the latency allowance.
-export function priceGate(intent,levels,m,f,margin){
+// Retain the old sweep limit for the frozen variants. The three repriced
+// portfolios also require a 0.5 cent net cushion at their worst permitted tick.
+export function priceGate(intent,levels,m,f,margin,flexible=false){
  const q=probability(f,intent.side)
  if(q===null)return {hold:'oracle'}
  const fill=probe(levels,intent.order,m.rate,m.min).fill
  if(!fill)return {hold:'thin'}
  const paid=fill.cost/fill.qty
  if(q-paid+1e-10<margin)return {hold:'edge'}
+ if(flexible){
+  const tick=m.tickSize
+  if(!(tick>0&&Number.isFinite(tick)&&m.rate>=0&&m.rate<=.1))return {hold:'metadata'}
+  const price=n=>+(n*tick).toFixed(6)
+  let n=Math.floor((Math.min(intent.order.maxPrice,q-.005)+1e-10)/tick)
+  while(n>0&&price(n)+fee(price(n),1,m.rate)>q-.005+1e-10)n--
+  const order={...intent.order,maxPrice:price(n)}
+  if(n<=0||!probe(levels,order,m.rate,m.min).fill)return {hold:'thin'}
+  return {...intent,order,p:q,paid,edge:q-paid,margin}
+ }
  let cap=0,cost=0,n=0
  for(const [p,size]of levels){
   if(p>intent.order.maxPrice+1e-9)break
@@ -73,6 +85,7 @@ export function largeOrSmall(a,leg,side,prior,move,cap,context,depth){
  }
  if(!order)return
  const i={side,leg,move,ask,order,gap,partial:leg==='big'&&!a.oracle}
+ if(a.id==='vg'||a.id==='rg')return priceGate(i,depth,m,frame(),.02,true)
  return a.oracle?priceGate(i,depth,m,frame(),.045):i
 }
 export function momentum(a,prior,x,side,depth,frame,m){
@@ -82,7 +95,7 @@ export function momentum(a,prior,x,side,depth,frame,m){
  if(!(ask>=.23&&ask<=.75))return
  const i={side,leg:'moment',move:x.move,ask,order:{dollars:5,maxPrice:Math.min(.75,+(ask+.02).toFixed(5))}}
  if(!probe(depth,i.order,m.rate,m.min).fill)return {hold:'thin'}
- return a.oracle?priceGate(i,depth,m,frame(),.045):i
+ return a.oracle?priceGate(i,depth,m,frame(),.01,true):i
 }
 export function makerPlan(a,books,frame,price){
  const [u,d]=books.map(b=>b.ask)

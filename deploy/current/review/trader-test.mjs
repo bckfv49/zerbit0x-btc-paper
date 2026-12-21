@@ -15,13 +15,16 @@ function market(b=.43,a=.44,vol=20){
 }
 const pos={qty:[0,0],basis:[0,0],spent:0}
 const plan=(id,s,b,a,p=300,more={},state=pos)=>propose(id,{...m,period:p,end:t+p,...(s>300&&p===300?{tickSize:.001}:{})},{...ctx(s),...more},market(b,a).books,state,t0+s*1000)
-for(const [id,s,b,a,p=300,x={}]of [['mo',55,.47,.48],['rat',70,.14,.15],['egh',601,.48,.49,900],['shark',310,.998,.999,300,{final:0}],['grid',45,.46,.47],['gridT',74,.46,.47],['wex',-35,.48,.49,900],['dust',12,.42,.43],['purple',85,.7,.71],['tms',30,.46,.47],['bone',-43,.49,.5],['pre',-49,.48,.49],['zer',60,.43,.44]]){
+for(const [id,s,b,a,p=300,x={}]of [['mo',55,.47,.48],['rat',70,.14,.15],['egh',601,.48,.49,900],['shark',310,.998,.999,300,{final:0,accepting:true}],['grid',45,.46,.47],['gridT',74,.46,.47],['wex',-35,.48,.49,900],['dust',12,.42,.43],['purple',85,.7,.71],['tms',30,.46,.47],['bone',43,.49,.5],['pre',-49,.48,.49],['zer',60,.43,.44]]){
  const z=plan(id,s,b,a,p,x)
  assert(z.length>0,id)
  assert(z.every(o=>o.qty>=m.min))
 }
 assert(!plan('shark',310,.998,.999).length)
 assert(!plan('shark',308,.998,.999,300,{final:0}).length)
+assert(!plan('shark',310,.998,.999,300,{final:null,accepting:true}).length)
+assert(plan('shark',308,.998,.999,300,{final:0,accepting:true}).length)
+assert(!plan('bone',-43,.49,.5).length)
 assert(!plan('rat',225,.1,.11).length)
 assert(!plan('zer',121,.42,.43).length)
 assert(!plan('bone',-53,.49,.5).length)
@@ -57,10 +60,10 @@ let r=start();cancel(r,r.markets[m.slug],'disconnect',at+23,rec);assert.equal(ri
 r=initial();r.total=-205;r.day=day(at);r.dayNet=-205
 fire(r,0);assert.equal(r.attempts,0);assert.equal(r.reason,'daily')
 let v=start('gridT');fire(v,175,market(.43,.44,12),'gridT')
-assert.deepEqual(v.markets[m.slug].qty,[6,6])
-assert.equal(v.taker,2);assert(v.fees>0)
+assert.deepEqual(v.markets[m.slug].qty,[6,0])
+assert.equal(v.taker,1);assert.equal(v.fees,.07392)
 const payout=resolve(v,m.slug,1,t0+330000,rec)[1]
-assert(Math.abs(payout+v.fees+.06)<1e-6)
+assert(Math.abs(payout+v.fees+6*.44)<1e-6)
 const cfg={paper:true,deposit:4114,delay:175,start:t,version:1}
 const dir=fs.mkdtempSync(join(tmpdir(),'pulse-ledger-'))
 const sql=join(dir,'paper.sqlite')
@@ -68,13 +71,14 @@ let db=new Store(sql,cfg,t0)
 for(const id of ['gridT','zer']){
  tick(db.a[id],id,m,ctx(),book,at,db.rec(id))
  tick(db.a[id],id,m,ctx(),book,at+175,db.rec(id))
+ if(id==='gridT')assert.equal(db.a[id].taker,1)
 }
 db.flush();db.db.close()
 db=new Store(sql,cfg,at+5000)
-assert.equal(db.status('zer',at+5000).orders,0);assert.equal(db.status('gridT',at+5000).pending,2)
+assert.equal(db.status('zer',at+5000).orders,0);assert.equal(db.status('gridT',at+5000).pending,1)
 db.finish(m,0,t0+320000);db.db.close()
 db=new Store(sql,cfg,t0+320001)
-assert.equal(db.series.gridT.get(m.end)[2],2);assert.equal(db.a.gridT.filled,2)
+assert.equal(db.series.gridT.get(m.end)[2],1);assert.equal(db.a.gridT.filled,1)
 assert.equal(db.db.prepare('pragma quick_check').get().quick_check,'ok')
 db.db.close()
 for(const x of ['paper.sqlite','paper.sqlite-shm','paper.sqlite-wal'])if(fs.existsSync(join(dir,x)))fs.unlinkSync(join(dir,x))

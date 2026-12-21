@@ -1,6 +1,6 @@
 # BTC 5m · Polymarket paper trading
 
-**Текущая версия с VPS от 20 декабря 2026 года находится в [deploy/current](deploy/current/README.md).** Все счета виртуальные. В [pulse-wire](deploy/current/opt/pulse-wire/src/main.rs) работает клиент публичных WebSocket Polymarket и Binance. В [pulse-book](deploy/current/opt/pulse-book/src) обрабатываются стаканы, сделки Binance Fast и расчёты объёма для ряда сценариев конкуренции. Оба компонента написаны на Rust. Журналы виртуальных счетов, ключи и пароли хранятся отдельно от исходного кода.
+**Текущая версия с VPS от 21 декабря 2026 года находится в [deploy/current](deploy/current/README.md).** Все счета виртуальные. В [pulse-wire](deploy/current/opt/pulse-wire/src/main.rs) работает клиент публичных WebSocket Polymarket и Binance. В [pulse-book](deploy/current/opt/pulse-book/src) обрабатываются стаканы, сделки Binance Fast и расчёты объёма для ряда сценариев конкуренции. Оба компонента написаны на Rust. Журналы виртуальных счетов, ключи и пароли хранятся отдельно от исходного кода.
 
 Последняя версия включает [Replica Near](deploy/current/opt/zerbit-replica-near/near.mjs), [Replica Strict](deploy/current/opt/pulse-dashboard/strict.py), [пять экспериментальных моделей](deploy/current/opt/pulse-five/rules.mjs), [шесть вариантов отбора](deploy/current/opt/pulse-focus/rules.mjs) и [защиту](deploy/current/opt/pulse-dashboard/risk.py). В [архивной проверке](deploy/current/review/validation-20261220/README.md) есть отчёты и исходные сигналы для пересчёта результатов при задержке 175 мс.
 
