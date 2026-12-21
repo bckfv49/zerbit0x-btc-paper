@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import assert from 'node:assert/strict';
 import {bankroll,reader,paperPolicy,chooseIntent,makerIntent,sweep} from './strategy.mjs';
-import {filteredPolicies,makerFilter,takerFilter,impulseBps,addLatency,latencySummary} from './paper-filters.mjs';
+import {entryPolicy,waitForQuote,filteredPolicies,makerFilter,takerFilter,impulseBps,addLatency,latencySummary} from './paper-filters.mjs';
 
 const argv=process.argv.slice(2);
 const arg=(name,fallback)=>argv.includes(name)?argv[argv.indexOf(name)+1]:fallback;
@@ -25,6 +25,7 @@ const ledgerPath=path.join(dir,'wallet.json');
 const statusPath=path.join(dir,'status.json');
 const journalPath=path.join(dir,'journal.jsonl');
 const policy={...paperPolicy};
+const entrySettings=leg==='taker'?{entryPolicy,maxEntries:filtered.maxAdds}:{};
 const feeds={
   market:'wss://ws-subscriptions-clob.polymarket.com/ws/market',
   spot:'wss://stream.binance.com:443/ws/btcusdt@kline_1s',
@@ -111,6 +112,8 @@ function getProgress(m){
 }
 function fill(m,side,kind,q,t,bookSource,timing){
   if(t<wallet.startedAt||t>=m.endMs||t>=wallet.endsAt||wallet.phase!=='collecting')return false;
+  // Recheck the persistent position at the actual fill, including after a restart.
+  if(leg==='taker'&&position(m))return false;
   const cost=micro(q.cost),qty=micro(q.qty),fee=micro(q.fee);
   if(cost>wallet.cash||qty<=0)return false;
   const p=position(m)??{start:m.start,slug:m.slug,cost:0,shares:[0,0],kind:{},lastAdd:null};
@@ -163,7 +166,7 @@ function quote(m,allowRest=true){
   if(bookSocket?.readyState===WebSocket.OPEN&&canQuote(m,at)) {
     return {book:m.books.map(view),source:'Polymarket CLOB market WebSocket',eventTimes:m.books.map(b=>b.event),receivedTimes:m.books.map(b=>b.recv)};
   }
-  if(allowRest&&restData?.start===m.start&&at-restData.at<2500&&restData.book.every(b=>at-b[0]<=4500))return restData;
+  if(allowRest&&restData?.start===m.start&&at-restData.at<2500&&restData.book.every(b=>at>=b[0]&&at-b[0]<=4500))return restData;
   return null;
 }
 function onTrade(m,o,t){
@@ -352,7 +355,7 @@ async function considerFiltered(m,t){
     m.working=true;m.lastAttempt=sec;wallet.attempts++;
     if(evaluationDelay===0)disposition=execute(first,now(),first.source);
   }
-  const elapsed=await wait(Math.max(0,750-(performance.now()-started))).then(()=>performance.now()-started);
+  const elapsed=await waitForQuote(started,750);
   try{
     const at=now(),later=probe(current===m&&at<m.endMs?quote(m):null,side,m,cap);
     if(!signalRejection&&evaluationDelay===750){
@@ -403,7 +406,7 @@ async function consider(m,t){
 
 function writeStatus(t){
   const q=current&&quote(current);
-  persist(statusPath,{native:{...counters},mode,version,phase:wallet.phase,startedAt:utc(wallet.startedAt),endsAt:Number.isFinite(wallet.endsAt)?utc(wallet.endsAt):null,lastUpdated:utc(t),
+  persist(statusPath,{...entrySettings,native:{...counters},mode,version,phase:wallet.phase,startedAt:utc(wallet.startedAt),endsAt:Number.isFinite(wallet.endsAt)?utc(wallet.endsAt):null,lastUpdated:utc(t),
     virtualStartingCash:unmicro(wallet.startCash),virtualCash:unmicro(wallet.cash),realizedPnl:unmicro(wallet.realized),maxRealizedDrawdown:unmicro(wallet.drawdown),
     fees:unmicro(wallet.fees),filled:wallet.fillCount,settled:wallet.marketsSettled,wins:wallet.wins,kindFills:wallet.kindFills,
     marketsSeenThisProcess:seenMarkets,framesThisProcess:observedFrames,fullBookSnapshotsThisProcess:observedBooks,
@@ -414,7 +417,7 @@ function writeStatus(t){
     upAsk:q?.book[0][3][0][0]??null,downAsk:q?.book[1][3][0][0]??null,
     spotFeed:leg==='maker'?null:'Binance BTCUSDT public 1s closes',spotAgeMs:lastSpot?Math.max(0,t-lastSpot):null,unsettled:Object.keys(wallet.positions).length,
     ...(filtered?{virtualBalanceAtCost:unmicro(wallet.startCash+wallet.realized),virtualReservedForLimit:current?.rest?current.rest.remaining*current.rest.price:0,
-      entryWindowOpen:t>=wallet.startedAt&&t<wallet.endsAt,configuredEvaluationDelayMs:filtered.delayMs,attempts:wallet.attempts,
+      entryWindowOpen:t>=wallet.startedAt&&t<wallet.endsAt,configuredEvaluationDelayMs:evaluationDelay,attempts:wallet.attempts,
       latencyMs:latencySummary(wallet.latency)}:{})});
 }
 function stop(){
@@ -422,7 +425,7 @@ function stop(){
   writeStatus(now());persist(ledgerPath,wallet);
 }
 for(const signal of ['SIGINT','SIGTERM'])process.on(signal,()=>{stop();process.exit(0);});
-emit('started',{mode,policy:version,startedAt:utc(wallet.startedAt),endsAt:Number.isFinite(wallet.endsAt)?utc(wallet.endsAt):null,initialCash:bankroll});
+emit('started',{mode,...entrySettings,policy:version,startedAt:utc(wallet.startedAt),endsAt:Number.isFinite(wallet.endsAt)?utc(wallet.endsAt):null,initialCash:bankroll});
 if(leg!=='maker'){startSpot();void seedSpot();}
 while(!shuttingDown){
   const t=now();

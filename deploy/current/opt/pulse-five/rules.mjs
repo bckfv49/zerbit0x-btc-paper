@@ -104,6 +104,11 @@ export function decision(id,frame,books,meta,at,used){
  if(left<2||left>300)return {hold:'time'}
  if(frame.hold)return {hold:frame.hold}
  const late=id==='late'
+ // Only the two live A1 accounts. S1 and the independent AB tests are frozen.
+ if(!late&&meta.start>=1797865200){
+  if(!frame.exact||left>150)return {hold:'second_half'}
+  if(used.count||used.spent>0)return {hold:'cycle_limit'}
+ }
  if(late&&(left>150||!frame.exact))return {hold:frame.exact?'time':'need_exact'}
  if(id==='adaptive'&&(!frame.threshold||frame.s300<frame.threshold))return {hold:frame.threshold?'quiet':'history'}
  const {last,spent,count,waiting}=used

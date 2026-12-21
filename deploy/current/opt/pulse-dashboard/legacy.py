@@ -1,4 +1,4 @@
-"""Read the six earlier experiments without writing to their wallets or logs."""
+"""Read the visible earlier experiments without writing to their wallets or logs."""
 from collections import Counter, defaultdict
 from datetime import datetime
 import json
@@ -12,10 +12,10 @@ JOURNALS = {
     'article-shadow': 'Отмена по дисбалансу',
     'paper-filter-maker': 'Maker · 46¢',
     'paper-filter-taker': 'Taker · фильтр',
-    'taker-latency-0': 'Taker · 0 мс',
+    # The zero-delay control continues outside Pulse.
     'taker-latency-750': 'Taker · 750 мс',
 }
-PAIRED = {'instant': 'Paired V2 · 0 мс', 'lag750': 'Paired V2 · 750 мс'}
+PAIRED = {'lag750': 'Paired V2 · 750 мс'}
 def stamp(iso):
     return int(datetime.fromisoformat(iso.replace('Z', '+00:00')).timestamp() * 1000)
 

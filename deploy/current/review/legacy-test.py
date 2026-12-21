@@ -58,8 +58,11 @@ with tempfile.TemporaryDirectory() as tmp:
     (path/'experiment.json').write_text(json.dumps(ledger))
     (path/'status.json').write_text(json.dumps(dict(time=start*1000, ready=True)))
     both = legacy.read_paired(path, state)
-    fast, slow = [both[name] for name in legacy.PAIRED.values()]
-    assert fast['points'] == [[start+300, 2, 2]] and fast['pending'] == 0
+    assert set(both) == {'Paired V2 · 750 мс'}
+    assert 'taker-latency-0' not in legacy.JOURNALS
+    assert 'taker-latency-750' in legacy.JOURNALS
+    slow = both['Paired V2 · 750 мс']
+    assert json.loads((path/'experiment.json').read_text()) == ledger
     assert slow['points'] == [[start+300, -5, 1]] and slow['open'] == 5
     assert slow['pending'] == 1
 print('Pulse legacy ledger checks passed.')

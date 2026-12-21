@@ -6,6 +6,7 @@ import {failure} from './nex-book.mjs';
 import fs from 'node:fs';
 import {intent,probe,qualify,stats,maxAge,guarded,firstOnly,payout} from './paired-core.mjs';
 import {Books,candle} from './paired-feed.mjs';
+const entryPolicy='one-entry-21.2';
 const dir=process.env.STATE_DIRECTORY;
 if(!dir)throw Error('Missing state directory');
 const now=Date.now,windowAt=t=>Math.floor(t/300000)*300;
@@ -52,19 +53,22 @@ function reject(reason,info){
 function decide({t,move},at){
   const start=windowAt(at),sec=t/1000-start,side=move>0?0:1;
   if((state.ends!=null&&at>=state.ends)||!qualify(sec,move,[]))return;
-  const prior=rows.filter(r=>r.start===start).map(r=>r.sec);
+  // One decision per market. A missed 750 ms order consumes the slot.
+  // Read the persisted row so the comparison survives a restart.
   const info={start,sec,side,at,move,spotLag:at-t,age:book?.age(at)??null};
-  if(!qualify(sec,move,prior))return reject('cooldown_or_limit',info);
+  if(rows.some(r=>r.start===start))return reject('single_entry',info);
   const levels=meta?.start===start?book?.levels(side,at):null;
   if(!levels)return reject('no_fresh_book',info);
   const order=intent(levels);
   if(!order)return reject('price_band',{...info,ask:levels[0][0]});
   const {rate,min,condition}=meta;
   const sourceBook=book, initialBreaks=book.broken;
-  const instant={...probe(levels,order,rate,min),at,age:info.age};
-  if(!instant.fill)return reject('depth',{...info,ask:instant.ask});
-  if(['instant','lag750'].some(k=>Math.min(stats(rows,k).available,stats(guarded(rows,k),k).available,stats(firstOnly(rows,k),k).available)<5.5))return reject('cash',info);
-  const row={...info,order,rate,condition,instant};
+  // Keep the original depth gate. Only the delayed evaluation can book a fill.
+  const quote=probe(levels,order,rate,min);
+  if(!quote.fill)return reject('depth',{...info,ask:quote.ask});
+  const k='lag750';
+  if(Math.min(stats(rows,k).available,stats(guarded(rows,k),k).available,stats(firstOnly(rows,k),k).available)<5.5)return reject('cash',info);
+  const row={...info,entryPolicy,order,rate,condition,decisionAsk:quote.ask};
   rows.push(row);
   function delayed(){
     const stamp=now(),ms=stamp-at;
@@ -72,9 +76,9 @@ function decide({t,move},at){
     const later=book===sourceBook&&book?.broken===initialBreaks&&windowAt(stamp)===start&&meta?.condition===condition?book?.levels(side,stamp):null;
     row.lag750={at:stamp,ms,age:book?.age(stamp)??null,...(ms>850?{reason:'timer_late'}:probe(later,order,rate,min))};
     save();mark(row,'lag750');
-    console.log('paper pair',start,sec,instant.fill.price,row.lag750.fill?.price??row.lag750.reason);
+    console.log('paper pair',start,sec,quote.ask,row.lag750.fill?.price??row.lag750.reason);
   }
-  setTimeout(delayed,Math.max(0,at+750-now()));save();mark(row,'instant');
+  setTimeout(delayed,Math.max(0,at+750-now()));save();
 }
 function disconnectSpot(reason){
   const old=spot;spot=null;closes.length=0;binanceNext=now()+1800;old?.close();fault(reason);
@@ -163,12 +167,12 @@ async function settle(){
   }catch{fault('settlement')}finally{resolving=false}
 }
 function report(t){
-  const p={native:{...counters},paper:true,transport:market?.source,nex:book?.health()??null,time:t,ends:state.ends,market:meta?.start,rate:meta?.rate,age:book?.age(t),ready:book?.ready(t)??false,
+  const p={entryPolicy,maxEntries:1,native:{...counters},paper:true,transport:market?.source,nex:book?.health()??null,time:t,ends:state.ends,market:meta?.start,rate:meta?.rate,age:book?.age(t),ready:book?.ready(t)??false,
     session,spotClose:closes.at(-1),spotRx,spotLag:spotRx&&closes.length?spotRx-closes.at(-1).t:null,changes:book?.changes,
     blocked:book?.blocked??null,quarantines:book?.broken,recoveries:book?.recovered??0,
-    pairs:rows.length,instant:stats(rows,'instant'),lag750:stats(rows,'lag750'),skips:state.skips,faults:state.faults,
-    guardedInstant:stats(guarded(rows,'instant'),'instant'),guarded750:stats(guarded(rows,'lag750'),'lag750'),
-    firstInstant:stats(firstOnly(rows,'instant'),'instant'),first750:stats(firstOnly(rows,'lag750'),'lag750'),
+    pairs:rows.length,activeDelays:[750],lag750:stats(rows,'lag750'),skips:state.skips,faults:state.faults,
+    guarded750:stats(guarded(rows,'lag750'),'lag750'),
+    first750:stats(firstOnly(rows,'lag750'),'lag750'),
     delayed:rows.reduce((a,r)=>{inc(a,r.lag750?.reason??(r.lag750?'fill':'pending'));return a},{}),maxAge};
   store('status',p);
 }

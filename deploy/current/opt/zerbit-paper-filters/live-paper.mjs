@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import assert from 'node:assert/strict';
 import {bankroll,reader,paperPolicy,chooseIntent,makerIntent,sweep} from './strategy.mjs';
-import {filteredPolicies,makerFilter,takerFilter,impulseBps,addLatency,latencySummary} from './paper-filters.mjs';
+import {entryPolicy,waitForQuote,freshSignal,maxSignalAge,filteredPolicies,makerFilter,takerFilter,impulseBps,addLatency,latencySummary} from './paper-filters.mjs';
 
 const argv=process.argv.slice(2);
 const arg=(name,fallback)=>argv.includes(name)?argv[argv.indexOf(name)+1]:fallback;
@@ -23,6 +23,7 @@ const ledgerPath=path.join(dir,'wallet.json');
 const statusPath=path.join(dir,'status.json');
 const journalPath=path.join(dir,'journal.jsonl');
 const policy={...paperPolicy};
+const entrySettings=leg==='taker'?{entryPolicy,maxEntries:filtered.maxAdds,maxSignalAge}:{};
 const feeds={
   market:'wss://ws-subscriptions-clob.polymarket.com/ws/market',
   spot:'wss://stream.binance.com:443/ws/btcusdt@kline_1s',
@@ -109,6 +110,8 @@ function getProgress(m){
 }
 function fill(m,side,kind,q,t,bookSource,timing){
   if(t<wallet.startedAt||t>=m.endMs||t>=wallet.endsAt||wallet.phase!=='collecting')return false;
+  // Recheck the persistent position at the actual fill, including after a restart.
+  if(leg==='taker'&&position(m))return false;
   const cost=micro(q.cost),qty=micro(q.qty),fee=micro(q.fee);
   if(cost>wallet.cash||qty<=0)return false;
   const p=position(m)??{start:m.start,slug:m.slug,cost:0,shares:[0,0],kind:{},lastAdd:null};
@@ -161,7 +164,7 @@ function quote(m,allowRest=true){
   if(bookSocket?.readyState===WebSocket.OPEN&&canQuote(m,at)) {
     return {book:m.books.map(view),source:'Polymarket CLOB market WebSocket',eventTimes:m.books.map(b=>b.event),receivedTimes:m.books.map(b=>b.recv)};
   }
-  if(allowRest&&restData?.start===m.start&&at-restData.at<2500&&restData.book.every(b=>at-b[0]<=4500))return restData;
+  if(allowRest&&restData?.start===m.start&&at-restData.at<2500&&restData.book.every(b=>at>=b[0]&&at-b[0]<=4500))return restData;
   return null;
 }
 function onTrade(m,o,t){
@@ -321,16 +324,26 @@ async function considerFiltered(m,t){
   const move=maker?null:impulseBps(spot,t);
   if(!maker&&(t-lastSpot>3500||!Number.isFinite(move)))return;
   if(!m.loggedSignal){m.loggedSignal=true;emit('signal_ready',{market:m.slug,impulseBps:move});}
-  if(m.working||sec-m.lastAttempt<2)return;
+  if(m.working||sec-m.lastAttempt<2||(!maker&&wallet.staleMarket===m.start))return;
   const plan=maker?makerFilter(live.book,sec,wallet.lastVirtualMakerMarket===m.slug):
     takerFilter(live.book,sec,move,getProgress(m),m.minimumMarketShares,m.rate);
   if(!plan)return;
-  m.working=true;m.lastAttempt=sec;wallet.attempts++;
   const started=performance.now(),decisionBook=quoteTiming(live,plan.side,t);
+  // Only the filter account drops a stale eligible signal. Persist the veto
+  // so a later price (or a process restart) cannot substitute a better one.
+  if(!maker&&!freshSignal(decisionBook.bookAgeMs)){
+    wallet.staleMarket=m.start;
+    wallet.staleSkips=(wallet.staleSkips??0)+1;
+    persist(ledgerPath,wallet);
+    emit('entry_skip',{entryPolicy,market:m.slug,reason:'signal_age',decisionAt:utc(t),...decisionBook});
+    return;
+  }
+  m.working=true;m.lastAttempt=sec;wallet.attempts++;
   emit('virtual_attempt',{market:m.slug,leg,decisionAt:utc(t),side:plan.side===0?'Up':'Down',
     priceLimit:plan.price??plan.maxPrice,impulseBps:move,book:live.source,...decisionBook});
   try{
-    await wait(filtered.delayMs);
+    if(maker)await wait(filtered.delayMs);
+    else await waitForQuote(started,filtered.delayMs);
     const executedAt=now(),delay=performance.now()-started;
     addLatency(wallet.latency,'decisionToEvaluation',delay);
     if(current!==m||executedAt>=m.endMs||executedAt>=wallet.endsAt||wallet.phase!=='collecting')return;
@@ -397,7 +410,7 @@ async function consider(m,t){
 
 function writeStatus(t){
   const q=current&&quote(current);
-  persist(statusPath,{native:{...counters},mode,version,phase:wallet.phase,startedAt:utc(wallet.startedAt),endsAt:Number.isFinite(wallet.endsAt)?utc(wallet.endsAt):null,lastUpdated:utc(t),
+  persist(statusPath,{...entrySettings,native:{...counters},mode,version,phase:wallet.phase,startedAt:utc(wallet.startedAt),endsAt:Number.isFinite(wallet.endsAt)?utc(wallet.endsAt):null,lastUpdated:utc(t),
     virtualStartingCash:unmicro(wallet.startCash),virtualCash:unmicro(wallet.cash),realizedPnl:unmicro(wallet.realized),maxRealizedDrawdown:unmicro(wallet.drawdown),
     fees:unmicro(wallet.fees),filled:wallet.fillCount,settled:wallet.marketsSettled,wins:wallet.wins,kindFills:wallet.kindFills,
     marketsSeenThisProcess:seenMarkets,framesThisProcess:observedFrames,fullBookSnapshotsThisProcess:observedBooks,
@@ -408,7 +421,7 @@ function writeStatus(t){
     upAsk:q?.book[0][3][0][0]??null,downAsk:q?.book[1][3][0][0]??null,
     spotFeed:leg==='maker'?null:'Binance BTCUSDT public 1s closes',spotAgeMs:lastSpot?Math.max(0,t-lastSpot):null,unsettled:Object.keys(wallet.positions).length,
     ...(filtered?{virtualBalanceAtCost:unmicro(wallet.startCash+wallet.realized),virtualReservedForLimit:current?.rest?current.rest.remaining*current.rest.price:0,
-      entryWindowOpen:t>=wallet.startedAt&&t<wallet.endsAt,configuredEvaluationDelayMs:filtered.delayMs,attempts:wallet.attempts,
+      entryWindowOpen:t>=wallet.startedAt&&t<wallet.endsAt,configuredEvaluationDelayMs:filtered.delayMs,staleSkips:wallet.staleSkips??0,attempts:wallet.attempts,
       latencyMs:latencySummary(wallet.latency)}:{})});
 }
 function stop(){
@@ -416,7 +429,7 @@ function stop(){
   writeStatus(now());persist(ledgerPath,wallet);
 }
 for(const signal of ['SIGINT','SIGTERM'])process.on(signal,()=>{stop();process.exit(0);});
-emit('started',{mode,policy:version,startedAt:utc(wallet.startedAt),endsAt:Number.isFinite(wallet.endsAt)?utc(wallet.endsAt):null,initialCash:bankroll});
+emit('started',{mode,...entrySettings,policy:version,startedAt:utc(wallet.startedAt),endsAt:Number.isFinite(wallet.endsAt)?utc(wallet.endsAt):null,initialCash:bankroll});
 if(leg!=='maker'){startSpot();void seedSpot();}
 while(!shuttingDown){
   const t=now();

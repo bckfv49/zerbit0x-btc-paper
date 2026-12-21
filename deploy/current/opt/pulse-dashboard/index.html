@@ -749,6 +749,18 @@ button,select,nav a,summary,td,th{transition:background-color .14s var(--ease),c
  #abFamily,#abPanel div:last-child{grid-column:1/-1;width:100%}
  #abPanel div:last-child{display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap}
 }
+[data-view=archive] #positiveCount{color:var(--second);background:rgba(127,157,200,.11)}
+#positiveTab .ico{color:var(--gain)}
+#positiveCount{display:inline-flex;align-items:center;padding:4px 9px;border-radius:6px;color:var(--gain);background:rgba(98,223,189,.09);font:500 13px/1.35 var(--mono);white-space:nowrap}
+:is([data-view=positive],[data-view=archive]) .modelLabel .marketTimes{letter-spacing:0;white-space:normal}
+:is([data-view=positive],[data-view=archive]) #compare{color:var(--second)}
+:is([data-view=positive],[data-view=archive]) .modelLabel{padding-block:7px}
+:is([data-view=positive],[data-view=archive]) #results table td:first-child{min-width:195px}
+@media(max-width:720px){
+ :is([data-view=positive],[data-view=archive]) #results table td:first-child{min-width:0}
+ :is([data-view=positive],[data-view=archive]) #positiveCount{font-size:12px}
+ :is([data-view=positive],[data-view=archive]) .modelLabel .marketTimes{line-height:14px}
+}
 </style>
 </head>
 <body>
@@ -760,12 +772,14 @@ button,select,nav a,summary,td,th{transition:background-color .14s var(--ease),c
  <div class="railContent">
   <div class="navCaption">Разделы</div>
   <nav aria-label="Разделы Pulse">
-   <a id="mainTab" href="#models"><svg class="ico" aria-hidden="true"><use href="#i-chart"/></svg><span>Модели</span><span class="count">16</span></a>
+   <a id="mainTab" href="#models"><svg class="ico" aria-hidden="true"><use href="#i-chart"/></svg><span>Модели</span><span class="count">7</span></a>
+   <a id="positiveTab" href="#positive"><svg class="ico" aria-hidden="true" viewBox="0 0 24 24"><path d="M3 17l6-6 4 4 8-10m-7 0h7v7"/></svg><span>В плюсе</span></a>
    <a id="minuteTab" href="#minute"><svg class="ico" aria-hidden="true"><use href="#i-clock"/></svg><span>Пропуск 60 с</span><span class="count">6</span></a>
    <a id="reactionTab" href="#reaction"><svg class="ico" aria-hidden="true"><use href="#i-radio"/></svg><span>Реакция V3</span><span class="count">3</span></a>
    <a id="focusTab" href="#focus"><svg class="ico" aria-hidden="true"><use href="#i-filter"/></svg><span>Отбор входов</span><span class="count">6</span></a>
    <a id="fiveTab" href="#five"><svg class="ico" aria-hidden="true"><use href="#i-layers"/></svg><span>Новые модели</span><span class="count">5</span></a>
    <a id="testTab" href="#experiments"><svg class="ico" aria-hidden="true"><use href="#i-flask"/></svg><span>Эксперименты</span></a>
+   <a id="archiveTab" href="#archive"><svg class="ico" aria-hidden="true" viewBox="0 0 24 24"><path d="M3 4h18v4H3zM5 8v12h14V8m-9 4h4"/></svg><span>Архив</span></a>
    <a id="nearTab" href="#near"><svg class="ico" aria-hidden="true"><use href="#i-align"/></svg><span>Replica Near</span></a>
   </nav>
   <div class="divider"></div>
@@ -789,8 +803,8 @@ button,select,nav a,summary,td,th{transition:background-color .14s var(--ease),c
  </header>
  <main id="main">
   <div id="toolbar">
-   <div class="selector"><h1 id="pageTitle">Модели</h1>
-   <select id="livePair" aria-label="Сравнить с оригиналом" hidden></select><select id="group" aria-label="Группа моделей"><option value="">Основные · 16</option><option value="ab|">A/B · 36</option><option value="traders|">Трейдеры · 16</option><option value="first|">Первый вход · 2 стратегии</option><option value="mix|">Replica Fast · фильтры</option><option value="reaction|">Реакция · расчёт</option><option value="price|">Цена сигнала · V3</option><option value="guard|">Защита · $50</option><option value="near|">Порог BTC · $25</option><option value="control|">Конкуренция · контроль</option><option value="queue|">Очередь · 100%</option><option value="half|">Объём · 50%</option><option value="thin|">Объём · 10%</option><option value="slowHalf|">Объём · 50% / 350 мс</option><option value="minute|">История · 60 с</option></select>
+   <div class="selector"><h1 id="pageTitle">Модели</h1><span id="positiveCount" role="status" hidden></span>
+   <select id="livePair" aria-label="Сравнить с оригиналом" hidden></select><select id="group" aria-label="Группа моделей"><option value="">Основные · 7</option><option value="ab|">A/B · 36</option><option value="traders|">Трейдеры · 16</option><option value="first|">Первый вход · 2 стратегии</option><option value="mix|">Replica Fast · фильтры</option><option value="reaction|">Реакция · расчёт</option><option value="price|">Цена сигнала · V3</option><option value="guard|">Защита · $50</option><option value="near|">Порог BTC · $25</option><option value="control|">Конкуренция · контроль</option><option value="queue|">Очередь · 100%</option><option value="half|">Объём · 50%</option><option value="thin|">Объём · 10%</option><option value="slowHalf|">Объём · 50% / 350 мс</option><option value="minute|">История · 60 с</option></select>
    <select id="against" hidden aria-label="Добавить модель для сравнения"></select>
    <div id="nearMode" hidden><button id="vsZ" type="button">С zerbit0x</button><button id="vsBot" type="button">Два бота</button></div>
    </div>
@@ -834,7 +848,7 @@ button,select,nav a,summary,td,th{transition:background-color .14s var(--ease),c
   <div>Первые два счёта используют общие сигналы и исполнения. Остальные оценивают текущую цену по Binance с поправкой на Gravia TWAP 60 с. Для входа учитывается глубина стакана с задержкой 175 мс. Все счета виртуальные.</div>
  </details>
 </div>
-  <div id="experimentsInfo" class="info" hidden><div id="strictStats" role="status"></div><details><summary>Как работают эксперименты</summary>Replica Strict принимает решение по первому сигналу на весь рынок. Нужен вход на 50 долей позже 30-й секунды. BTC должен быть в пределах $25 от среднего за минуту до открытия рынка и пройти хотя бы $10 за 3 секунды в сторону входа. Источник цен — Binance BTC/USDT. Принятый рынок повторяет попытки Replica, включая покупки на $5. При отказе пропускаем весь рынок.<br>Paired V2 показан двумя линиями для одних и тех же сигналов. Период «С возобновления» начинается 15.12 в 19:30:55 МСК. «Всё время» включает сделки до паузы.</details><div id="legacyAlert" role="status"></div></div>
+  <div id="experimentsInfo" class="info" hidden><div id="strictStats" role="status"></div><details><summary>Как работают эксперименты</summary>Завершённые тесты, включая Replica Strict, доступны в «Архиве». У Paired V2 задержка исполнения составляет 750 мс. Период «С возобновления» начинается 15.12 в 19:30:55 МСК. «Всё время» включает сделки до паузы.</details><div id="legacyAlert" role="status"></div></div>
   <section id="plot" aria-labelledby="plotTitle">
    <div id="cards"></div>
    <div class="plotBar">
@@ -890,7 +904,9 @@ moneyFmt=new Intl.NumberFormat('ru-RU',{style:'currency',currency:'USD'}),
  money=x=>moneyFmt.format(Math.abs(x)<.005?0:x),date=t=>dateFmt.format(t*1000),sign=x=>Math.abs(x)<.005?'zero':x<0?'neg':'pos'
 let data,rows=[],hours=0,sort=1,dir=-1,picks=[],last=0,begin,end,lines=[]
 const heads=['Модель','PnL периода','Макс. просадка','Сделок','Баланс всего','Открыто','Последний расчёт','Исполнено за всё время','Стакан · до 5 мин']
-let experiments=false,nearTab=false,withZ=true
+let experiments=false,nearTab=false,withZ=true,positiveView=false,archiveView=false
+const retired=new Set(["control|Late Control","queue|Late Control","half|Late Control","thin|Late Control","slowHalf|Late Control","control|Late $5","queue|Late $5","half|Late $5","thin|Late $5","slowHalf|Late $5","control|Late $6","queue|Late $6","half|Late $6","thin|Late $6","slowHalf|Late $6","control|Late $5 + Gravia","queue|Late $5 + Gravia","half|Late $5 + Gravia","thin|Late $5 + Gravia","slowHalf|Late $5 + Gravia","control|Late $6 + Gravia","queue|Late $6 + Gravia","half|Late $6 + Gravia","thin|Late $6 + Gravia","slowHalf|Late $6 + Gravia","Late Control","Late $5","Late $6","Late $5 + Gravia","Late $6 + Gravia","Replica Down","Vega Paper","TWAP Confirmed","TWAP Retry","legacy|Maker · 46¢","legacy|Replica Strict","guard|Late Control · база","guard|Late Control · $50","guard|Late $5 · база","guard|Late $5 · $50","guard|Late $6 · база","guard|Late $6 · $50","guard|Late $5 + Gravia · база","guard|Late $5 + Gravia · $50","guard|Late $6 + Gravia · база","guard|Late $6 + Gravia · $50","guard|Replica Down · база","guard|Replica Down · $50","guard|Vega Paper · база","guard|Vega Paper · $50","guard|TWAP Confirmed · база","guard|TWAP Confirmed · $50","guard|TWAP Retry · база","guard|TWAP Retry · $50"])
+const archived=k=>retired.has(k)||!!data?.accounts?.[k]?.archived
 const extra=new Set(['Replica'])
 const lab=k=>k.slice('legacy|'.length)
 // Rank settled bot performance only. Public wallets have shorter coverage,
@@ -907,6 +923,7 @@ function leaders(list){
  return (ranked.length?ranked:list.filter(r=>r.account&&!r.account.external)).slice(0,topLimit)
 }
 function rankingMode(){
+ if(positiveView)return true
  return !mTab&&!nearTab&&!(!experiments&&!focusTab&&!fiveTab&&$('#group').value==='ab|'&&abFamily.value)&&!(focusTab&&$('#focusMode').value)&&!(fiveTab&&fivePair)
 }
 function autoSelect(){
@@ -1017,6 +1034,9 @@ function tab(){
  fiveTab=location.hash==="#five"
  document.body.classList.toggle("five-view",fiveTab||focusTab)
  $("#fiveInfo").hidden=!fiveTab
+ archiveView=location.hash==='#archive'
+ positiveView=archiveView||location.hash==='#positive'
+ $('#positiveCount').hidden=!positiveView
  experiments=location.hash==='#experiments'
  nearTab=location.hash==='#near'
  $('#nearMode').hidden=!nearTab
@@ -1024,19 +1044,19 @@ function tab(){
  if(nearTab&&$('#metric').selectedIndex===2)$('#metric').selectedIndex=0
  $('#ranges [data-h="0"]').textContent=nearTab?'С запуска Near':focusTab?'С запуска отбора':fiveTab?'С запуска теста':'Всё время'
  $('#reset').textContent=nearTab?'Все линии':'Только лидер'
- $('#ratios').hidden=mTab||nearTab||experiments||fiveTab||focusTab
+ $('#ratios').hidden=positiveView||mTab||nearTab||experiments||fiveTab||focusTab
  $('#nearHelp').hidden=!nearTab
  document.body.classList.toggle('near-view',nearTab)
  $('#chart').hidden=false
- for(const [id,selected] of [['#minuteTab',mTab&&!rxTab],['#reactionTab',rxTab],['#mainTab',!mTab&&!fiveTab&&!experiments&&!nearTab&&!focusTab],['#focusTab',focusTab],['#fiveTab',fiveTab],['#testTab',experiments],['#nearTab',nearTab]]){
+ for(const [id,selected] of [['#minuteTab',mTab&&!rxTab],['#reactionTab',rxTab],['#positiveTab',positiveView&&!archiveView],['#archiveTab',archiveView],['#mainTab',!positiveView&&!mTab&&!fiveTab&&!experiments&&!nearTab&&!focusTab],['#focusTab',focusTab],['#fiveTab',fiveTab],['#testTab',experiments],['#nearTab',nearTab]]){
    if(selected)$(id).setAttribute('aria-current','page')
    else $(id).removeAttribute('aria-current')
  }
- for(const id of ['#strictFrom','#against','#resumed','#experimentsInfo','#allTests','#counts'])$(id).hidden=!experiments
- $('#group').hidden=mTab||experiments||nearTab||fiveTab||focusTab
+ for(const id of ['#against','#resumed','#experimentsInfo','#allTests','#counts'])$(id).hidden=!experiments
+ $('#group').hidden=positiveView||mTab||experiments||nearTab||fiveTab||focusTab
  $('#limit').textContent=nearTab?3:experiments?10:6
- $('h3').textContent=focusTab?'Отбор входов':fiveTab?'Новые модели':nearTab?'Входы и результаты':experiments?'Эксперименты и сравнение':'Результаты моделей'
- hours=experiments?-4:0
+ $('h3').textContent=archiveView?'Завершённые эксперименты':positiveView?'Прибыльные модели':focusTab?'Отбор входов':fiveTab?'Новые модели':nearTab?'Входы и результаты':experiments?'Эксперименты и сравнение':'Результаты моделей'
+ hours=0
  if(experiments)extra.add('Replica')
  for(const b of $('#ranges').children)b.classList.toggle('active',+b.dataset.h===hours)
  if(nearTab)picks=nearNames.slice(0,withZ?3:2)
@@ -1065,7 +1085,7 @@ function comparison(k){
  return ({first:'Первый вход',reaction:'Реакция',guard:'Защита',price:'Цена заявки',near:'Порог BTC',control:'Контроль',queue:'Очередь',half:'50%',thin:'10%',slowHalf:'50% / 350 мс'})[group]+' · '+name
 }
 function experimentsList(met){
- const entries=Object.entries(data.accounts)
+ const entries=Object.entries(data.accounts).filter(([k])=>!archived(k))
  const list=entries.filter(([k])=>k.startsWith('legacy|')).map(([k,a])=>[lab(k),a])
  const select=$('#against')
  const choices=entries.filter(([k,a])=>!k.startsWith('legacy|')&&(!k.startsWith('minute|')||k.endsWith(' · 60с'))&&!(met===2&&a.external))
@@ -1083,7 +1103,7 @@ function experimentsList(met){
    }
    select.dataset.signature=signature
  }
- for(const k of extra)if(data.accounts[k])list.push([comparison(k),data.accounts[k]])
+ for(const k of extra)if(data.accounts[k]&&!archived(k))list.push([comparison(k),data.accounts[k]])
  const errors=data.legacyErrors||[]
  $('#legacyAlert').textContent=errors.length?'Нет данных · '+errors.join(', '):list.length===extra.size?'Ожидаем данные экспериментов…':''
  return list
@@ -1107,7 +1127,7 @@ $('#allTests').onclick=()=>{
    hours=-2
    for(const b of $('#ranges').children)b.classList.toggle('active',+b.dataset.h===hours)
  }
- picks=Object.keys(data?.accounts||{}).filter(k=>k.startsWith('legacy|')).map(lab)
+ picks=Object.keys(data?.accounts||{}).filter(k=>!archived(k)&&k.startsWith('legacy|')).map(lab)
  render()
 }
 window.addEventListener('hashchange',tab)
@@ -1242,7 +1262,7 @@ abFamily.onchange=()=>{$('#find').value='';$('.tablebox').scrollLeft=0;rankAgain
 function abList(){
  const family=abFamily.value
  const group=Object.entries(data.accounts).filter(([k,a])=>k.startsWith('ab|')&&(!family||a.group===family))
- const base=family&&data.accounts[abOrigins[family]],start=data.ab?.start
+ const base=family&&!archived(abOrigins[family])&&data.accounts[abOrigins[family]],start=data.ab?.start
  if(base&&start&&group.length){
   const points=base.points.filter(([t])=>t>start)
   group.unshift(['ab|'+family+' · Исходная',{...base,points,started:start*1000,attempts:null,abOriginal:true}])
@@ -1290,26 +1310,56 @@ function abDetails(a){
  (primary.length?'<p class="traderInfo">Отказы по проверкам в текущем процессе. Один рынок может дать много тиков.</p>'+primary.map(([k,n])=>item([reasons[k],n])).join(''):'')
 }
 
+// The account key identifies a variant, even when two variants made the same trades.
+const positiveGroups={
+ main:'Основные',ab:'A/B',traders:'Трейдеры',legacy:'Эксперименты',first:'Первый вход',
+ five:'Новые модели',focus:'Отбор входов',risk:'Отбор с защитой',mix:'Фильтры Fast',
+ m60:'Пропуск 60 с',minute:'История',rx:'Реакция V3',reaction:'Реакция · расчёт',
+ guard:'Защита',price:'Цена сигнала',near:'Порог BTC',
+ control:'Конкуренция · контроль',queue:'Очередь · 100%',half:'Объём · 50%',
+ thin:'Объём · 10%',slowHalf:'Объём · 50% / 350 мс'
+}
+function positiveAccounts(){
+ return Object.entries(data.accounts).filter(([k,a])=>!a.external&&archived(k)===archiveView).map(([key,a])=>{
+  const split=key.indexOf('|'),prefix=split<0?'main':key.slice(0,split)
+  const group=positiveGroups[prefix]||prefix
+  const model=(prefix==='mix'?'Replica Fast · ':'')+key.slice(split+1)
+  return [model+' · '+group,{...a,sourceKey:key,sourceGroup:group,sourceTitle:model}]
+ })
+}
+// Use the same settled-market boundaries and rounding as the regular PnL column.
+// Skip chart allocation for losing accounts before materialising their time series.
+function positiveOnly(list,start){
+ return list.filter(([,a])=>{
+  const from=Math.max(start(a),begin),points=a.points
+  let net=0
+  for(let i=0;i<points.length;i++){
+   const point=points[i]
+   if(point[0]>from&&point[0]<=end)net+=point[1]
+  }
+  return Number.isFinite(net)&&sign(net)==='pos'
+ })
+}
 function renderOther(){
  if(!data)return
  if(nearTab)return renderNear()
- const g=focusTab?'focus|':fiveTab?'five|':experiments?'legacy|':$('#group').value,met=$('#metric').selectedIndex
+ const g=positiveView?'positive|':focusTab?'focus|':fiveTab?'five|':experiments?'legacy|':$('#group').value,met=$('#metric').selectedIndex
  end=data.now
  const activeReaction=g==='reaction|'
  const ab=g==='ab|'
  const traders=g==='traders|',mix=g==='mix|',fastMeta=data.fastCombo
  if(mix&&fastMeta?.ready)end=fastMeta.through
  if(fiveTab)$('#fiveStatus').textContent=fiveStatus()
- const accounts=ab?abList():traders?Object.entries(data.accounts).filter(([k])=>k.startsWith(g)):mix?fastRows(fastMeta):focusTab?focusRows():fiveTab?fiveList():experiments?experimentsList(met):activeReaction&&!data.reaction?[]:Object.entries(data.accounts).filter(([k])=>g?k.startsWith(g)||data.accounts[k].external:!k.includes('|'))
+ const accounts=positiveView?positiveAccounts():ab?abList():traders?Object.entries(data.accounts).filter(([k])=>k.startsWith(g)):mix?fastRows(fastMeta):focusTab?focusRows():fiveTab?fiveList():experiments?experimentsList(met):activeReaction&&!data.reaction?[]:Object.entries(data.accounts).filter(([k])=>!archived(k)&&(g?k.startsWith(g)||data.accounts[k].external:!k.includes('|')))
  $('#forward').hidden=g!=='minute|'
  const together=ab?data.ab?.start:traders?data.traders?.common:data.common?.start
  $('#common').textContent=traders||ab?'Общий период':'С синхронизации'
- $('#common').hidden=mix||focusTab||fiveTab||!together
+ $('#common').hidden=positiveView||mix||focusTab||fiveTab||!together
  if(hours===-3&&!together){
    hours=0
    for(const el of $('#ranges').children)el.classList.toggle('active',el.dataset.h==='0')
  }
- const label=([k,a])=>experiments||a.external?k:k.slice(g.length)
+ const label=([k,a])=>positiveView||experiments||a.external?k:k.slice(g.length)
  const start=a=>a.external?a.coveredFrom:(a.started/1000||a.points[0]?.[0]-1||data.now)
  const comparable=accounts.filter(x=>picks.includes(label(x)))
  const wallets=comparable.filter(x=>x[1].external)
@@ -1325,17 +1375,7 @@ function renderOther(){
  if(comparisonGroups.has(g)&&accounts.some(([,a])=>a.shadow))begin=Math.max(begin,start(accounts.find(([,a])=>a.shadow)[1]))
  if(comparing)begin=Math.max(begin,...comparable.map(([,a])=>start(a)))
  if(experiments){
-  const stats=$('#strictStats'),c=strict?.strict
-  const trial=c&&data.now>=start(strict)
-  const hint=!c?'Нет данных Replica Strict':!trial?'Старт Replica Strict · '+date(start(strict))+' МСК':
-    'Replica Strict с '+date(start(strict))+' МСК · допущено рынков '+c.passed+' из '+Object.values(c).reduce((a,b)=>a+b,0)+
-    ' · пропущено '+(c.early+c.far+c.weak+c.small+c.missing)+' · открытых покупок '+strict.pending
-  stats.textContent=hint
-  if(trial){
-    const why=document.createElement('div')
-    why.textContent='Ранний сигнал '+c.early+' · далеко от ориентира '+c.far+' · слабый импульс '+c.weak+' · первым был малый вход '+c.small+' · нет данных '+c.missing
-    stats.append(why)
-  }
+  $('#strictStats').textContent=''
   $('#legacyAlert').hidden=!data.legacyErrors?.length&&!picks.some(k=>k!=='Replica Strict'&&data.accounts['legacy|'+k])
   const checks=data.accounts['legacy|Taker · 750 мс']?.quoteChecks||[]
   let old=0,measured=0,total=0
@@ -1371,7 +1411,13 @@ function renderOther(){
  }
  if(focusTab&&focusMeta())$('#compare').textContent=invalid?'Ожидаем начало полной пятиминутки.':date(begin)+' → '+date(end)+' МСК · '+($('#focusMode').value?'Прибыль и просадка за общий период. Баланс базы включает всю её историю.':'Учтены закрытые рынки. Открытые покупки показаны отдельно.')
  if(fiveTab&&data.five)$('#compare').textContent=invalid?'Ожидаем первую полную пятиминутку.':date(begin)+' → '+date(end)+' МСК · '+([1,2].includes(fivePair)?'Прибыль и просадка за общий период. Баланс базы включает всю её историю.':'Только закрытые рынки. Открытые покупки показаны отдельно.')
- rows=accounts.filter(([,a])=>met!==2||!a.external).map(([k,a])=>{
+ const shown=positiveView&&!archiveView?positiveOnly(accounts,start):accounts
+ if(positiveView){
+  $('#positiveCount').textContent=archiveView?shown.length+' в архиве':shown.length+' из '+accounts.length
+  $('#positiveCount').title=archiveView?'Включая сравнения по истории':'В плюсе за выбранный период · все разделы без внешних кошельков'
+  $('#compare').textContent=(hours?date(begin)+' → '+date(end)+' МСК':'С запуска каждого варианта · '+date(end)+' МСК')+' · после комиссий по закрытым рынкам'
+ }
+ rows=shown.filter(([,a])=>met!==2||!a.external).map(([k,a])=>{
  let name=label([k,a]),sum=0,pnl=0,peak=0,dd=0,n=0,pts=[],lastT=0,total=0
  const from=Math.max(start(a),begin),to=Math.min(end,a.external?a.coveredTo:end)
  const available=!invalid&&from<to
@@ -1388,15 +1434,21 @@ function renderOther(){
    pts.push([to,pts.at(-1)[1]])
  }
  const gaps=(a.gaps||[]).filter(([l,h])=>h>from&&l<to).sort((a,b)=>a[0]-b[0])
- const stale=a.external?data.now-a.coveredTo>1200:data.now-a.time/1000>45
+ const stale=!archiveView&&(a.external?data.now-a.coveredTo>1200:data.now-a.time/1000>45)
  return {name,account:a,pts,gaps,available,vals:[name,pnl,dd,n,a.external?null:4114+sum,a.open,lastT,experiments?(a.external?null:total+(a.pending||0)):a.attempts?(total+(a.pending||0))/a.attempts:null,stale?null:experiments?(a.ready==null?null:+!!a.ready):a.readyPercent],stale}
  })
+ if(positiveView&&!autoTop&&picks.length&&!picks.some(n=>rows.some(r=>r.name===n)))autoSelect()
  if(autoTop)picks=(ab&&abFamily.value?rows:leaders(rows)).map(r=>r.name)
  const best=mix?(rows.some(r=>r.vals[3])?profitRank(rows)[0]:null):rows.filter(r=>r.vals[3]&&(comparing||!r.account.external)&&(!experiments||hours!==-4||!picks.length||picks.includes(r.name))).sort((a,b)=>b.vals[1]-a.vals[1])[0]
  if(!rows.length){
    lines=[]
    for(const id of ['#cards','#legend','#feed','#notice','tbody','thead tr'])$(id).replaceChildren()
-   if(fiveTab||focusTab)$('#notice').textContent='Отдельный отчёт пока недоступен. Повторяем автоматически.'
+   if(positiveView){
+    autoSelect()
+    waitingText=accounts.length?'За этот период нет моделей в плюсе':'Ждём данные моделей'
+    $('#notice').textContent='Здесь появляются варианты с положительной прибылью после комиссий. Можно выбрать другой период.'
+   }
+   else if(fiveTab||focusTab)$('#notice').textContent='Отдельный отчёт пока недоступен. Повторяем автоматически.'
    else if(traders||mix||ab)$('#notice').textContent='Отчёт временно недоступен. Повторяем автоматически.'
    else if(activeReaction)$('#notice').textContent='Нет данных теста. Основные счета доступны в меню.'
    else if(data.shadowError)$('#notice').textContent='Дополнительные расчёты временно недоступны.'
@@ -1454,12 +1506,14 @@ function renderOther(){
   (g==='guard|'||activeReaction||g==='first|'?'':' Вариант «+ $50» дополнительно ограничивает риск за скользящие 24 ч.')+'<br>'+
   (details.length?'С начала теста · '+details.join(' / ')+'<br>':''):''
  const sim=g==='minute|'||experiments&&lines.some(r=>!r.name.startsWith('Новые · ')&&r.name.endsWith(' · 60с'))?'Расчёт «60с» исключает крупные сигналы до 60-й секунды. Остальные исполнения те же, без повторного входа. Начало проверки на новых данных — 15.12, 19:20 МСК.<br>':''
- const sync=!traders&&!ab&&data.common&&(hours===-3||g==='control|')?
-   'Единый поток с '+date(data.common.start)+' МСК · 11 пар · с попытками входа '+data.common.active+'. '+
+ const sync=!positiveView&&!traders&&!ab&&data.common&&(hours===-3||g==='control|')?
+   'Единый поток с '+date(data.common.start)+' МСК · 6 активных пар, ещё 5 в архиве. '+
    (data.common.waiting.length?'<em>Ожидаем сверки · '+data.common.waiting.join(', ')+'</em>':
      'В записях обычных моделей и контроля расхождений нет.')+
    ' У каждого счёта свой прежний баланс. Для сравнения смотрите прибыль с синхронизации.<br>':''
- $('#notice').innerHTML=balanceAlert+issues+sync+panel+sim+(warning.length?warning.join('<br>')+'<br>Разрыв линии показывает паузу. ':'')+'Ровная линия означает, что итог по закрытым рынкам не менялся.'
+ const positiveNote=archiveView?'Эксперименты завершены 21 декабря. Здесь сохранены их результаты, балансы и расчёты по истории.<br>':positiveView?'В отбор попадают только варианты с прибылью за выбранное время. В расчёте нет публичных кошельков. В истории учитываются и периоды просадки.<br>':''
+ const change=data.entrySince&&!positiveView&&!experiments&&!mTab&&!focusTab&&!fiveTab&&!ab&&!traders&&(!g||['control|','half|','thin|','queue|','slowHalf|'].includes(g))?'С '+date(data.entrySince)+' МСК у основных моделей действуют новые ограничения цены, объёма и риска. Предыдущие результаты сохранены.<br>':''
+ $('#notice').innerHTML=positiveNote+change+balanceAlert+issues+sync+panel+sim+(warning.length?warning.join('<br>')+'<br>Разрыв линии показывает паузу. ':'')+'Ровная линия означает, что итог по закрытым рынкам не менялся.'
  if(mix){
   const m=data.accounts['mix|60 с + 10¢']
   const h=m.skips
@@ -1486,12 +1540,12 @@ function renderOther(){
  const lead=lines[0]||rows[0],v=lead.vals
  $('#cards').innerHTML=normalCards(activeLine()||lead,best)
 
- $('#feed').innerHTML=focusTab||fiveTab?'':experiments?'Нажмите на строку, чтобы добавить модель. Выберите её в легенде, чтобы увидеть показатели.':['Replica Fast','V3 Fast'].map(n=>{let a=data.accounts[n];return '<span>'+n+' · '+(data.now-a.time/1000>45?'нет связи':(a.lastReady&&data.now-a.lastReady>60?'стакан недоступен более минуты':a.ready?'стакан готов':'ожидание стакана')+' · '+(a.age??'—')+' мс · '+(a.source==='shared'?'общий поток':a.source==='direct'?'прямой поток':'подключение'))+'</span>'}).join('')
+ $('#feed').innerHTML=archiveView?'История до остановки · без новых входов':positiveView?'Учтены эксперименты и расчёты по истории. У моделей разные даты старта.':focusTab||fiveTab?'':experiments?'Нажмите на строку, чтобы добавить модель. Выберите её в легенде, чтобы увидеть показатели.':['Replica Fast','V3 Fast'].map(n=>{let a=data.accounts[n];return '<span>'+n+' · '+(data.now-a.time/1000>45?'нет связи':(a.lastReady&&data.now-a.lastReady>60?'стакан недоступен более минуты':a.ready?'стакан готов':'ожидание стакана')+' · '+(a.age??'—')+' мс · '+(a.source==='shared'?'общий поток':a.source==='direct'?'прямой поток':'подключение'))+'</span>'}).join('')
  if(fiveTab)$('#feed').textContent=fiveFeed()
  if(focusTab)$('#feed').textContent=focusNotes()
  rows.sort((a,b)=>dir*(sort?a.vals[sort]-b.vals[sort]:a.name.localeCompare(b.name)))
  $('thead tr').innerHTML=(experiments?['Модель','PnL периода','Макс. просадка','Исполнений','Баланс всего','Открыто','Последний расчёт','Всего исполнений','Стакан сейчас']:heads).map((h,i)=>'<th>'+h+(i===sort?(dir<0?' ↓':' ↑'):'')+'</th>').join('')
- $('tbody').innerHTML=rows.map(({name,vals:v,stale,available})=>'<tr class="'+(picks.includes(name)?'picked':'')+'"><td><input type=checkbox '+(picks.includes(name)?'checked':'')+'>'+name+(stale?icon('alert','Статус устарел'):'')+'</td><td class="'+sign(v[1])+'">'+(available?signed(v[1]):'—')+'</td><td>'+(available?money(v[2]):'—')+'</td><td>'+(available?v[3]:'—')+'</td><td>'+(v[4]==null?'—':money(v[4]))+'</td><td>'+(v[5]==null?'—':money(v[5]))+'</td><td>'+(v[6]?date(v[6]):'—')+'</td><td>'+(v[7]==null?'—':experiments?v[7]:(100*v[7]).toFixed(1)+'%')+'</td><td>'+(v[8]==null?'—':experiments?(v[8]?'Готов':'Ожидание'):v[8].toFixed(1)+'%')+'</td></tr>').join('')
+ $('tbody').innerHTML=rows.map(({name,vals:v,stale,available})=>'<tr class="'+(picks.includes(name)?'picked':'')+'"><td><input type=checkbox '+(picks.includes(name)?'checked':'')+'>'+safe(name)+(stale?icon('alert','Статус устарел'):'')+'</td><td class="'+sign(v[1])+'">'+(available?signed(v[1]):'—')+'</td><td>'+(available?money(v[2]):'—')+'</td><td>'+(available?v[3]:'—')+'</td><td>'+(v[4]==null?'—':money(v[4]))+'</td><td>'+(v[5]==null?'—':money(v[5]))+'</td><td>'+(v[6]?date(v[6]):'—')+'</td><td>'+(v[7]==null?'—':experiments?v[7]:(100*v[7]).toFixed(1)+'%')+'</td><td>'+(v[8]==null?'—':experiments?(v[8]?'Готов':'Ожидание'):v[8].toFixed(1)+'%')+'</td></tr>').join('')
 
 }
 let mTab=false,rxTab=false,selectedMinute='top',pairs=[],waitingText=''
@@ -1953,8 +2007,8 @@ function render(){
  $('#emptyChart span').textContent=waitingText
  $('#find').hidden=mTab||nearTab||$('tbody').rows.length<7
  if($('#find').hidden)$('#find').value=''
- $('#hint').hidden=mTab
- $('#reset').hidden=mTab
+ $('#hint').hidden=mTab||positiveView&&!rows.length
+ $('#reset').hidden=mTab||positiveView&&!rows.length
  decorateHeaders()
  for(const th of $('thead tr').cells){
   th.tabIndex=0
@@ -1995,7 +2049,7 @@ function setPageTitle(){
  document.title=title+' · Pulse · BTC / 5 мин'
  document.body.dataset.view=location.hash.slice(1)||'models'
  $('#series').replaceChildren()
- $('#sources').hidden=false
+ $('#sources').hidden=positiveView
  if(!data)$('#lineCount').textContent=''
  window.scrollTo(0,0)
 }
@@ -2103,8 +2157,9 @@ function enhanceRows(){
   const alert=stale?'<span class="hold" title="Статус устарел">'+icon('alert','Статус устарел')+'</span>':''
   const checked=tr.classList.contains('picked')
   const mark=mTab?'<span class="pairDot"></span>':'<span class="check" aria-hidden="true">'+icon('tick')+'</span>'
-  const title='<span class="name">'+safe(n)+'</span>'
   const acc=(!mTab&&!nearTab)?rows[tr.sectionRowIndex]?.account:null
+  const title='<span class="name">'+safe(positiveView?acc.sourceTitle:n)+'</span>'+
+   (positiveView?'<small class="marketTimes">'+safe(acc.sourceGroup)+'</small>':'')
   tr.classList.toggle('hasReport',!!(acc?.rule||acc?.quality))
   const scope=acc?.periods&&tradeRules[acc.id]?'<small class="marketTimes">'+marketTimes(acc)+'</small>':''
   const label='<div class="modelLabel">'+mark+'<span>'+title+scope+(first.querySelector('small')?.outerHTML||'')+'</span>'+alert+'</div>'
@@ -2179,6 +2234,7 @@ function updateSheet(){
   return '<div class="'+(small?'twoCols':'field')+'"><span>'+safe(text)+'</span><b class="'+td.className+'">'+safe(primary)+'</b>'+(small?'<b class="'+small.className+'">'+safe(small.textContent)+'</b>':'')+'</div>'
  }).join('')
  const a=(!mTab&&!nearTab)?rows.find(r=>r.name===modalModel)?.account:null
+ if(positiveView&&a?.started)$('#fields').insertAdjacentHTML('beforeend','<div class="field"><span>Старт варианта, МСК</span><b>'+date(a.started/1000)+'</b></div>')
  if(a?.rule)$('#fields').insertAdjacentHTML('beforeend',abDetails(a))
  else if(a?.periods&&tradeRules[a.id]){
   const fields=[['Старт, МСК',date(a.started/1000)],['Интервалы',marketTimes(a)],['Исполнено с запуска',a.filled+' из '+a.attempts],
@@ -2215,11 +2271,12 @@ $('#sheetSelect').onclick=()=>{
 function resultCount(){
  const count=$('tbody').rows.length
  if($('#find').value.trim())return refs('tbody tr:not([hidden])').length+' из '+count
+ if(positiveView)return String(count)
  const external=rows.filter(r=>r.account?.external).length
  return external?(count-external)+' + '+external+' '+(external===1?'кошелёк':'кошелька'):(count||'')
 }
 function refreshView(){
- $('#rankTop').hidden=!rankingMode()
+ $('#rankTop').hidden=!rankingMode()||positiveView&&!rows.length
  $('#rankTop').setAttribute('aria-pressed',String(autoTop))
  const met=$('#metric').selectedIndex
  for(const b of refs('#metrics button')){
@@ -2242,17 +2299,17 @@ function refreshView(){
  $('#cards').classList.toggle('three',nearTab&&$('#cards').children.length===3)
  if(nearTab)refs('#cards article>span').forEach((el,i)=>el.insertAdjacentHTML('afterbegin',swatch(colors[i])))
  $('#plotTitle').textContent=['Прибыль','Просадка','Баланс'][met]+' · '+(activeLine()?.name||'BTC / 5 мин')
- const mainView=!mTab&&!nearTab&&!experiments&&!focusTab&&!fiveTab
+ const mainView=!positiveView&&!mTab&&!nearTab&&!experiments&&!focusTab&&!fiveTab
  const feed=$('#feed')
  $('#quoteList').innerHTML=['Replica Fast','V3 Fast'].map(name=>{
   const a=data.accounts[name]
   if(!a)return ''
-  const stale=data.now-a.time/1000>45
+  const stale=!archiveView&&data.now-a.time/1000>45
   const msg=stale?'Нет связи':a.lastReady&&data.now-a.lastReady>60?'Недоступен больше минуты':a.ready?'Готов':'Ожидание'
   const src=a.source==='shared'?'Общий поток':a.source==='direct'?'Прямой поток':'Подключение'
   return '<div class="quote"><div><span class="state '+(!stale&&a.ready?'ok':'')+'"></span>'+name+'<b>'+(stale?'—':(a.age??'—')+' мс')+'</b></div><small>'+msg+' · '+src.toLocaleLowerCase('ru')+'</small></div>'
  }).join('')
- const multi=mainView&&$('#group').value==='traders|'||experiments&&lines.some(r=>r.account?.periods&&tradeRules[r.account.id])
+ const multi=mainView&&$('#group').value==='traders|'||positiveView&&rows.some(r=>r.account?.periods?.some(t=>t!==300))||experiments&&lines.some(r=>r.account?.periods&&tradeRules[r.account.id])
  const asset=multi?'5м–1д':'5 мин'
 
  $('.asset').innerHTML='BTC <span>/</span> '+asset

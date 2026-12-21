@@ -93,10 +93,10 @@ export function makeReplay(db){
   const pages=db.prepare(`SELECT s.data FROM feed_revisions r JOIN samples s ON s.id=r.sid
     WHERE r.rev>? AND r.rev<=? AND r.model IN (?,?) ORDER BY r.rev LIMIT 101`)
   return {
-    note(r,id){if(r.commonId)index.run(r.rev,r.model,id)},
+    note(r,id){if(r.commonId)index.run(r.rev,r.solo&&r.model==='replica'?'replicaSolo':r.model,id)},
     page(model,after,revision){
       const late=model==='late'
-      return pages.all(after,revision,late?'replica':model,late?'extra':model).map(x=>JSON.parse(x.data))
+      return pages.all(after,revision,late?'replica':model,late?'extra':model==='replica'?'replicaSolo':model).map(x=>JSON.parse(x.data))
     }
   }
 }

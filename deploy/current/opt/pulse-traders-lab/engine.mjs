@@ -1,5 +1,6 @@
 // An isolated simulation. Prices are per share, cash and shares rounded to 1e-6.
 // Only a print from the public market feed can advance a passive order.
+import {exposurePlan,reducing,effective} from '../pulse-traders/entry-budget.mjs'
 import {delay,deposit,cap,daily,round,specs,mergeModels,propose} from './rules.mjs'
 const eps=1e-7
 export const day=t=>Math.floor((t+10800000)/86400000)
@@ -58,7 +59,7 @@ function place(a,id,p,m,v,now,record){
   const projected=p.qty[side]-p.qty[1-side]+v.qty+sum(p.orders,z=>bookSide(z)===side?z.left:0)
   const why=projected>specs[id][3]+eps?'skew':
     res+sum(p.orders,z=>hold(z,m.rate))+p.spent>Math.min(cap,specs[id][2])+eps?'window':
-    cash.free+eps<res?'cash':cash.debit+cash.waiting+res-a.dayNet>daily+eps?'daily':''
+    cash.free+eps<res?'cash':cash.debit+cash.waiting+res-a.dayNet>daily+eps&&!(m.start>=effective&&reducing(id,p,o,res))?'daily':''
   if(why){note(a,why);a.blocks++;return false}
  }
  a.seq++;a.attempts++;p.orders.push(o)
@@ -187,7 +188,11 @@ export function tick(a,id,m,frame,book,now,record){
  if(p.condition!==m.condition||p.rate!==m.rate)throw Error('changed market')
  if(activate(a,id,p,m,book,now,record))dirty=true
  if(p.orders.length||now-p.last<spec[4]*1000)return dirty
- const choices=propose(id,m,frame,book.books,p,now)
+ const candidates=propose(id,m,frame,book.books,p,now)
+ const choices=exposurePlan(id,m,p,candidates)
+ if(candidates.length&&!choices.length){
+  p.last=now;note(a,'cycle_limit');return true
+ }
  if(!choices.length)return dirty
  p.last=now
  for(const o of choices){

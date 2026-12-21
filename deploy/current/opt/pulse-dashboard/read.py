@@ -58,12 +58,12 @@ def read(m,variants,db='paper'):
   if r['start']>=START:
    if m=='competition':
     # One and the same decision, depth proof and fill as normal vs control.
-    row={k:r[k] for k in ('leg','order','rate','start','at','side','settledMs','payouts','control','refGap','strictV1') if k in r}
+    row={k:r[k] for k in ('solo','leg','order','rate','start','at','side','settledMs','payouts','control','refGap','strictV1') if k in r}
     if r['model'].startswith('v3') or r['model']=='replicaFast':
      row['initial']=r.get('initial')
      row['depth']={'175':(r.get('depth') or {}).get('175')}
     for k in r['accounts']:
-     if k not in r.get('cashSkips',[]):journals[names[k]].append((row,'control'))
+     if not (r.get('entryRisk') or {}).get('reason') and k not in r.get('cashSkips',[]):journals[names[k]].append((row,'control'))
    elif m in ('down','vega-paper','replica-twap'):
     for name,key in variants.items():journals[name].append((r,key))
   if m=='competition':pairs=((s+'|'+names[k],s) for k in r['accounts'] for s in scenes)
@@ -155,7 +155,7 @@ accounts.update(experiments)
 try:
  from strict import derive as strict_account
  if not derive:raise RuntimeError('missing journal')
- accounts['legacy|Replica Strict']=strict_account(accounts['control|Replica'],journals['Replica'],int(time.time()*1000))
+ accounts['legacy|Replica Strict']=strict_account(accounts['control|Replica'],[item for item in journals['Replica'] if not item[0].get('solo')],int(time.time()*1000))
 except Exception as error:
  import sys
  print('strict comparison unavailable',type(error).__name__,file=sys.stderr)
@@ -282,4 +282,8 @@ if ab:
  except Exception as error:
   import sys
   print('markouts unavailable',type(error).__name__,file=sys.stderr)
-print(json.dumps(dict(ab=ab,traders=traders,fastCombo=fastCombo,reactionLive=reactionLive,minute=minute,risk=risk,now=int(time.time()),accounts=accounts,focus=focus,five=five,near=near,legacyErrors=missing,shadowError=shadowError,reaction=reactionInfo,resumed=RESUMED,common=common),separators=(',',':'),allow_nan=False))
+retired=set(['control|Late Control', 'queue|Late Control', 'half|Late Control', 'thin|Late Control', 'slowHalf|Late Control', 'control|Late $5', 'queue|Late $5', 'half|Late $5', 'thin|Late $5', 'slowHalf|Late $5', 'control|Late $6', 'queue|Late $6', 'half|Late $6', 'thin|Late $6', 'slowHalf|Late $6', 'control|Late $5 + Gravia', 'queue|Late $5 + Gravia', 'half|Late $5 + Gravia', 'thin|Late $5 + Gravia', 'slowHalf|Late $5 + Gravia', 'control|Late $6 + Gravia', 'queue|Late $6 + Gravia', 'half|Late $6 + Gravia', 'thin|Late $6 + Gravia', 'slowHalf|Late $6 + Gravia', 'Late Control', 'Late $5', 'Late $6', 'Late $5 + Gravia', 'Late $6 + Gravia', 'Replica Down', 'Vega Paper', 'TWAP Confirmed', 'TWAP Retry', 'legacy|Maker · 46¢', 'legacy|Replica Strict', 'guard|Late Control · база', 'guard|Late Control · $50', 'guard|Late $5 · база', 'guard|Late $5 · $50', 'guard|Late $6 · база', 'guard|Late $6 · $50', 'guard|Late $5 + Gravia · база', 'guard|Late $5 + Gravia · $50', 'guard|Late $6 + Gravia · база', 'guard|Late $6 + Gravia · $50', 'guard|Replica Down · база', 'guard|Replica Down · $50', 'guard|Vega Paper · база', 'guard|Vega Paper · $50', 'guard|TWAP Confirmed · база', 'guard|TWAP Confirmed · $50', 'guard|TWAP Retry · база', 'guard|TWAP Retry · $50'])
+for key in retired:
+ if key in accounts:accounts[key]['archived']=True
+entrySince=(json.load(open('/var/lib/zerbit-competition/status.json')).get('entrySince') or 0)//1000
+print(json.dumps(dict(entrySince=entrySince,ab=ab,traders=traders,fastCombo=fastCombo,reactionLive=reactionLive,minute=minute,risk=risk,now=int(time.time()),accounts=accounts,focus=focus,five=five,near=near,legacyErrors=missing,shadowError=shadowError,reaction=reactionInfo,resumed=RESUMED,common=common),separators=(',',':'),allow_nan=False))

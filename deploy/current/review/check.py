@@ -35,7 +35,11 @@ for name in ('trader-test.mjs', 'trader-lab-test.mjs', 'quality-test.mjs'):
     tests.append(root / 'review' / name)
 tests.append(root / 'review' / 'execution-fixes.mjs')
 tests.append(root / 'review' / 'single-cycle.mjs')
-if len(tests) != 28:
+tests.append(root / 'review' / 'entry-live.mjs')
+tests.append(root / 'review' / 'entry-tests.mjs')
+tests.append(root / 'review' / 'entry-limit.mjs')
+tests.append(root / 'opt' / 'pulse-nex-watch' / 'check.mjs')
+if len(tests) != 33:
     raise ValueError(f'Unexpected test inventory: {len(tests)+6}')
 for test in tests:
     subprocess.run(['node', test.name], cwd=test.parent, check=True, timeout=30)

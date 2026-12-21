@@ -2,7 +2,7 @@ import {counters} from '../pulse-book/engine.mjs'
 import {MarketFeeds} from '../zerbit-competition/market-feeds.mjs'
 import {BookRotation} from '../zerbit-competition/book-rotation.mjs'
 import {deliver} from '../zerbit-competition/delivery.mjs'
-import {cross} from '../zerbit-competition/competition.mjs'
+import {RiskWindow,protectedFill,version} from '../zerbit-competition/entry-risk.mjs'
 import {prepare} from '../zerbit-competition/single-release.mjs'
 import {MarketGate} from '../zerbit-competition/market-gate.mjs'
 const gate=new MarketGate()
@@ -39,7 +39,9 @@ function openAccount(id,name) {
   const write = row => put.run([row.start, row.sec, row.leg].join(':'), JSON.stringify(row));
   const save = () => metaPut.run(JSON.stringify(state));
   const closed=new Settled(groupTrade)
-  const rows=closed.load(db)
+  const entryWindow=new RiskWindow()
+  const rows=closed.load(db,r=>entryWindow.note(r,'trade'))
+  state.entrySince??=now()
   for (const row of rows) {
     if (!row.trade || row.trade.resting) {
       row.trade ??= {reason:'restart'};
@@ -49,7 +51,7 @@ function openAccount(id,name) {
     }
   }
   save();
-  return {id, name, db, state, closed, rows, write, save, resting:null, prints:new Set(), dirty:true};
+  return {id, name, db, state, closed, rows, entryWindow, write, save, resting:null, prints:new Set(), dirty:true};
 }
 
 const accounts = [openAccount('paper','Replica Near')]
@@ -131,10 +133,17 @@ function decide({t},at) {
       prepare(row,book,book,min)
       rows.push(row)
       account.dirty=true
+      row.entryRisk=account.entryWindow.assess(row,levels,rows.slice(0,-1),'trade')
+      if(row.entryRisk.reason){
+        row.trade={reason:'entry_'+row.entryRisk.reason}
+        inc(state.skips,row.trade.reason)
+        account.write(row)
+        continue
+      }
       deliver(feeds,book,side,row.at,175,false,(result,source=book)=>{
         const {at:target,observedAt,reason,levels:offers,ahead,age,seq,epoch}=result
         row.depth={175:{at:target,observedAt,valid:!reason,reason,seq,epoch,ahead,age,offers:offers?.slice(0,20)}}
-        const trade=row.trade=reason?{reason,at:target}:cross(row,'control',offers,ahead,target)
+        const trade=row.trade=reason?{reason,at:target}:{...protectedFill(row,offers),at:target}
         Object.assign(trade,{ms:target-row.at,observedAt,age,seq})
         if(result.backup)row.backup=source.lane
         if(trade.resting){account.resting=row;account.bound=source}
@@ -234,6 +243,7 @@ async function settle(){
             throw error;
           }
           for (const row of batchRows) Object.assign(row, {payouts:p, settledMs:settledAt});
+          for(const row of batchRows)account.entryWindow.note(row,'trade')
           account.dirty = true;
         }
       }
@@ -251,7 +261,7 @@ function accountReport(account) {
     account.dirty = false;
   }
   account.save();
-  return {name:account.name, started:account.state.started, rows:account.closed.count+account.rows.length,residentRows:account.rows.length,
+  return {entryPolicy:version,entrySince:account.state.entrySince,name:account.name, started:account.state.started, rows:account.closed.count+account.rows.length,residentRows:account.rows.length,
     skips:account.state.skips, summary:account.summary, breakdown:account.breakdown};
 }
 

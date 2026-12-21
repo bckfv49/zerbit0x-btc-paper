@@ -1,8 +1,24 @@
 import {sweep} from './strategy.mjs';
 
+// The storage id stays stable across rule changes: existing paper cash,
+// open positions and settlements belong to the same ledger.
+export const entryPolicy='one-entry-21.2';
+export const maxSignalAge=500;
+export function freshSignal(age){
+  return Number.isFinite(age)&&age>=0&&age<=maxSignalAge;
+}
+// Node may truncate a fractional timeout. Never read the delayed quote early.
+export async function waitForQuote(start,ms){
+  let elapsed=performance.now()-start;
+  while(elapsed<ms){
+    await new Promise(resolve=>setTimeout(resolve,Math.ceil(ms-elapsed)));
+    elapsed=performance.now()-start;
+  }
+  return elapsed;
+}
 export const filteredPolicies={
   maker:{id:'m-15to75-25s',delayMs:750,minSec:15,maxSec:75,ttlMs:25000,shares:50,limit:.46,maximumAsk:.52},
-  taker:{id:'t-2bp-priceband',delayMs:750,minSec:155,maxSec:255,thresholdBps:2,dollars:5,minimumAsk:.23,maximumAsk:.75,cooldown:20,maxAdds:2},
+  taker:{id:'t-2bp-priceband',delayMs:750,minSec:155,maxSec:255,thresholdBps:2,dollars:5,minimumAsk:.23,maximumAsk:.75,cooldown:20,maxAdds:1},
 };
 
 function closeAt(feed,ms){

@@ -85,8 +85,19 @@ export function largeOrSmall(a,leg,side,prior,move,cap,context,depth){
  }
  if(!order)return
  const i={side,leg,move,ask,order,gap,partial:leg==='big'&&!a.oracle}
- if(a.id==='vg'||a.id==='rg')return priceGate(i,depth,m,frame(),.02,true)
+ if(a.id==='vg'||a.id==='rg'){
+  const hold=distanceGate(a,m,side,ask,gap)
+  return hold?{hold}:priceGate(i,depth,m,frame(),.02,true)
+ }
  return a.oracle?priceGate(i,depth,m,frame(),.045):i
+}
+// The three live TWAP accounts only. Preserve the controls, Near and
+// the independent first-minute, price-floor and reaction cohorts.
+export function distanceGate(a,m,side,ask,gap){
+ if(m.start<1797865200||!['vg','rg','tickFair'].includes(a.id))return
+ if(!Number.isFinite(gap))return 'distance_missing'
+ if(gap*(1-2*side)<-25)return 'distance'
+ if(ask<.20)return 'cheap'
 }
 export function momentum(a,prior,x,side,depth,frame,m){
  if(x.sec<155||x.sec>255||Math.abs(x.move)<2||!Number.isFinite(x.move)||prior.length>=2||
@@ -95,7 +106,11 @@ export function momentum(a,prior,x,side,depth,frame,m){
  if(!(ask>=.23&&ask<=.75))return
  const i={side,leg:'moment',move:x.move,ask,order:{dollars:5,maxPrice:Math.min(.75,+(ask+.02).toFixed(5))}}
  if(!probe(depth,i.order,m.rate,m.min).fill)return {hold:'thin'}
- return a.oracle?priceGate(i,depth,m,frame(),.01,true):i
+ if(!a.oracle)return i
+ const current=frame()
+ const gap=current?.spot-current?.K
+ const hold=distanceGate(a,m,side,ask,gap)
+ return hold?{hold}:priceGate({...i,...(Number.isFinite(gap)?{gap}:{})},depth,m,current,.01,true)
 }
 export function makerPlan(a,books,frame,price){
  const [u,d]=books.map(b=>b.ask)

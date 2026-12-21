@@ -1,0 +1,31 @@
+[Unit]
+Description=Pulse public quotes and isolated paper comparison
+After=network-online.target
+StartLimitIntervalSec=180
+StartLimitBurst=5
+
+[Service]
+Type=simple
+DynamicUser=yes
+StateDirectory=pulse-nex-watch
+StateDirectoryMode=0700
+WorkingDirectory=/opt/pulse-nex-watch
+ExecStartPre=/opt/zerbit-paper/bin/node /opt/pulse-nex-watch/check.mjs
+ExecStart=/opt/zerbit-paper/bin/node --max-old-space-size=176 /opt/pulse-nex-watch/live.mjs
+Restart=on-failure
+RestartSec=10
+CPUWeight=50
+CPUQuota=35%
+Nice=5
+IOWeight=10
+MemoryHigh=235M
+MemoryMax=320M
+UMask=0077
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+CapabilityBoundingSet=
+[Install]
+WantedBy=multi-user.target

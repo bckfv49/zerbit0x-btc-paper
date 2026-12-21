@@ -14,7 +14,7 @@ export const isV3 = name => name.startsWith('v3')
 export const signalId = r => [r.start,r.sec,r.model,r.leg,r.order.dollars].join(':')
 export const ledgerId = (model,r) => isV3(model) ? r.start+':'+r.sec : [r.start,r.sec,r.leg].join(':')
 export function belongs(model,r){
-  return model==='late' ? r.model==='replica'||r.model==='extra' : model===r.model
+  return model==='late' ? (r.model==='replica'&&!r.solo)||r.model==='extra' : model===r.model
 }
 
 // Wallet deltas include the unspent part of a live limit and all unresolved fills.
@@ -26,8 +26,11 @@ export function debit(r,tr){
   if(!Number.isFinite(used))throw Error('invalid paper debit')
   return used
 }
-export function riskKeys(model,leg){
-  return isV3(model) ? [model,...lags.map(ms=>model+':'+leg+':'+ms)] : [model]
+export function riskKeys(model,leg,row){
+  if(!isV3(model))return [model]
+  // Older signals keep their historical debits and payouts, including outstanding fills.
+  const enabled=row?.probes?.[0]?.reason==='retired'?lags.filter(ms=>ms>0):lags
+  return [model,...enabled.map(ms=>model+':'+leg+':'+ms)]
 }
 
 // Capture the original wallets ONCE, while their writers are stopped.
@@ -79,7 +82,7 @@ export class Reserves {
     for(const name of r.accounts){
       for(const k of this.keys)changes.push([name+'/'+k,debit(r,walletTrade(r,name+'/'+k,r[k]))])
       if(!r.commonId)continue
-      for(const k of riskKeys(name,r.leg)){
+      for(const k of riskKeys(name,r.leg,r)){
         const ms=k===name?175:Number(k.split(':')[2])
         changes.push([k,debit(r,walletTrade(r,k,ms===175?r.control:r.probes?.[ms]))])
       }
@@ -98,7 +101,7 @@ export class Reserves {
         const id=name+'/'+key
         if(!((this.balance[id]??4114)>=r.reserve))misses.push(id)
       }
-      for(const k of riskKeys(name,r.leg))if(!(this.balance[k]>=r.reserve))misses.push(k)
+      for(const k of riskKeys(name,r.leg,r))if(!(this.balance[k]>=r.reserve))misses.push(k)
     }
     if(misses.length)r.cashSkips=misses
     return misses
@@ -124,9 +127,9 @@ export function project(model,r,old){
   if(old&&(!old.commonId||old.condition!==r.condition||old.side!==r.side||
      (r.model!=='extra'&&old.commonId!==r.commonId)))throw Error('refusing ledger collision')
   const {start,sec,side,condition,leg,at,move,spotLag,rate,order,reserve,twap,tradeId,tradeTime,
-         commonId,rev,nex,pricing,payouts,settledMs,control,cashSkips}=r
+         commonId,rev,nex,pricing,payouts,settledMs,control,cashSkips,entryRisk}=r
   const base={start,sec,side,condition,leg,at,move,spotLag,rate,twap,tradeId,tradeTime,
-              commonId,rev,nex,pricing,payouts,settledMs}
+              commonId,rev,nex,pricing,payouts,settledMs,...(entryRisk?{entryRisk}:{})}
   if(r.model==='extra'){
     // Both sizes share one historical Late row. Persist each independent leg.
     const d=order.dollars

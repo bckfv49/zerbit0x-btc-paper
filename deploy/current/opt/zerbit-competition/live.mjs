@@ -1,3 +1,5 @@
+import {RiskWindow,protectedFill,version} from './entry-risk.mjs'
+const entryWindow=new RiskWindow()
 import {feed} from './decision-feed.mjs'
 import {Settled,makeReplay} from './settled.mjs'
 import {signalId,isV3,Reserves,walletTrade} from './common.mjs'
@@ -50,6 +52,7 @@ if(!state.common){
   if(!Number.isSafeInteger(state.common.start)||state.common.start%300)throw Error('invalid common start')
 }
 const opening=state.common
+state.entrySince??=now()
 // Local processing only, in microseconds. Excludes both network legs and the
 // simulated venue delay. Recorded entries include synchronous ledger writes.
 import {createHistogram} from 'node:perf_hooks'
@@ -89,6 +92,7 @@ async function json(url){
   if(!res.ok)throw Error('HTTP '+res.status);
   return res.json();
 }
+// Historical Late fills are replayed from the original ledger.
 import {pick,lateFill} from './late-rules.mjs'
 import {health,oracleDecision} from './gravia-gate.mjs'
 let anchor=state.anchor,oracle={}
@@ -113,6 +117,7 @@ const rows=closed.load(db,(r,id)=>{
   if(r.start>=opening.start&&r.commonId!==signalId(r))throw Error('inconsistent transition')
   if(r.commonId)revision=Math.max(revision,r.rev)
   replay.note(r,id)
+  entryWindow.note(r)
   reserves.update(r)
 })
 const channel=feed(replay,opening)
@@ -122,7 +127,7 @@ const active=new Map()
 const recent=new Map()
 const models=['replica','replicaFast','replicaGravia','v3','v3Fast','v3Gravia','lateControl','late5','late6','lateGravia5','lateGravia6']
 function includes(r,m){
- if(r.model==='replica'&&m.startsWith('late'))return true
+ if(r.model==='replica'&&m.startsWith('late'))return !r.solo
  if(r.model==='extra')return m.endsWith(String(r.order.dollars))&&(!m.includes('Gravia')||r.gate==='pass')
  return r.model===m
 }
@@ -187,29 +192,34 @@ function marks(row,tr,book){
    write(row)
  },Math.max(0,tr.at+ms-now()))
 }
-function diagnostics(row,instant,book,commit){
- row.probes={0:{...instant,at:row.at,age:row.nex.age,ms:0}}
- marks(row,row.probes[0],book)
- // 0 is the received signal, all positive delays use the same venue-time rule.
+function diagnostics(row,book,commit){
+ // The decision book remains in row.initial. Only delayed executions are simulated.
  // 125 and 350 are new observations only, never funding or gating an account.
  for(const lag of new Set([...lags,125,350])){
    if(!lag||lag===175)continue
    feeds.release(book).add(book,row.side,row.at,lag,false,result=>{
      const {at,observedAt,reason,levels,age,seq,epoch}=result
      const execution=row.probes[lag]={at,observedAt,ms:lag,age,seq,epoch,
-       ...(reason?{reason}:probe(levels,row.order,row.rate,row.min))}
+       ...(reason?{reason}:row.entryRisk?protectedFill(row,levels):probe(levels,row.order,row.rate,row.min))}
      if(lag===750)marks(row,execution,book)
    },commit)
  }
 }
-function record(book,row,levels,instant){
+function record(book,row,levels){
  const fastProof=standby&&(row.model==='replicaFast'||row.model==='v3Fast')
  if(fastProof)feeds.arm(row.at)
  row.reserve=(row.order.dollars??23)*(1+row.rate)+.0001
  row.initial=levels.slice(0,20)
  row.nex={lane:book.lane,times:book.books.map(b=>[b.t,b.rx]),age:book.age(row.at),...book.cursors[row.side]}
+ // Late portfolios keep their pre-upgrade rows and receive final payouts only.
+ if(row.start>=1797865200){
+  if(row.model==='replica')row.solo=true
+  row.entryRisk=entryWindow.assess(row,levels,rows)
+ }
  row.accounts=models.filter(m=>includes(row,m))
- for(const wallet of reserves.authorize(row))inc(state.cashSkips??={},wallet)
+ // Older readers treat a missing slot as pending. Do not book a trade or reserve cash.
+ if(isV3(row.model))row.probes={0:{reason:'retired'}}
+ if(!row.entryRisk?.reason)for(const wallet of reserves.authorize(row))inc(state.cashSkips??={},wallet)
  row.commonId=signalId(row)
  const commit=()=>write(row)
  if(isV3(row.model)){
@@ -217,12 +227,21 @@ function record(book,row,levels,instant){
    const top=a=>a.slice(0,3).reduce((sum,x)=>sum+x[1],0)
    const buys=top(row.bid),sells=top(row.initial)
    row.imbalance=(buys-sells)/(buys+sells)
-   diagnostics(row,instant,book,commit)
+   if(!row.entryRisk?.reason)diagnostics(row,book,commit)
  }
  rows.push(row)
  remember(row)
  dirty=true
  row.pricing='nex-event-v2'
+ if(row.entryRisk?.reason){
+   // A sealed veto is not a waiting order or a cash rejection. Persist the
+   // slot, including on restart, so a later tick cannot buy in its place.
+   const reason='entry_'+row.entryRisk.reason
+   inc(state.skips,row.model+'_'+reason)
+   for(const k of keys)row[k]={reason}
+   if(isV3(row.model))for(const ms of [...lags,125,350])if(ms>0&&ms!==175)row.probes[ms]={reason}
+   commit();return
+ }
  for(const delay of delays){
    const onProof=(result,source=book)=>{
     if(result.backup){
@@ -233,10 +252,13 @@ function record(book,row,levels,instant){
    const {at,observedAt,reason,levels:offers,ahead,age,seq,epoch}=result
    row.depth??={}
    row.depth[delay]={at,observedAt,valid:!reason,reason,seq,epoch,ahead,age,offers:offers?.slice(0,20)}
-   const fills=reason?null:batch(row,offers,delay)
+   // Native sweeps must see the actual execution ceiling too. A large
+   // Replica order is FOK in this revision, never partial or resting.
+   const limited=row.entryRisk?{...row,leg:row.leg==='big'?'early':row.leg,order:{...row.order,maxPrice:row.entryRisk.ceiling}}:row
+   const fills=reason?null:batch(limited,offers,delay)
    for(const key of keys){
     if(scenarios[key].delay!==delay)continue
-    const tr=row[key]=reason?{reason,at}:cross(row,key,offers,ahead,at,fills?.[key])
+    const tr=row[key]=reason?{reason,at}:cross(limited,key,offers,ahead,at,fills?.[key])
     if(key==='control'){
       Object.assign(tr,{ms:at-row.at,observedAt,age,seq})
       marks(row,tr,source)
@@ -294,7 +316,7 @@ function decide(t,at,prices,isFast,v3Only=false){
    if(!order)continue
    const r={...info,model,leg,side,order,move:change}
    if(model==='v3Gravia'&&oracleDecision(r,instant.fill)!=='pass')continue
-   record(book,r,levels,instant)
+   record(book,r,levels)
   }
  }
  if(v3Only)return
@@ -318,6 +340,7 @@ function decide(t,at,prices,isFast,v3Only=false){
    record(book,r,levels)
   }
  }
+ if(start>=1797865200)return
  if(isFast||anchor?.start!==start||history(start,'extra','late').length)return
  const a=pick(sec,prices[6].c,prices[1].c,anchor.c)
  if(!a||rows.some(r=>r.start===start&&r.model==='replica'&&r.sec===sec&&r.side===a.side))return
@@ -462,6 +485,7 @@ async function settle(){
         reserves.resolve(r.condition_id,p,settledAt)
         save()
         db.exec('COMMIT');
+        for(const row of batchRows)entryWindow.note(row)
       }
     }
   }catch(err){if(db.isTransaction){db.exec('ROLLBACK');throw err}fault('settlement')}finally{resolving=false}
@@ -473,7 +497,7 @@ function report(t){
   }
   try{oracle=health(t)}catch{oracle={readable:false}}
   const selected=feeds.select(t),book=selected??feeds.primary;
-  const status={wire:{...wireInfo(),mode,third,resilient,binance,standby},native:{...counters},localMicros:timings(),marketGate:gate.report(t),channels:feeds.describe(t),prewarm:rotation.describe(t),common:{start:opening.start,after:revision},fastLag,rxAt:book?.last??0,rxLag:book?.age(t)??null,subscribers:relay?.count(),pricing:'nex-event-v2',releases:feeds.counts,nex:book?.health()??null,fastRx,oracle,anchor,lateCount:closed.extra+rows.filter(r=>r.model==='extra').length,paper:true,time:t,started:state.started,ends:null,market:meta?.start,
+  const status={activeV3Delays:lags.filter(ms=>ms>0),entryPolicy:version,entrySince:state.entrySince,wire:{...wireInfo(),mode,third,resilient,binance,standby},native:{...counters},localMicros:timings(),marketGate:gate.report(t),channels:feeds.describe(t),prewarm:rotation.describe(t),common:{start:opening.start,after:revision},fastLag,rxAt:book?.last??0,rxLag:book?.age(t)??null,subscribers:relay?.count(),pricing:'nex-event-v2',releases:feeds.counts,nex:book?.health()??null,fastRx,oracle,anchor,lateCount:closed.extra+rows.filter(r=>r.model==='extra').length,paper:true,time:t,started:state.started,ends:null,market:meta?.start,
    rate:meta?.rate,ready:selected?.ready(t)??false,age:book?.age(t),session,spotRx,
    spotLag:spotRx&&closes.length?spotRx-closes.at(-1).t:null,changes:book?.changes,
    blocked:book?.blocked??null,quarantines:book?.broken,recoveries:book?.recovered??0,
