@@ -59,7 +59,7 @@ def read(m,variants,db='paper'):
    if m=='competition':
     # One and the same decision, depth proof and fill as normal vs control.
     row={k:r[k] for k in ('leg','order','rate','start','at','side','settledMs','payouts','control','refGap','strictV1') if k in r}
-    if r['model'].startswith('v3'):
+    if r['model'].startswith('v3') or r['model']=='replicaFast':
      row['initial']=r.get('initial')
      row['depth']={'175':(r.get('depth') or {}).get('175')}
     for k in r['accounts']:
@@ -166,6 +166,12 @@ except Exception as error:
  import sys
  print('shadow comparisons unavailable',type(error).__name__,file=sys.stderr)
  shadowError=True
+try:
+ from first_entry import derive_first
+ accounts.update(derive_first(accounts,journals,int(time.time()*1000)))
+except Exception as error:
+ import sys
+ print('first entry comparison unavailable',type(error).__name__,file=sys.stderr)
 reactionInfo=None
 try:
  from reaction import derive as reaction_accounts

@@ -790,7 +790,7 @@ button,select,nav a,summary,td,th{transition:background-color .14s var(--ease),c
  <main id="main">
   <div id="toolbar">
    <div class="selector"><h1 id="pageTitle">Модели</h1>
-   <select id="livePair" aria-label="Сравнить с оригиналом" hidden></select><select id="group" aria-label="Группа моделей"><option value="">Основные · 16</option><option value="ab|">A/B · 36</option><option value="traders|">Трейдеры · 16</option><option value="mix|">Replica Fast · фильтры</option><option value="reaction|">Реакция · расчёт</option><option value="price|">Цена сигнала · V3</option><option value="guard|">Защита · $50</option><option value="near|">Порог BTC · $25</option><option value="control|">Конкуренция · контроль</option><option value="queue|">Очередь · 100%</option><option value="half|">Объём · 50%</option><option value="thin|">Объём · 10%</option><option value="slowHalf|">Объём · 50% / 350 мс</option><option value="minute|">История · 60 с</option></select>
+   <select id="livePair" aria-label="Сравнить с оригиналом" hidden></select><select id="group" aria-label="Группа моделей"><option value="">Основные · 16</option><option value="ab|">A/B · 36</option><option value="traders|">Трейдеры · 16</option><option value="first|">Первый вход · 2 стратегии</option><option value="mix|">Replica Fast · фильтры</option><option value="reaction|">Реакция · расчёт</option><option value="price|">Цена сигнала · V3</option><option value="guard|">Защита · $50</option><option value="near|">Порог BTC · $25</option><option value="control|">Конкуренция · контроль</option><option value="queue|">Очередь · 100%</option><option value="half|">Объём · 50%</option><option value="thin|">Объём · 10%</option><option value="slowHalf|">Объём · 50% / 350 мс</option><option value="minute|">История · 60 с</option></select>
    <select id="against" hidden aria-label="Добавить модель для сравнения"></select>
    <div id="nearMode" hidden><button id="vsZ" type="button">С zerbit0x</button><button id="vsBot" type="button">Два бота</button></div>
    </div>
@@ -896,7 +896,7 @@ const lab=k=>k.slice('legacy|'.length)
 // Rank settled bot performance only. Public wallets have shorter coverage,
 // so bring them into the common period only on an explicit comparison.
 const topLimit=4
-const comparisonGroups=new Set(['reaction|','guard|','price|','near|'])
+const comparisonGroups=new Set(['first|','reaction|','guard|','price|','near|'])
 let autoTop=true
 function profitRank(list){
  return list.filter(r=>!r.account?.external&&r.available&&(r.vals[3]>0||r.account?.fastComparison))
@@ -1062,7 +1062,7 @@ function comparison(k){
  if(group==='risk')return 'Отбор с защитой · '+name
  if(group==='focus')return 'Отбор · '+name
  if(group==='five')return 'Новые · '+name
- return ({reaction:'Реакция',guard:'Защита',price:'Цена заявки',near:'Порог BTC',control:'Контроль',queue:'Очередь',half:'50%',thin:'10%',slowHalf:'50% / 350 мс'})[group]+' · '+name
+ return ({first:'Первый вход',reaction:'Реакция',guard:'Защита',price:'Цена заявки',near:'Порог BTC',control:'Контроль',queue:'Очередь',half:'50%',thin:'10%',slowHalf:'50% / 350 мс'})[group]+' · '+name
 }
 function experimentsList(met){
  const entries=Object.entries(data.accounts)
@@ -1222,8 +1222,8 @@ const tradeRules={
  grid:'Две лимитки по 10 долей на сторону с учётом очереди. Отмена через 50 мс при движении BTC против заявки на 2,5 б.п.',
  gridT:'10 долей одной стороны при расчётном преимуществе от 1,5¢ после комиссии.',
  wex:'Вход по 15-секундному импульсу с минуты до старта. При снижении цены до 15¢ пробует продать.',
- dust:'Ранняя лимитка по 39–43¢. Затем пробует докупить противоположную сторону или усилить позицию.',
- purple:'Покупает фаворита за 60–95¢. После набора позиции добавляет малый объём с другой стороны до 15¢.',
+ dust:'С 21.12 12:10 МСК после первого исполнения разрешена только покупка недостающей стороны пары. Суммарная цена до 99¢. Повторно позицию не открывает.',
+ purple:'С 21.12 12:10 МСК одна покупка фаворита на 15 долей. После исполнения возможна только страховка по цене до 15¢ и не более 99¢ за пару.',
  tms:'Лимитки на обе стороны и продажа излишка по 8 долей. Отмена через 50 мс при движении BTC против заявки на 2,5 б.п.',
  bone:'С открытия до 266-й секунды покупает 10 долей одной стороны при расчётном преимуществе от 1,5¢ после комиссии.',
  pre:'Двусторонние лимитки за 52 секунды до начала. Неисполненные заявки снимаются к старту.',
@@ -1347,7 +1347,7 @@ function renderOther(){
  const invalid=begin>=end
  if(invalid)begin=end-1
  const staleWallet=wallets.some(([,a])=>data.now-a.coveredTo>1200)
- $('#compare').textContent=invalid?(hours===-4&&!comparing?'Ждём начала сравнения с Replica Strict.':comparisonGroups.has(g)&&!comparing?(activeReaction?'Ждём начала сравнения и первых расчётов.':'Сбор начнётся 16.12 в 11:30 МСК.'):hours===-1?'Проверка с 15.12, 19:20 МСК. Ждём данных за общий период.':'Нет общего периода. Снимите выбор кошелька или новой модели.'):(comparing?'Сравнение с кошельком · ':'')+date(begin)+' → '+date(end)+' МСК'+(comparing?' · только рассчитанные рынки · баланс ботов за всё время показан на текущий момент'+(staleWallet?' · данные кошелька отстают более чем на 20 минут':''):'')
+ $('#compare').textContent=invalid?(hours===-4&&!comparing?'Ждём начала сравнения с Replica Strict.':comparisonGroups.has(g)&&!comparing?(activeReaction?'Ждём начала сравнения и первых расчётов.':g==='first|'?'Старт 21.12 в 12:10 МСК.':'Сбор начнётся 16.12 в 11:30 МСК.'):hours===-1?'Проверка с 15.12, 19:20 МСК. Ждём данных за общий период.':'Нет общего периода. Снимите выбор кошелька или новой модели.'):(comparing?'Сравнение с кошельком · ':'')+date(begin)+' → '+date(end)+' МСК'+(comparing?' · только рассчитанные рынки · баланс ботов за всё время показан на текущий момент'+(staleWallet?' · данные кошелька отстают более чем на 20 минут':''):'')
  if(ab){
    const b=data.ab
    $('#compare').textContent=!b?'Обновляем отчёт':date(begin)+' → '+date(end)+' МСК · по 4 114 $'+(abFamily.value?' · исходная с общего старта':'')
@@ -1426,7 +1426,9 @@ function renderOther(){
  const state=activeReaction&&gate?(end<gate.start?'Ждём начала теста':!gate.decided?'Нет решения до старта рынка · крупные входы закрыты':
     gate.edge==null?'Мало наблюдений · крупные входы закрыты':
     (gate.edge>0?'Входы по 50 долей открыты':'Входы по 50 долей закрыты')+' · '+(100*gate.edge).toFixed(2).replace('.',',')+' ¢ на долю'):''
+ const firstStart=g==='first|'?accounts.find(([,a])=>a.shadow)?.[1]?.started/1000:0
  const shadowText={
+  'first|':'«База» повторяет исходную стратегию. «Отбор» берёт только основной сигнал на 50 долей. Пропускаем вход, если BTC на Binance ушёл против сигнала больше чем на 25 $ от среднего за минуту до открытия. Нужен весь объём по лучшей цене сигнала или дешевле при заявке и через 175 мс. Без доборов и пассивного остатка.',
   'reaction|':activeReaction&&gate?'<strong>'+state+'</strong> · '+date(gate.market)+' МСК · '+gate.samples+' из 24 рынков.'+
    (gate.fresh?'':' <em>Ждём синхронизации V3.</em>')+'<br>До открытия рынка проверяем, была ли через 5 секунд середина стакана выше цены покупки с комиссией, в среднем по V3 и V3 Fast за 2 часа. Нужно минимум 10 рынков. Входы на $5 сохраняются.':'',
   'guard|':'Отдельный лимит на каждый счёт. Резервируем всю заявку с запасом на комиссию до расчёта. Если с учётом заявки просадка от максимума за последние 24 ч может превысить $50, вход пропускается.',
@@ -1439,6 +1441,8 @@ function renderOther(){
   if(a.insufficient)reasons.push('мало данных · '+a.insufficient)
   if(a.absent)reasons.push('нет решения · '+a.absent)
   if(a.stopped)reasons.push('лимит '+a.stopped)
+  if(a.secondary)reasons.push('пропущено дополнительных сигналов '+a.secondary)
+  if(a.failed)reasons.push('нет полного исполнения '+a.failed)
   if(a.thin)reasons.push('мало объёма '+a.thin)
   if(a.missed)reasons.push('пропущено исполнений из базы '+a.missed)
   if(a.distant)reasons.push('далеко от порога '+a.distant)
@@ -1446,8 +1450,8 @@ function renderOther(){
   return reasons.length?r.name+' — '+reasons.join(', '):''
  }).filter(Boolean)
  const panel=data.shadowError&&!activeReaction?'<em>Дополнительные расчёты временно недоступны.</em><br>':shadowText[g]?
-  'Виртуальное сравнение с '+(activeReaction?date(gate.start):'16.12, 11:30')+' МСК. По $4 114 на вариант. Те же сигналы без повторных попыток. '+shadowText[g]+
-  (g==='guard|'||activeReaction?'':' Вариант «+ $50» дополнительно ограничивает риск за скользящие 24 ч.')+'<br>'+
+  'Виртуальное сравнение с '+(activeReaction?date(gate.start):firstStart?date(firstStart):'16.12, 11:30')+' МСК. По $4 114 на вариант. Те же сигналы без повторных попыток. '+shadowText[g]+
+  (g==='guard|'||activeReaction||g==='first|'?'':' Вариант «+ $50» дополнительно ограничивает риск за скользящие 24 ч.')+'<br>'+
   (details.length?'С начала теста · '+details.join(' / ')+'<br>':''):''
  const sim=g==='minute|'||experiments&&lines.some(r=>!r.name.startsWith('Новые · ')&&r.name.endsWith(' · 60с'))?'Расчёт «60с» исключает крупные сигналы до 60-й секунды. Остальные исполнения те же, без повторного входа. Начало проверки на новых данных — 15.12, 19:20 МСК.<br>':''
  const sync=!traders&&!ab&&data.common&&(hours===-3||g==='control|')?

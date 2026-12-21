@@ -21,6 +21,9 @@ export const specs={
 export const ids=Object.keys(specs)
 export const mergeModels=new Set(['mo','purple','dust'])
 export const round=x=>Math.round(x*1e6)/1e6
+// One initial buy order per market once any shares fill. Keep the prior
+// rule for windows already in progress at the cutover (21 Dec, 12:10 MSK).
+const singleCycleFrom=1797844200
 const down=(x,t)=>round(Math.floor((x+1e-9)/t)*t)
 export function frame(m,tape,now,frozenWex=false){
  const t=tape.newest, last=tape.candles.get(t), sec=now/1000-m.start
@@ -187,13 +190,16 @@ export function propose(id,m,x,b,p,now){
    for(const i of [0,1]){
     if(bids[i]<.4||bids[i]>.8)continue
     if(p.qty[i]<p.qty[1-i])add(i,Math.min(10,p.qty[1-i]-p.qty[i]),pair(i,.99),'hedge99',255,15)
-    else if(i===fav&&x.up!==null&&(i?1-x.up:x.up)>bids[i]+.02)add(i,10,bids[i],'middle',255)
+    else if(m.start<singleCycleFrom&&i===fav&&x.up!==null&&(i?1-x.up:x.up)>bids[i]+.02)add(i,10,bids[i],'middle',255)
    }
   }
  }
  if(id==='purple'&&sec>=15&&sec<245){
-  if(bids[fav]>=.60&&bids[fav]<=.95)add(fav,15,bids[fav],'favorite',245,10)
-  if(p.qty[fav]>=10&&bids[cheap]<=.15)add(cheap,5,bids[cheap],'tail',245,15)
+  const single=m.start>=singleCycleFrom
+  if((!single||!p.spent)&&bids[fav]>=.60&&bids[fav]<=.95)add(fav,15,bids[fav],'favorite',245,10)
+  if(p.qty[fav]>=10&&bids[cheap]<=.15&&
+     (!single||p.qty[fav]-p.qty[cheap]>=5&&prices(fav)+bids[cheap]<=.99+1e-9))
+   add(cheap,5,bids[cheap],'tail',245,15)
  }
  if(id==='tms'&&sec>=5&&sec<D-15){
   for(const i of [0,1]){
