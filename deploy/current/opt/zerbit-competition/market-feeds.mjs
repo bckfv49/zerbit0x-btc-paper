@@ -151,6 +151,10 @@ export class MarketFeeds {
       // A pending order must freeze depth BEFORE the next exchange update.
       // Only a single matching non-trade event may bypass parsed callbacks.
       const before=b.snapshots
+      // Only the active primary stream, never the warm or redundant copies.
+      const monitor=l.id===0&&this.relay?.lagFrame
+      const changes=b.changes,upVersion=monitor?b.books[0]?.version:undefined
+      let exchange,newest
       let handled,relayData=e.data
       try{
         handled=this.printsOnly&&l.release.ingest(b,e.data,at)
@@ -159,6 +163,11 @@ export class MarketFeeds {
         return this.disconnect(l,failure(err))
       }
       if(handled){
+        if(monitor&&(b.changes!==changes||b.snapshots!==before)){
+          // Native ingest handles a single event. Reuse its decoded time,
+          // including a Down-only update within the same receive millisecond.
+          exchange=(b.books[0]?.version!==upVersion?b.books[0]:b.books[1])?.t
+        }
         // Rust consumes single book frames directly. Read metadata only for
         // snapshots it accepted, never for a duplicate or an ordinary delta.
         if(b.snapshots>before&&e.data.includes('tick_size')){
@@ -186,12 +195,19 @@ export class MarketFeeds {
               continue
             }
           }
-          const snapshots=b.snapshots
+          const snapshots=b.snapshots,previous=b.changes
           try{l.release.read(b,x,at)}
           catch(err){
             // Do not turn storage failures into a silent reconnect.
             if(!b.failed)throw err
             return this.disconnect(l,failure(err))
+          }
+          if(monitor&&(b.snapshots!==snapshots||b.changes!==previous)){
+            // One observation per frame: oldest accepted update measures age,
+            // newest detects any future exchange time in the same frame.
+            const stamp=+x.timestamp
+            exchange=exchange===undefined?stamp:Math.min(exchange,stamp)
+            newest=newest===undefined?stamp:Math.max(newest,stamp)
           }
           if(b.snapshots>snapshots&&x.tick_size!=null&&!this.readTick(l,x,at))return
           if(x.event_type==='book'&&x.tick_size!=null&&+x.tick_size!==b.meta.tickSize){
@@ -208,6 +224,9 @@ export class MarketFeeds {
           if(!kept.length)return
           relayData=JSON.stringify(kept)
         }
+      }
+      if(monitor&&exchange!==undefined){
+        try{monitor(e.received,at,exchange,newest??exchange)}catch{this.fault('lag_monitor')}
       }
       // Relay one contiguous stream. On a failover force a fresh snapshot,
       // never splice updates from both sockets into the same client book.

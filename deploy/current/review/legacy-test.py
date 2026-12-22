@@ -60,7 +60,9 @@ with tempfile.TemporaryDirectory() as tmp:
     both = legacy.read_paired(path, state)
     assert set(both) == {'Paired V2 · 750 мс'}
     assert 'taker-latency-0' not in legacy.JOURNALS
-    assert 'taker-latency-750' in legacy.JOURNALS
+    assert 'taker-latency-750' not in legacy.JOURNALS
+    assert 'paper-filter-taker' not in legacy.JOURNALS
+    assert set(legacy.JOURNALS)=={'paper-filter-maker','article-shadow'}
     slow = both['Paired V2 · 750 мс']
     assert json.loads((path/'experiment.json').read_text()) == ledger
     assert slow['points'] == [[start+300, -5, 1]] and slow['open'] == 5

@@ -46,6 +46,7 @@ assert(issue(db.a.split,m,t-400000,db.rec('split')))
 const b={cursors:[{seq:5},{seq:5}],books:[{bid:.46,ask:.47,SELL:new Map(),BUY:new Map()},{bid:.53,ask:.54,SELL:new Map(),BUY:new Map()}]}
 for(const n of [10,10.2])for(const id of ['turn','split']){
  if(id==='turn'){b.books[0].SELL.set(.47,50);b.books[1].SELL.set(.54,50)}
+ for(const side of b.books)side.t=side.rx=t+n*1000-5
  tick(db.a[id],id,m,{sec:n,up:.64},b,t+n*1000,db.rec(id))
 }
 printFill(db.a.split,'split',m,{i:1,q:55,ms:t+11000,price:.53,uid:'u'},t+11000,db.rec('split'))

@@ -14,7 +14,7 @@ export function mature(ledger,o,v,m){
  if(!o.waiting)return
  o.waiting=false
  const stop=reason=>ledger.end(o,reason)
- o.observed=v.observedAt;o.seq=v.seq;o.age=v.age
+ o.observed=v.observedAt;o.seq=v.seq;o.epoch=v.epoch;o.age=v.age
  if(v.reason||!v.levels?.length)return stop(v.reason||'book')
  if(o.cancelAt&&o.cancelAt<=v.at)return stop(o.cancelReason)
  if(m.condition!==o.condition||v.at!==o.release||v.at>=m.end*1000)return stop('roll')
@@ -22,6 +22,12 @@ export function mature(ledger,o,v,m){
  o.arrival=v.levels[0][0]
  if(o.post&&o.arrival<=cap+1e-8)return stop('post_only')
  if(!o.post){
+  // One independent account cannot buy the same displayed asks twice.
+  // Releases complete in order. Never project a second fill on a consumed
+  // snapshot, even if a different leg or timer produced the request.
+  if(v.seq!=null&&ledger.active(o.model,o.market).some(other=>
+   other!==o&&other.side===o.side&&other.taken>0&&other.seq===v.seq&&
+   (other.epoch==null||other.epoch===v.epoch)))return stop('depth_consumed')
   const z=o.partial?take(v.levels,m.rate):probe(v.levels,o.order,m.rate,m.min).fill
   if(z){ledger.hit(o,z);o.taken=z.qty}
   if(!o.partial||!remainder(o.qty,m.min))return stop(z?'taken':'miss')

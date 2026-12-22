@@ -63,7 +63,15 @@ def at_signal_price(row):
     return True, bool(depth.get('valid') and enough(depth.get('offers') or []))
 
 
+def _ordered(items):
+    return sorted(items, key=lambda x:(x[0]['at'],x[0]['start'],x[0]['leg'],x[1]))
+
+
 def simulate(items, mode, cutoff):
+    return _simulate_sorted(_ordered(items), mode, cutoff)
+
+
+def _simulate_sorted(items, mode, cutoff):
     """No later fill, trade result or later quote is an entry feature.
 
     Full reserve stays locked until a recorded settlement (also on misses).
@@ -95,17 +103,21 @@ def simulate(items, mode, cutoff):
                 reserved -= amount
                 net += value
             realized += net
+            if not protect:
+                continue
             booked.append((ts, realized))
             while peak and peak[-1][1] <= realized:
                 peak.pop()
             peak.append((ts, realized))
+        if not protect:
+            return
         boundary = now - DAY
         while booked and booked[0][0] < boundary:
             prev = booked.popleft()[1]
         while peak and peak[0][0] < boundary:
             peak.popleft()
 
-    for i, (row, key) in enumerate(sorted(items, key=lambda x:(x[0]['at'],x[0]['start'],x[0]['leg'],x[1]))):
+    for i, (row, key) in enumerate(items):
         at = row['at']
         if at >= cutoff:
             break
@@ -126,7 +138,8 @@ def simulate(items, mode, cutoff):
                 out['thin'] += 1
                 continue
         amount = budget(row,key)
-        draw = max(prev,peak[0][1] if peak else prev) - realized
+        if protect:
+            draw = max(prev,peak[0][1] if peak else prev) - realized
         if reserved + amount > (min(CAP - draw, DEPOSIT + realized) if protect else DEPOSIT + realized):
             out['stopped'] += 1
             continue
@@ -174,10 +187,11 @@ def derive(accounts, journals, cutoff):
         if name in ('V3','V3 Fast','V3 + Gravia'):
             versions += [('price|','база','base'), ('price|','цена','cap'),
                          ('price|','цена + $50','cap50')]
+        ordered = _ordered(items)
         results = {}
         for group, label, mode in versions:
             if mode not in results:
-                results[mode] = simulate(items,mode,cutoff)
+                results[mode] = _simulate_sorted(ordered,mode,cutoff)
             tabs[group+title+label] = {**a,**results[mode], 'started':START*1000,
                                        'shadow':mode}
     return tabs

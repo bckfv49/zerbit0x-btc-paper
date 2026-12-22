@@ -59,7 +59,9 @@ assert.equal(o.miss,1);assert.equal(o.filled,0);assert.equal(risk(o).free,4114)
 let r=start();cancel(r,r.markets[m.slug],'disconnect',at+23,rec);assert.equal(risk(r).free,4114)
 r=initial();r.total=-205;r.day=day(at);r.dayNet=-205
 fire(r,0);assert.equal(r.attempts,0);assert.equal(r.reason,'daily')
-let v=start('gridT');fire(v,175,market(.43,.44,12),'gridT')
+const fresh=market(.43,.44,12)
+for(const side of [...fresh.books,...book.books]){side.t=at+141;side.rx=at+163}
+let v=start('gridT');fire(v,175,fresh,'gridT')
 assert.deepEqual(v.markets[m.slug].qty,[6,0])
 assert.equal(v.taker,1);assert.equal(v.fees,.07392)
 const payout=resolve(v,m.slug,1,t0+330000,rec)[1]

@@ -8,6 +8,9 @@ def unavailable(label,error):
  where=' > '.join(f"{frame.name}@{frame.lineno}" for frame in frames)
  print(label,type(error).__name__,where,file=sys.stderr)
 
+# Optional process-local memo supplied only by the refresh loop.
+# No SQLite connection or live account object survives a refresh.
+memo=globals().get('_memo')
 accounts={}
 observations=[]
 first_obs=int(time.time()*1000)-480000
@@ -46,7 +49,8 @@ def read_samples(m,variants,db,status,con):
  def init(name):
   groups[name]=collections.defaultdict(lambda:[0,0])
   accounts[name]=dict(**info,attempts=0,pending=0,open=0,points=[],time=status['time'],started=status.get('models',{}).get(db,{}).get('started',status.get('started')),source=status.get('transport'),lag=status.get('rxLag'),age=status.get('age'),ready=status.get('ready'),rx=status.get('rxAt'),backlog=status.get('faults',{}).get('nex_backlog',0))
- scenes=['control','queue','half','thin','slowHalf']
+ # Control is required for reconciliation only. Stress cases are internal.
+ scenes=['control']
  if m=='competition':
   journals.clear()
   journals.update({name:[] for name in names.values()})
@@ -62,61 +66,111 @@ def read_samples(m,variants,db,status,con):
   filtered='minute|'+base+' · 60с'
   init(filtered)
  identifiers={v:k for k,v in names.items()}
- for data, in con.execute('select data from samples'):
-  r=json.loads(data)
-  if r['start']>=START:
-   if m=='competition':
-    # One and the same decision, depth proof and fill as normal vs control.
-    row={k:r[k] for k in ('solo','leg','order','rate','start','at','side','settledMs','payouts','control','refGap','strictV1') if k in r}
-    if r['model'].startswith('v3') or r['model']=='replicaFast':
-     row['initial']=r.get('initial')
-     row['depth']={'175':(r.get('depth') or {}).get('175')}
-    for k in r['accounts']:
-     if not (r.get('entryRisk') or {}).get('reason') and k not in r.get('cashSkips',[]):journals[names[k]].append((row,'control'))
-   elif m in ('down','vega-paper','replica-twap'):
-    for name,key in variants.items():journals[name].append((r,key))
-  if m=='competition':pairs=((s+'|'+names[k],s) for k in r['accounts'] for s in scenes)
+ templates={k:[(scene+'|'+label,scene,k) for scene in scenes] for k,label in names.items()}
+ standard=[(name,key,None) for name,key in variants.items()]
+
+ def project(batch):
+  # Only effects that depend on the exact bytes in this batch. The current
+  # cutoff, liveness, reservation limits and settlement clock stay outside.
+  attempts=collections.defaultdict(int)
+  fingerprints=collections.defaultdict(dict)
+  history=collections.defaultdict(list)
+  changes,outstanding,comparisons,unfunded,pending,trades=[],[],[],[],[],[]
+  for data, in batch:
+   r=json.loads(data)
+   if r['start']>=START:
+    if m=='competition':
+     # One and the same decision, depth proof and fill as normal vs control.
+     row={k:r[k] for k in ('solo','leg','order','rate','start','at','side','settledMs','payouts','control','refGap','strictV1') if k in r}
+     if r['model'].startswith('v3') or r['model']=='replicaFast':
+      row['initial']=r.get('initial')
+      row['depth']={'175':(r.get('depth') or {}).get('175')}
+     for k in r['accounts']:
+      if not (r.get('entryRisk') or {}).get('reason') and k not in r.get('cashSkips',[]):history[names[k]].append((row,'control'))
+    elif m in ('down','vega-paper','replica-twap'):
+     for name,key in variants.items():history[name].append((r,key))
+   if m=='competition':pairs=(p for k in r['accounts'] for p in templates[k])
+   else:
+    pairs=standard.copy()
+    if test and (r['leg'] not in ('big','early') or r['sec']>=60):
+     pairs.append((filtered,variants[base],None))
+   for name,key,model in pairs:
+    if m=='competition':
+     skip_scene=model+'/'+key in r.get('cashSkips',[])
+    if m=='late' and r['leg']!='late':key='trade'
+    skipped_late=m=='late' and r['leg']!='late' and identifiers[name] in r.get('cashSkips',[])
+    if m=='late' and r['leg']=='late' and key not in r:continue
+    attempts[name]+=1
+    if r.get('commonId') and (m!='competition' or key=='control') and not name.startswith('minute|'):
+     signal=r['signal'+key[-1]] if m=='late' and r['leg']=='late' else r['commonId']
+     expected=None if skipped_late or (m=='competition' and model in r.get('cashSkips',[])) else (r.get(key) or {}).get('fill')
+     fingerprints[name][signal]=hashlib.sha256(json.dumps(
+        [r['start'],r['sec'],r['at'],r['leg'],r['side'],r['condition'],r.get('nex'),
+         r.get('payouts'),r.get('settledMs'),expected],sort_keys=True,separators=(',',':')).encode()).digest()
+    if skipped_late or (m=='competition' and skip_scene):continue
+    f=(r.get(key) or {}).get('fill')
+    if name in near_logs:
+     if f and r.get('payouts'):comparisons.append((name,r['start'],(r['start'],r['side'],r['leg'],r['sec'])))
+     elif f or not r.get(key):comparisons.append((name,r['start'],None))
+    if test and name==base and (r.get(key) or {}).get('reason')=='cash':
+     unfunded.append((name,r['start']+300))
+    if test and name==base and not r.get('payouts') and (f or not r.get(key) or r[key].get('resting')):
+     pending.append((name,r['start']))
+    if not f:continue
+    if (r.get(key) or {}).get('prints'):
+     trades.append((name,r,r[key]))
+    if 'payouts' not in r:
+     outstanding.append((name,f['cost']))
+    else:
+     changes.append((name,r['start'],r['payouts'][r['side']]/1e6*f['qty']-f['cost']))
+  return attempts,fingerprints,history,changes,outstanding,comparisons,unfunded,pending,trades
+
+ cursor=con.execute('select data from samples')
+ source=(m,db,tuple(variants.items()),START)
+ index=0
+ while batch:=cursor.fetchmany(256):
+  key=(source,index)
+  index+=1
+  if memo is None:
+   result=project(batch)
   else:
-   pairs=list(variants.items())
-   if test and (r['leg'] not in ('big','early') or r['sec']>=60):
-    pairs.append((filtered,variants[base]))
-  for name,key in pairs:
-   if m=='competition':
-    model=identifiers[name.split('|',1)[1]]
-    skip_scene=model+'/'+key in r.get('cashSkips',[])
-   if m=='late' and r['leg']!='late':key='trade'
-   skipped_late=m=='late' and r['leg']!='late' and identifiers[name] in r.get('cashSkips',[])
-   if m=='late' and r['leg']=='late' and key not in r:continue
-   accounts[name]['attempts']+=1
-   if r.get('commonId') and (m!='competition' or key=='control') and not name.startswith('minute|'):
-    signal=r['signal'+key[-1]] if m=='late' and r['leg']=='late' else r['commonId']
-    expected=None if skipped_late or (m=='competition' and model in r.get('cashSkips',[])) else (r.get(key) or {}).get('fill')
-    paired[name][signal]=hashlib.sha256(json.dumps(
-       [r['start'],r['sec'],r['at'],r['leg'],r['side'],r['condition'],r.get('nex'),
-        r.get('payouts'),r.get('settledMs'),expected],sort_keys=True,separators=(',',':')).encode()).digest()
-   if skipped_late or (m=='competition' and skip_scene):continue
-   f=(r.get(key) or {}).get('fill')
-   if name in near_logs and r['start']>=near_start:
-    log=near_logs[name]
-    if f and r.get('payouts'):log['fills'].append((r['start'],r['side'],r['leg'],r['sec']))
-    elif f or not r.get(key):log['pending']=min(log['pending'],r['start'])
-   if test and name==base and (r.get(key) or {}).get('reason')=='cash':
-    minute_unfunded.setdefault(name,set()).add(r['start']+300)
-   if test and name==base and not r.get('payouts') and (f or not r.get(key) or r[key].get('resting')):
-    minute_pending[name]=min(r['start'],minute_pending.get(name,r['start']))
-   if not f:continue
-   if r.get('at',0)>=first_obs and (r.get(key) or {}).get('prints'):
-    observations.append((name,r,r[key]))
-   if 'payouts' not in r:
-    accounts[name]['pending']+=1
-    accounts[name]['open']+=f['cost']
-    continue
-   a=groups[name][r['start']]
-   a[0]+=r['payouts'][r['side']]/1e6*f['qty']-f['cost']
+   result=memo.get(key,batch,project)
+  attempts,fingerprints,history,changes,outstanding,comparisons,unfunded,pending,trades=result
+  for name,n in attempts.items():accounts[name]['attempts']+=n
+  for name,values in fingerprints.items():paired[name].update(values)
+  for name,items in history.items():journals[name].extend(items)
+  for name,t,item in comparisons:
+   if t<near_start:continue
+   log=near_logs[name]
+   if item is not None:log['fills'].append(item)
+   else:log['pending']=min(log['pending'],t)
+  for name,t in unfunded:minute_unfunded.setdefault(name,set()).add(t)
+  for name,t in pending:minute_pending[name]=min(t,minute_pending.get(name,t))
+  for item in trades:
+   if item[1].get('at',0)>=first_obs:observations.append(item)
+  for name,cost in outstanding:
+   accounts[name]['pending']+=1
+   accounts[name]['open']+=cost
+  # Preserve row order, including rounding at the same market boundaries.
+  for name,t,value in changes:
+   a=groups[name][t]
+   a[0]+=value
    a[1]+=1
  for name,g in groups.items():
   accounts[name]['points']=[[t+300,round(p,7),n] for t,(p,n) in sorted(g.items())]
- if test:accounts['minute|'+base]=accounts[base]
+INDEPENDENT={'Replica','Replica Near','Replica Fast','Replica + Gravia','V3','V3 Fast','V3 + Gravia',
+             'five|A1 Fav','five|A1 Adaptive','five|S1 Late','legacy|Отмена по дисбалансу'}
+AB_IDS={prefix+suffix for prefix in ('rep','rf','rg','v3','vf','vg') for suffix in ('','20','rx15','rx20')} | {
+ 'vgNear','fav','fav150','fav240','adaptive','adaptive150','adaptive240','maker','safe','moment','tick','tickFair'}
+TRADER_IDS=set('mo rat egh shark grid gridT wex dust purple tms bone pre zer z46 turn split'.split())
+
+def execution_class(key,a):
+ if a.get('external'):return 'reference'
+ if key in INDEPENDENT:return 'paper'
+ if key.startswith('ab|') and a.get('id') in AB_IDS and a.get('delay') in (175,750):return 'paper'
+ if key.startswith('traders|') and a.get('id') in TRADER_IDS:return 'paper'
+ return 'comparison'
+
 def paired_snapshot():
  paired.clear()
  minute_pending.clear()
@@ -286,7 +340,7 @@ def main():
    ab['impact']=update(accounts,ab,events)
   except Exception as error:
    unavailable('markouts unavailable',error)
- retired=set(['control|Late Control', 'queue|Late Control', 'half|Late Control', 'thin|Late Control', 'slowHalf|Late Control', 'control|Late $5', 'queue|Late $5', 'half|Late $5', 'thin|Late $5', 'slowHalf|Late $5', 'control|Late $6', 'queue|Late $6', 'half|Late $6', 'thin|Late $6', 'slowHalf|Late $6', 'control|Late $5 + Gravia', 'queue|Late $5 + Gravia', 'half|Late $5 + Gravia', 'thin|Late $5 + Gravia', 'slowHalf|Late $5 + Gravia', 'control|Late $6 + Gravia', 'queue|Late $6 + Gravia', 'half|Late $6 + Gravia', 'thin|Late $6 + Gravia', 'slowHalf|Late $6 + Gravia', 'Late Control', 'Late $5', 'Late $6', 'Late $5 + Gravia', 'Late $6 + Gravia', 'Replica Down', 'Vega Paper', 'TWAP Confirmed', 'TWAP Retry', 'legacy|Maker · 46¢', 'legacy|Replica Strict', 'guard|Late Control · база', 'guard|Late Control · $50', 'guard|Late $5 · база', 'guard|Late $5 · $50', 'guard|Late $6 · база', 'guard|Late $6 · $50', 'guard|Late $5 + Gravia · база', 'guard|Late $5 + Gravia · $50', 'guard|Late $6 + Gravia · база', 'guard|Late $6 + Gravia · $50', 'guard|Replica Down · база', 'guard|Replica Down · $50', 'guard|Vega Paper · база', 'guard|Vega Paper · $50', 'guard|TWAP Confirmed · база', 'guard|TWAP Confirmed · $50', 'guard|TWAP Retry · база', 'guard|TWAP Retry · $50'])
+ retired=set(['Late Control', 'Late $5', 'Late $6', 'Late $5 + Gravia', 'Late $6 + Gravia', 'Replica Down', 'Vega Paper', 'TWAP Confirmed', 'TWAP Retry', 'legacy|Maker · 46¢', 'legacy|Replica Strict', 'guard|Late Control · база', 'guard|Late Control · $50', 'guard|Late $5 · база', 'guard|Late $5 · $50', 'guard|Late $6 · база', 'guard|Late $6 · $50', 'guard|Late $5 + Gravia · база', 'guard|Late $5 + Gravia · $50', 'guard|Late $6 + Gravia · база', 'guard|Late $6 + Gravia · $50', 'guard|Replica Down · база', 'guard|Replica Down · $50', 'guard|Vega Paper · база', 'guard|Vega Paper · $50', 'guard|TWAP Confirmed · база', 'guard|TWAP Confirmed · $50', 'guard|TWAP Retry · база', 'guard|TWAP Retry · $50'])
  # Retain exact balances and timestamps when an operator parks a forward test.
  from pathlib import Path
  parked=Path(__file__).with_name('paused.json')
@@ -304,11 +358,24 @@ def main():
     through=min(cutoff[k] for k in keys)//300*300
     meta.update(archived=True,through=through,waiting=[] if count==6 else False)
     if count==1:meta.update(ready=True,previous=False)
+ # Keep controls until all dependencies (including Strict) have been read.
+ # A journal replay can test a rule but cannot prove independent execution.
+ for key in list(accounts):
+  if key.startswith(('control|','minute|')):del accounts[key]
+  else:accounts[key]['executionClass']=execution_class(key,accounts[key])
  for key in retired:
   if key in accounts:accounts[key]['archived']=True
  with open('/var/lib/zerbit-competition/status.json') as f:
   entrySince=(json.load(f).get('entrySince') or 0)//1000
- print(json.dumps(dict(entrySince=entrySince,ab=ab,traders=traders,fastCombo=fastCombo,reactionLive=reactionLive,minute=minute,risk=risk,now=int(time.time()),accounts=accounts,focus=focus,five=five,near=near,legacyErrors=missing,shadowError=shadowError,reaction=reactionInfo,resumed=RESUMED,common=common),separators=(',',':'),allow_nan=False))
+ lag=None
+ try:
+  from lag_history import snapshot
+  value=snapshot()
+  json.dumps(value,allow_nan=False)
+  lag=value
+ except Exception as error:
+  unavailable('lag_history',error)
+ print(json.dumps(dict(lag=lag,entrySince=entrySince,ab=ab,traders=traders,fastCombo=fastCombo,reactionLive=reactionLive,minute=minute,risk=risk,now=int(time.time()),accounts=accounts,focus=focus,five=five,near=near,legacyErrors=missing,shadowError=shadowError,reaction=reactionInfo,resumed=RESUMED,common=common),separators=(',',':'),allow_nan=False))
 
 if __name__=='__main__':
  main()

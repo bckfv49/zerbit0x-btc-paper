@@ -297,7 +297,7 @@ details[open]>div+div{margin-top:4px}
 #strictStats>div,#riskInfo,#fiveStatus,#focusStatus{color:var(--dim)}
 #legacyAlert{color:var(--warn)}
 #minuteStatus{color:var(--second)}.go{color:var(--mint);gap:4px}
-#plot,#results{margin-top:16px;border:1px solid var(--edge);background:var(--panel);border-radius:16px;min-width:0}
+#plot,#lag,#results{margin-top:16px;border:1px solid var(--edge);background:var(--panel);border-radius:16px;min-width:0}
 #plot{scroll-margin:12px}
 #cards{display:grid;grid-template-columns:1.32fr 1fr .64fr 1fr 1.24fr;padding:20px var(--in);gap:0;min-width:0;align-items:stretch;border-bottom:1px solid var(--edge)}
 #cards article{display:flex;flex-direction:column;min-width:0;gap:8px;justify-content:center;padding:0 20px}
@@ -544,7 +544,7 @@ dialog::backdrop{background:#08090bc9}
  #focusInfo label{flex:1;min-width:0;display:grid;grid-template-columns:100%;gap:4px}
  #focusInfo label select{width:100%;min-width:0;padding-left:8px;font-size:12px}
  select{height:44px;max-width:100%;font-size:13px;font-weight:400;padding-left:12px}
- #plot,#results{margin-top:12px;border-radius:12px}
+ #plot,#lag,#results{margin-top:12px;border-radius:12px}
  #cards,#cards.minuteCards{padding:12px 0;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px 0}
  #cards article,#cards article:first-child,#cards article:last-child{padding:0 12px;justify-content:flex-start;gap:4px;align-items:stretch}
  #cards:not(.nearCards) article:nth-child(3){display:none}
@@ -650,7 +650,7 @@ dialog::backdrop{background:#08090bc9}
  header,.brandLine{height:56px;min-height:56px}
  main{padding-top:16px}
  #cards{padding-block:16px}
- #plot,#results{margin-top:12px}
+ #plot,#lag,#results{margin-top:12px}
  canvas{height:clamp(240px,34vh,280px)}
  .plotBar{padding-top:8px}
  #chartFoot{padding-block:8px}
@@ -761,6 +761,81 @@ button,select,nav a,summary,td,th{transition:background-color .14s var(--ease),c
  :is([data-view=positive],[data-view=archive]) #positiveCount{font-size:12px}
  :is([data-view=positive],[data-view=archive]) .modelLabel .marketTimes{line-height:14px}
 }
+#lag{font-size:12px;color:var(--second)}
+#lag summary{display:flex;align-items:center;width:100%;margin:0;gap:12px;min-height:44px;padding:0 var(--in);list-style:none}
+#lag summary::-webkit-details-marker{display:none}
+#lag summary .ico{margin-left:auto}
+#lag[open]>summary .ico,#lagJournal[open] .ico{transform:rotate(90deg)}
+#lag b{color:var(--fg)}
+#lagTitle{display:flex;gap:8px;align-items:center;font-size:15px;letter-spacing:-.25px}
+#lagTitle svg{color:var(--mint)}
+#lagStatus{color:var(--dim)}
+#lagStatus::before{content:'';display:inline-block;width:6px;height:6px;border-radius:50%;background:currentColor;vertical-align:2px;margin-right:6px}
+#lagStatus[data-tone=ok]{color:var(--mint)}
+#lagStatus[data-tone=warn],#lagJournal .warn{color:var(--warn)}
+#lagStatus[data-tone=bad]{color:var(--loss)}
+#lagTime,#lagRange,#lagJournal time{font:400 12px var(--mono);color:var(--dim)}
+#lagSource{color:var(--dim);margin-left:auto}
+#lagSource+#lagRange{margin-left:2px}
+#lagTime,#lagSource,#lagRange,#lagStatus{white-space:nowrap}
+#lagRange{margin-left:auto}
+#lag>summary .ico{margin-left:0}
+#lagLines,#lagStats{display:flex;align-items:center;gap:8px 24px;flex-wrap:wrap;padding:0 var(--in)}
+#lagLines span,#lagStats span{display:flex;align-items:center;gap:6px}
+#lagLines span::before{content:'';width:14px;height:2px;border-radius:2px;background:var(--ink)}
+#lagLines b,#lagStats b,#lagTip b,#lagEvents b{font:500 12px var(--mono);white-space:nowrap}
+#lagLines b,#lagTip b{color:var(--ink)}
+#lagPlot{position:relative;margin:6px 16px 0}
+#lagCanvas{height:138px;outline-offset:0}
+#lagScale{position:absolute;right:4px;bottom:-4px;width:60px;min-height:0;height:22px;padding:0;border-radius:5px;border:1px solid var(--hair);font-size:11px;color:var(--second)}
+#lagScale:hover,#lagScale:focus-visible{background:var(--hair);color:var(--fg)}
+.wide #lag{visibility:hidden}
+#lagEmpty{position:absolute;inset:0;display:grid;place-items:center;pointer-events:none;color:var(--dim)}
+#lagTip{position:absolute;top:0;padding:8px 12px;line-height:1.55;border-radius:10px;border:1px solid #3b3e45;background:#202226fa;color:var(--second);z-index:2;pointer-events:none;max-width:100%}
+#lagTip span{display:flex;justify-content:space-between;gap:8px}
+#lagHair{position:absolute;top:8px;bottom:24px;border-left:1px dashed #92969f;pointer-events:none}
+#lagStats{padding-block:6px 10px;color:var(--dim)}
+#lagJournal{border-top:1px solid var(--hair)}
+#lagJournal summary{min-height:40px}
+#lagRecent{white-space:nowrap;text-overflow:ellipsis;overflow:hidden;color:var(--dim);min-width:0}
+#lagJournal summary b{flex:none}
+#lagLog{padding:0 var(--in) 12px}
+#lagEvents{max-height:252px;overflow:auto;scrollbar-width:thin}
+#lagEvents article{display:grid;grid-template-columns:122px minmax(0,1.1fr) minmax(0,1fr);gap:4px 16px;align-items:baseline;padding:8px 0;border-top:1px solid var(--hair);line-height:1.65;overflow-wrap:anywhere}
+#lagEvents strong{color:var(--warn)}
+#lagLog p{color:var(--dim);padding-top:6px;line-height:1.6}
+#lagLog summary{padding:0;min-height:36px;color:var(--dim);justify-content:flex-start}
+#lagLog summary .ico{margin-left:0;transform:none}
+#lagLog details[open] .ico{transform:rotate(90deg)}
+@media(max-width:850px){
+ #lagLines,#lagStats{column-gap:14px}
+ #lagEvents article{grid-template-columns:122px minmax(0,1fr)}
+ #lagEvents article div:last-child{grid-column:1/-1}
+}
+@media(max-width:700px){
+ #lag{font-size:11px}
+ #lag summary{gap:8px;font-size:11px}
+ #lagTitle{font-size:14px}
+ #lagTime{font-size:11px;margin-left:auto}
+ #lagTime span,#lagSource{display:none}
+ #lagSource+#lagRange{margin-left:0}
+ #lagRange,#lagJournal time{font-size:11px}
+ #lagLines{display:grid;grid-template-columns:auto auto auto;gap:4px;justify-content:space-between}
+ #lagLines span{display:grid;gap:3px}
+ #lagLines span::before{display:none}
+ #lagLines b{display:flex;align-items:center;gap:5px}
+ #lagLines b::before{content:'';width:10px;height:2px;background:currentColor}
+ #lagStats{display:grid;grid-template-columns:auto auto;justify-content:space-between;gap:4px}
+ #lagStats span{justify-content:space-between;gap:10px}
+ #lagPlot{margin:6px 8px 0}
+ #lagCanvas{height:134px}
+ #lagJournal summary{min-height:44px}
+ #lagEvents article{display:block}
+ #lagEvents article div{margin-top:3px}
+ #lagTip b,#lagStats b,#lagEvents b{font-size:11px}
+}
+@media(max-width:388px){#lagTime{display:none}#lagSource+#lagRange{margin-left:auto}}
+@media(max-width:380px){#lagTitle svg{display:none}#lag summary{gap:5px}#lagTitle{font-size:13px}#lagLines{font-size:10px}#lagLines b{font-size:11px}}
 </style>
 </head>
 <body>
@@ -804,7 +879,7 @@ button,select,nav a,summary,td,th{transition:background-color .14s var(--ease),c
  <main id="main">
   <div id="toolbar">
    <div class="selector"><h1 id="pageTitle">Модели</h1><span id="positiveCount" role="status" hidden></span>
-   <select id="livePair" aria-label="Сравнить с оригиналом" hidden></select><select id="group" aria-label="Группа моделей"><option value="">Основные · 7</option><option value="ab|">A/B · 36</option><option value="traders|">Трейдеры · 16</option><option value="first|">Первый вход · 2 стратегии</option><option value="mix|">Replica Fast · фильтры</option><option value="reaction|">Реакция · расчёт</option><option value="price|">Цена сигнала · V3</option><option value="guard|">Защита · $50</option><option value="near|">Порог BTC · $25</option><option value="control|">Конкуренция · контроль</option><option value="queue|">Очередь · 100%</option><option value="half|">Объём · 50%</option><option value="thin|">Объём · 10%</option><option value="slowHalf|">Объём · 50% / 350 мс</option><option value="minute|">История · 60 с</option></select>
+   <select id="livePair" aria-label="Сравнить с оригиналом" hidden></select><select id="group" aria-label="Группа моделей"><option value="">Основные · 7</option><option value="ab|">A/B · 36</option><option value="traders|">Трейдеры · 16</option><option value="first|">Первый вход · 2 стратегии · расчёт</option><option value="mix|">Replica Fast · фильтры</option><option value="reaction|">Реакция · расчёт</option><option value="price|">Цена сигнала · V3 · расчёт</option><option value="guard|">Защита · $50 · расчёт</option><option value="near|">Порог BTC · $25 · расчёт</option></select>
    <select id="against" hidden aria-label="Добавить модель для сравнения"></select>
    <div id="nearMode" hidden><button id="vsZ" type="button">С zerbit0x</button><button id="vsBot" type="button">Два бота</button></div>
    </div>
@@ -871,6 +946,41 @@ button,select,nav a,summary,td,th{transition:background-color .14s var(--ease),c
     <details id="notes" hidden><summary id="summary">Как читать график</summary><div id="notice"></div></details>
    </div>
   </section>
+  <details id="lag" open hidden>
+   <summary>
+    <b id="lagTitle"><svg width="18" height="18" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M1 10h4l3-7 4 14 3-7h4"/></svg>Ловитель лагов</b>
+    <span id="lagStatus" role="status"></span><time id="lagTime"></time>
+    <span id="lagSource">BTC 5 мин</span><span id="lagRange"></span><svg class="ico" aria-hidden="true"><use href="#i-chevron"/></svg>
+   </summary>
+   <div id="lagLines">
+    <span style="--ink:#62dfbd">В боте · p90<b>—</b></span>
+    <span style="--ink:#86adfa">Polymarket → VPS · p90<b>—</b></span>
+    <span style="--ink:#efae72">Цикл · макс.<b>—</b></span>
+   </div>
+   <div id="lagPlot">
+    <canvas id="lagCanvas" tabindex="0" role="img" aria-label="Задержки в миллисекундах, время МСК. Стрелки вправо и влево выбирают интервал. Escape убирает подсказку."></canvas>
+    <button type="button" id="lagScale" hidden aria-label="Логарифмическая шкала задержки" aria-pressed="false"></button>
+    <span id="lagEmpty" hidden></span><i id="lagHair" hidden></i><div id="lagTip" role="status" hidden></div>
+   </div>
+   <div id="lagStats">
+    <span>CPU Pulse<b>—</b></span><span>Load 1 мин<b>—</b></span>
+    <span>Steal<b>—</b></span><span>Из будущего<b>—</b></span>
+   </div>
+   <details id="lagJournal">
+    <summary><b>Журнал всплесков · <span id="lagCount">0</span></b><span id="lagRecent"></span><svg class="ico" aria-hidden="true"><use href="#i-chevron"/></svg></summary>
+    <div id="lagLog">
+     <div id="lagEvents"></div><button id="lagMore" type="button" hidden>Показать ещё</button>
+     <p id="lagTruncated" hidden>Доступны только 500 последних событий за неделю. Более ранние всплески могут отсутствовать в этом списке.</p>
+     <p>Время по Москве. Пики от 1 с и интервалы без обновлений. Рядом — самые загруженные службы во время события. Совпадение по времени не доказывает причину.</p>
+     <details>
+      <summary>Как читать показатели<svg class="ico" aria-hidden="true"><use href="#i-chevron"/></svg></summary>
+      <p>Здесь показан основной канал BTC 5 мин, даже когда бот использует резервный. Считаем кадры с обновлениями стакана. В одном кадре для задержки берём самую раннюю метку, для проверки часов — самую позднюю. Над графиком — последний замер. Каждый замер охватывает около 10 секунд. p90 — в 90% случаев задержка не превышала это значение. Для данных старше 6 часов показаны максимумы p90 и нагрузки за интервал до 5 минут. Пики задержек в журнале относятся к исходным замерам. Если история короче выбранного периода, график начинается с первых замеров. Кнопка справа внизу меняет шкалу. «Лог.» сжимает крупные пики, чтобы было видно небольшие задержки. «Лин.» показывает равные интервалы в миллисекундах.</p>
+      <p>«В боте» — ожидание от приёма в Rust до обработки в JavaScript. «Polymarket → VPS» — разница между временем приёма в Rust и меткой биржи. Она может быть отрицательной при расхождении часов. «Из будущего» — доля сообщений с меткой позже начала обработки в JavaScript. При доле от 10% за последний интервал появится предупреждение «Сдвиг меток». «Цикл» — наибольшая пауза цикла обработки.</p>
+      <p>CPU Pulse — нагрузка служб Pulse. 100% соответствует одному ядру. Load показывает среднюю нагрузку на VPS за минуту, Steal — долю времени, когда процессор VPS был занят на стороне хоста.</p>
+     </details>
+    </div>
+   </details>
+  </details>
   <section id="results" aria-labelledby="resultsTitle">
    <div class="resultBar">
     <div class="resultTitle"><h3 id="resultsTitle">Результаты моделей</h3><span class="count" id="total"></span></div>
@@ -1088,7 +1198,7 @@ function experimentsList(met){
  const entries=Object.entries(data.accounts).filter(([k])=>!archived(k))
  const list=entries.filter(([k])=>k.startsWith('legacy|')).map(([k,a])=>[lab(k),a])
  const select=$('#against')
- const choices=entries.filter(([k,a])=>!k.startsWith('legacy|')&&(!k.startsWith('minute|')||k.endsWith(' · 60с'))&&!(met===2&&a.external))
+ const choices=entries.filter(([k,a])=>!k.startsWith('legacy|')&&!(met===2&&a.external))
  const signature=JSON.stringify(choices.map(([k])=>k))
  if(select.dataset.signature!==signature){
    select.replaceChildren(new Option('+ Сравнить с…',''))
@@ -1254,7 +1364,7 @@ const abOrigins={
  'Replica':'Replica','Replica Fast':'Replica Fast','Replica + Gravia':'Replica + Gravia',
  'V3':'V3','V3 Fast':'V3 Fast','V3 + Gravia':'V3 + Gravia',
  'A1 Fav':'five|A1 Fav','A1 Adaptive':'five|A1 Adaptive','Maker 46¢':'legacy|Maker · 46¢',
- 'Taker 155–255':'legacy|Taker · фильтр'
+ 'Taker 155–255':null
 }
 const abFamily=$('#abFamily')
 for(const k of Object.keys(abOrigins))abFamily.add(new Option(k,k))
@@ -1320,7 +1430,7 @@ const positiveGroups={
  thin:'Объём · 10%',slowHalf:'Объём · 50% / 350 мс'
 }
 function positiveAccounts(){
- return Object.entries(data.accounts).filter(([k,a])=>!a.external&&archived(k)===archiveView).map(([key,a])=>{
+ return Object.entries(data.accounts).filter(([k,a])=>!a.external&&archived(k)===archiveView&&(archiveView||a.executionClass==='paper')).map(([key,a])=>{
   const split=key.indexOf('|'),prefix=split<0?'main':key.slice(0,split)
   const group=positiveGroups[prefix]||prefix
   const model=(prefix==='mix'?'Replica Fast · ':'')+key.slice(split+1)
@@ -1351,7 +1461,7 @@ function renderOther(){
  if(mix&&fastMeta?.ready)end=fastMeta.through
  if(fiveTab)$('#fiveStatus').textContent=fiveStatus()
  const accounts=positiveView?positiveAccounts():ab?abList():traders?Object.entries(data.accounts).filter(([k])=>k.startsWith(g)):mix?fastRows(fastMeta):focusTab?focusRows():fiveTab?fiveList():experiments?experimentsList(met):activeReaction&&!data.reaction?[]:Object.entries(data.accounts).filter(([k])=>!archived(k)&&(g?k.startsWith(g)||data.accounts[k].external:!k.includes('|')))
- $('#forward').hidden=g!=='minute|'
+ $('#forward').hidden=true
  const together=ab?data.ab?.start:traders?data.traders?.common:data.common?.start
  $('#common').textContent=traders||ab?'Общий период':'С синхронизации'
  $('#common').hidden=positiveView||mix||focusTab||fiveTab||!together
@@ -1377,12 +1487,7 @@ function renderOther(){
  if(experiments){
   $('#strictStats').textContent=''
   $('#legacyAlert').hidden=!data.legacyErrors?.length&&!picks.some(k=>k!=='Replica Strict'&&data.accounts['legacy|'+k])
-  const checks=data.accounts['legacy|Taker · 750 мс']?.quoteChecks||[]
-  let old=0,measured=0,total=0
-  for(const [ts,o,n,c] of checks)if(ts>begin&&ts<=end){old+=o;measured+=n;total+=c}
-  const text=measured?' Taker · 750 мс. По '+old+' из '+measured+' проверенных исполнений стакан на момент расчёта был старше сигнала.':''
-  $('#legacyAlert').textContent+=text+(total>measured?' Без замера возраста цены — '+(total-measured)+'.':'')+
-    ' В старых тестах допускается возраст цены до 4,5 с. Прибыль может быть завышена.'
+  if(!$('#legacyAlert').hidden)$('#legacyAlert').textContent+=' Очередь оценивается по публичным сделкам. Исполнение лимитки не гарантировано.'
  }
  const invalid=begin>=end
  if(invalid)begin=end-1
@@ -1414,7 +1519,7 @@ function renderOther(){
  const shown=positiveView&&!archiveView?positiveOnly(accounts,start):accounts
  if(positiveView){
   $('#positiveCount').textContent=archiveView?shown.length+' в архиве':shown.length+' из '+accounts.length
-  $('#positiveCount').title=archiveView?'Включая сравнения по истории':'В плюсе за выбранный период · все разделы без внешних кошельков'
+  $('#positiveCount').title=archiveView?'Включая сравнения по истории':'В плюсе за выбранный период · только самостоятельные симуляции'
   $('#compare').textContent=(hours?date(begin)+' → '+date(end)+' МСК':'С запуска каждого варианта · '+date(end)+' МСК')+' · после комиссий по закрытым рынкам'
  }
  rows=shown.filter(([,a])=>met!==2||!a.external).map(([k,a])=>{
@@ -1505,15 +1610,15 @@ function renderOther(){
   'Виртуальное сравнение с '+(activeReaction?date(gate.start):firstStart?date(firstStart):'16.12, 11:30')+' МСК. По $4 114 на вариант. Те же сигналы без повторных попыток. '+shadowText[g]+
   (g==='guard|'||activeReaction||g==='first|'?'':' Вариант «+ $50» дополнительно ограничивает риск за скользящие 24 ч.')+'<br>'+
   (details.length?'С начала теста · '+details.join(' / ')+'<br>':''):''
- const sim=g==='minute|'||experiments&&lines.some(r=>!r.name.startsWith('Новые · ')&&r.name.endsWith(' · 60с'))?'Расчёт «60с» исключает крупные сигналы до 60-й секунды. Остальные исполнения те же, без повторного входа. Начало проверки на новых данных — 15.12, 19:20 МСК.<br>':''
+ const sim=!positiveView&&accounts.some(([,a])=>a.executionClass==='comparison')?'Есть расчёты по журналу. Они используют исполнения исходных моделей и не входят в отбор «В плюсе».<br>':''
  const sync=!positiveView&&!traders&&!ab&&data.common&&(hours===-3||g==='control|')?
    'Единый поток с '+date(data.common.start)+' МСК · 6 активных пар, ещё 5 в архиве. '+
    (data.common.waiting.length?'<em>Ожидаем сверки · '+data.common.waiting.join(', ')+'</em>':
      'В записях обычных моделей и контроля расхождений нет.')+
    ' У каждого счёта свой прежний баланс. Для сравнения смотрите прибыль с синхронизации.<br>':''
- const positiveNote=archiveView?'Эксперименты завершены 21 декабря. Здесь сохранены их результаты, балансы и расчёты по истории.<br>':positiveView?'В отбор попадают только варианты с прибылью за выбранное время. В расчёте нет публичных кошельков. В истории учитываются и периоды просадки.<br>':''
- const change=data.entrySince&&!positiveView&&!experiments&&!mTab&&!focusTab&&!fiveTab&&!ab&&!traders&&(!g||['control|','half|','thin|','queue|','slowHalf|'].includes(g))?'С '+date(data.entrySince)+' МСК у основных моделей действуют новые ограничения цены, объёма и риска. Предыдущие результаты сохранены.<br>':''
- $('#notice').innerHTML=positiveNote+change+balanceAlert+issues+sync+panel+sim+(warning.length?warning.join('<br>')+'<br>Разрыв линии показывает паузу. ':'')+'Ровная линия означает, что итог по закрытым рынкам не менялся.'
+ const positiveNote=archiveView?'Эксперименты завершены 21 декабря. Здесь сохранены их результаты, балансы и расчёты по истории.<br>':positiveView?'Показаны прибыльные виртуальные модели с собственной проверкой исполнения. Исключены копии, расчёты по журналу и сторонние кошельки. У моделей разные даты старта.<br>':''
+ const change=data.entrySince&&!positiveView&&!experiments&&!mTab&&!focusTab&&!fiveTab&&!ab&&!traders&&!g?'С '+date(data.entrySince)+' МСК у основных моделей действуют новые ограничения цены, объёма и риска. Раньше остаток заявки мог исполняться без проверки всей очереди. Старая история сохранена.<br>':''
+ $('#notice').innerHTML=positiveNote+sim+change+balanceAlert+issues+sync+panel+(warning.length?warning.join('<br>')+'<br>Разрыв линии показывает паузу. ':'')+'Ровная линия означает, что итог по закрытым рынкам не менялся.'
  if(mix){
   const m=data.accounts['mix|60 с + 10¢']
   const h=m.skips
@@ -1535,12 +1640,12 @@ function renderOther(){
    const lag=data.now-m.now/1000>45?'<em>Трейдеры · нет свежего статуса</em><br>':
     !m.connected?'<em>Трейдеры · ждём Binance</em><br>':
     data.now-m.oracle/1000>30?'<em>Трейдеры · задержка TWAP</em><br>':''
-   $('#notice').insertAdjacentHTML('afterbegin',missing+lag+(m.common?'Общий период начинается '+date(m.common)+' МСК. Прибыль и просадка сравниваются за выбранное время, баланс показан за всю историю.<br>':'')+'Реконструкции на виртуальных счетах. Задержка от 175 мс. Активным заявкам доступно до 50% объёма. Лимитки ждут сделок с учётом очереди.<br>Прибыль после комиссий по закрытым рынкам. Возвраты за лимитки исключены. В таблице заявка с частичным исполнением считается один раз. В деталях строки можно проверить сдвиг цены после лимиток. Рыночные условия и исходы проверяются отдельно. Для нескольких интервалов готовность означает, что доступен хотя бы один стакан.<br>')
+   $('#notice').insertAdjacentHTML('afterbegin',missing+lag+(m.common?'Общий период начинается '+date(m.common)+' МСК. Прибыль и просадка сравниваются за выбранное время, баланс показан за всю историю.<br>':'')+'Реконструкции на виртуальных счетах. Задержка от 175 мс. Активным заявкам доступно до 50% объёма. Лимитки ждут сделок с учётом очереди. С 22.12 для новых активных заявок требуется обновление стакана после сигнала. В SPLIT + SELL расходы на выпуск не учтены.<br>Прибыль после комиссий по закрытым рынкам. Возвраты за лимитки исключены. В таблице заявка с частичным исполнением считается один раз. В деталях строки можно проверить сдвиг цены после лимиток. Рыночные условия и исходы проверяются отдельно. Для нескольких интервалов готовность означает, что доступен хотя бы один стакан.<br>')
  }
  const lead=lines[0]||rows[0],v=lead.vals
  $('#cards').innerHTML=normalCards(activeLine()||lead,best)
 
- $('#feed').innerHTML=archiveView?'История до остановки · без новых входов':positiveView?'Учтены эксперименты и расчёты по истории. У моделей разные даты старта.':focusTab||fiveTab?'':experiments?'Нажмите на строку, чтобы добавить модель. Выберите её в легенде, чтобы увидеть показатели.':['Replica Fast','V3 Fast'].map(n=>{let a=data.accounts[n];return '<span>'+n+' · '+(data.now-a.time/1000>45?'нет связи':(a.lastReady&&data.now-a.lastReady>60?'стакан недоступен более минуты':a.ready?'стакан готов':'ожидание стакана')+' · '+(a.age??'—')+' мс · '+(a.source==='shared'?'общий поток':a.source==='direct'?'прямой поток':'подключение'))+'</span>'}).join('')
+ $('#feed').innerHTML=archiveView?'История до остановки · без новых входов':positiveView?'Только самостоятельные симуляции. Исполнение на бирже может отличаться.':focusTab||fiveTab?'':experiments?'Нажмите на строку, чтобы добавить модель. Выберите её в легенде, чтобы увидеть показатели.':['Replica Fast','V3 Fast'].map(n=>{let a=data.accounts[n];return '<span>'+n+' · '+(data.now-a.time/1000>45?'нет связи':(a.lastReady&&data.now-a.lastReady>60?'стакан недоступен более минуты':a.ready?'стакан готов':'ожидание стакана')+' · '+(a.age??'—')+' мс · '+(a.source==='shared'?'общий поток':a.source==='direct'?'прямой поток':'подключение'))+'</span>'}).join('')
  if(fiveTab)$('#feed').textContent=fiveFeed()
  if(focusTab)$('#feed').textContent=focusNotes()
  rows.sort((a,b)=>dir*(sort?a.vals[sort]-b.vals[sort]:a.name.localeCompare(b.name)))
@@ -1566,7 +1671,8 @@ function configurePairs(){
  liveChoice.value=selectedMinute
  $('#minuteNote').textContent=rxTab?
   'Три отдельных виртуальных счёта по 4 114 $. До начала рынка проверяем, где через 5 секунд после крупных входов V3 и V3 Fast находилась середина стакана относительно цены покупки с комиссией. У каждого из последних 24 пятиминутных рынков с данными одинаковый вес. Для покупки 50 долей нужна положительная средняя разница и минимум 10 рынков. Если решения нет, такой вход пропускается. Поздние покупки на 5 $ сохранены. Сигналы, стакан, комиссии и задержка 175 мс общие с оригиналами.':minuteRules
- $('#historyLink').firstChild.textContent=rxTab?'Расчётный тест ':'История теста '
+ $('#historyLink').hidden=!rxTab
+ $('#historyLink').firstChild.textContent='Расчётный тест '
  $('#pairState').hidden=!rxTab
  $('#pairState').textContent=''
 }
@@ -1993,6 +2099,7 @@ function render(){
  $('#tableHint').textContent=''
  if(mTab)renderMinute()
  else renderOther()
+ updateLag(data.lag)
  updateLegend()
  const warning=$('#notice').querySelectorAll('em')
  const notes=$('#notes')
@@ -2417,8 +2524,208 @@ document.fonts.ready.then(sizeChart)
 $('#group').onchange=()=>{abFamily.value='';$('#find').value='';$('.tablebox').scrollLeft=0;if(hours===-1){hours=0;$('#ranges .active').className='';$('#ranges [data-h="0"]').className='active'}rankAgain()}
 $('#reset').onclick=()=>{autoTop=false;focusName=overLine='';picks=nearTab?nearNames.slice(0,withZ?3:2):[];render()};$('#metric').onchange=()=>{if($('#metric').selectedIndex===2)picks=picks.filter(n=>!data?.accounts[n]?.external);render()}
 $('#ranges').onclick=e=>{if(e.target.dataset.h==null)return;hours=+e.target.dataset.h;if(autoTop)autoSelect();if(experiments&&hours===-4){extra.add('Replica');if(!autoTop)picks=['Replica Strict','Replica']}$('#ranges .active').className='';e.target.className='active';render()}
-$('#historyLink').onclick=()=>{$('#group').value=rxTab?'reaction|':'minute|'}
+$('#historyLink').onclick=()=>{$('#group').value='reaction|'}
 const liveClock=new Intl.DateTimeFormat('ru-RU',{timeZone:'Europe/Moscow',hour:'2-digit',minute:'2-digit',second:'2-digit'})
+const updateLag=(()=>{
+ const panel=$('#lag'),canvas=$('#lagCanvas'),g=canvas.getContext('2d')
+ const tip=$('#lagTip'),hair=$('#lagHair'),journal=$('#lagJournal'),log=$('#lagEvents')
+ const metrics=refs('#lagLines b'),stats=refs('#lagStats b')
+ const inks=metrics.map(b=>b.parentElement.style.getPropertyValue('--ink'))
+ const names=['В боте · p90','Polymarket → VPS · p90','Пауза цикла · макс.']
+ const reasons={local:'Внутри бота',exchange:'Polymarket → VPS',stall:'Пауза цикла',mixed:'Несколько задержек',gap:'Разрыв наблюдения'}
+ const finite=Number.isFinite,fmt=new Intl.NumberFormat('ru-RU',{maximumFractionDigits:2})
+ const val=(v,unit='')=>finite(v)?fmt.format(v)+unit:'—'
+ const ms=v=>val(v,' мс'),pct=v=>val(v,'%')
+ const stamp=t=>chartDay.format(t*1000)+' '+liveClock.format(t*1000)
+ let samples=[],events=[],latest,step,from,to,chart,selection=null,frameId=0,limit=20,cache,missing=false
+ const span=r=>r[9]>0?r[9]:step
+ const scaleButton=$('#lagScale')
+ let logChoice=null
+ scaleButton.onclick=()=>{logChoice=scaleButton.getAttribute('aria-pressed')!=='true';queue()}
+ function status(){
+  const el=$('#lagStatus')
+  const stale=latest&&Date.now()/1000-latest[0]>90
+  const peak=latest&&[1,2,3,10,11].some(k=>latest[k]>=1000)
+  const [tone,msg]=!latest?['','Нет данных']:stale?['warn','Устарело']:missing?['warn','Нет связи']:peak?['bad','Пик ≥ 1 с']:
+    !latest[8]||!finite(latest[1])||!finite(latest[2])?['warn','Нет потока']:latest[7]>=10?['warn','Сдвиг меток']:['ok','В норме']
+  if(el.textContent!==msg){el.dataset.tone=tone;el.textContent=msg}
+ }
+ function hide(){tip.hidden=hair.hidden=true;selection=null}
+ // Первый интервал, заканчивающийся в выбранную секунду или позже.
+ function locate(t){
+  let lo=0,hi=samples.length
+  while(lo<hi){const mid=(lo+hi)>>1;if(samples[mid][0]<t)lo=mid+1;else hi=mid}
+  return lo
+ }
+ function sample(t){
+  const r=samples[locate(t)]
+  return r&&t>r[0]-span(r)?r:null
+ }
+ function inspect(t){
+  if(!chart||t<from||t>to)return hide()
+  selection=t
+  const r=sample(t),x=chart.x(r?r[0]:t)
+  const readings=names.map((label,i)=>'<span style="--ink:'+inks[i]+'">'+label+'<b>'+ms(r?.[i+1])+'</b></span>').join('')
+  tip.innerHTML=r?'<span>'+stamp(r[0])+' МСК · '+val(span(r),' с')+'</span>'+readings+
+   '<span>Пики в боте / с биржи<b>'+val(r[10])+' / '+ms(r[11])+'</b></span>'+
+   '<span>CPU · Load · Steal<b>'+pct(r[4])+' · '+val(r[5])+' · '+pct(r[6])+'</b></span>'+
+   '<span>Сообщений · из будущего<b>'+val(r[8])+' · '+pct(r[7])+'</b></span>':
+   stamp(t)+' МСК<br>Нет замеров'
+  hair.hidden=tip.hidden=false
+  const w=tip.offsetWidth
+  hair.style.left=x+'px'
+  tip.style.left=Math.max(0,Math.min(chart.width-w,x+w+10<chart.width?x+10:x-w-10))+'px'
+ }
+ function drawLag(){
+  frameId=0
+  if(panel.hidden||!panel.open||document.hidden)return
+  const width=canvas.clientWidth,height=canvas.clientHeight,scale=Math.min(devicePixelRatio||1,3)
+  if(!width||!height)return
+  canvas.width=Math.round(width*scale);canvas.height=Math.round(height*scale)
+  g.setTransform(scale,0,0,scale,0,0)
+  const empty=$('#lagEmpty')
+  empty.hidden=!!samples.length
+  scaleButton.hidden=!samples.length
+  if(!samples.length){
+   chart=null;hide()
+   empty.textContent=latest?'Нет замеров за этот период':'Ждём первых замеров'
+   return
+  }
+  const compact=width<600,left=compact?4:8,right=width-(compact?72:88),top=10,bottom=height-24
+  const duration=to-from,x=t=>left+(right-left)*(t-from)/duration
+  let low=0,high=1
+  for(const r of samples)for(let k=1;k<=3;k++)if(finite(r[k])){low=Math.min(low,r[k]);high=Math.max(high,r[k])}
+  const logMode=logChoice??(Math.max(high,-low)>200)
+  scaleButton.setAttribute('aria-pressed',String(logMode))
+  scaleButton.textContent=logMode?'Лог.':'Лин.'
+  scaleButton.title=logMode?'Перейти на линейную шкалу':'Перейти на логарифмическую шкалу'
+  const transform=v=>logMode?Math.sign(v)*Math.log1p(Math.abs(v)):v
+  const dy=gridStep(high-low,3)
+  const floor=logMode?transform(low*1.1):Math.floor(low/dy)*dy
+  const ceil=logMode?transform(high*1.1):Math.ceil(high/dy)*dy
+  const y=v=>bottom-(transform(v)-floor)*(bottom-top)/(ceil-floor)
+  chart={width,left,right,x}
+  g.font=(compact?10:11)+monoCanvas;g.fillStyle='#989ba6';g.textBaseline='middle'
+  const labels=[]
+  function mark(v){
+   const py=Math.round(y(v))+.5
+   if(py<top||py>bottom+1||labels.some(a=>Math.abs(a-py)<14))return
+   labels.push(py)
+   stroke(g,left,py,right,py,v?'#2b2d31':'#37393e')
+   g.fillText(ms(v),right+8,py,width-right-10)
+  }
+  if(logMode){
+   mark(0)
+   for(const base of [1,3])for(let n=base;n<=Math.max(high,-low)*1.1;n*=10){mark(n);mark(-n)}
+  }else for(let i=0;i<=Math.round((ceil-floor)/dy);i++)mark(floor+dy*i)
+  g.textAlign='center'
+  const ticks=Math.max(2,Math.floor((right-left)/(compact?65:100)))
+  const dx=[1,5,10,30,60,120,300,600,900,1800,3600,7200,10800,14400,21600,43200,86400,172800,259200,604800].find(s=>s>=duration/ticks)||604800
+  let labelEdge=-Infinity
+  for(let t=Math.ceil((from+10800)/dx)*dx-10800;t<=to;t+=dx){
+   const px=Math.round(x(t))+.5
+   stroke(g,px,top,px,bottom,'#27292d')
+   const clock=dx>=86400||duration>86400&&(t+10800)%86400===0?chartDay:dx<60?liveClock:chartClock
+   const text=clock.format(t*1000),half=g.measureText(text).width/2
+   const center=Math.max(left+half,Math.min(right-half,px))
+   if(center-half>=labelEdge+5){g.fillText(text,center,height-9);labelEdge=center+half}
+  }
+  if(samples[0][0]-span(samples[0])>from+duration*.65){
+   g.fillStyle='#989ba6'
+   g.fillText('Замеры с '+(duration>86400?chartDay:chartClock).format(samples[0][0]*1000),left+(right-left)*.32,(top+bottom)/2,(right-left)*.58)
+  }
+  g.lineJoin=g.lineCap='round'
+  for(const k of [3,2,1]){
+   let prev
+   g.beginPath();g.strokeStyle=g.fillStyle=inks[k-1];g.lineWidth=1.5
+   for(const r of samples){
+    if(!finite(r[k])){prev=null;continue}
+    const px=x(r[0]),py=y(r[k])
+    if(!prev||r[0]-prev[0]>span(r)+Math.min(step,span(r))*.5){
+     g.moveTo(px,py);g.lineTo(px+.1,py)
+    }else g.lineTo(px,py)
+    prev=r
+   }
+   g.stroke()
+   if(prev){
+    g.beginPath();g.arc(x(prev[0]),y(prev[k]),2.6,0,2*Math.PI);g.fill()
+   }
+  }
+  if(selection!=null)inspect(selection)
+ }
+ function queue(){if(!frameId&&panel.open&&!panel.hidden)frameId=requestAnimationFrame(drawLag)}
+ function showLog(){
+  if(!panel.open||!journal.open)return
+  const html=events.slice(0,limit).map(([t,reason,local,poly,stall,top,cpu,load,steal,seconds])=>{
+   const r=cpu===undefined?sample(t):null
+   if(r&&span(r)<step*1.5)[cpu,load,steal]=r.slice(4,7)
+   const services=(top||[]).map(([name,cpu])=>safe(name)+' <b>'+pct(cpu)+'</b>').join(' · ')
+   return '<article><time>'+stamp(t)+'</time><div><strong>'+safe(reasons[reason]||'Всплеск')+'</strong>'+
+    '<br>Бот <b>'+ms(local)+'</b> · Биржа <b>'+ms(poly)+'</b> · Цикл <b>'+ms(stall)+'</b></div>'+
+    '<div>CPU Pulse <b>'+pct(cpu)+'</b> · Load <b>'+val(load)+'</b> · Steal <b>'+pct(steal)+'</b>'+
+    (seconds>step*1.5?' за '+val(seconds,' с'):'')+'<br>'+(services||'Нет данных по службам')+'</div></article>'
+  }).join('')||'<p>'+(samples.length?'В доступной части журнала событий за период нет.':'За выбранный период нет замеров.')+'</p>'
+  if(log.innerHTML!==html)log.innerHTML=html
+  $('#lagMore').hidden=events.length<=limit
+ }
+ $('#lagMore').onclick=()=>{limit+=20;showLog()}
+ journal.ontoggle=showLog
+ panel.ontoggle=()=>{hide();queue();showLog()}
+ new ResizeObserver(queue).observe(canvas)
+ document.fonts.ready.then(queue)
+ document.addEventListener('visibilitychange',()=>{status();queue()})
+ setInterval(status,5000)
+ canvas.onpointermove=canvas.onpointerdown=e=>{
+  if(!chart)return
+  const px=e.clientX-canvas.getBoundingClientRect().left
+  const f=Math.max(0,Math.min(1,(px-chart.left)/(chart.right-chart.left)))
+  inspect(from+f*(to-from))
+ }
+ canvas.onpointerleave=e=>{if(e.pointerType!=='touch')hide()}
+ canvas.onpointercancel=canvas.onblur=hide
+ document.addEventListener('pointerdown',e=>{if(e.target!==canvas&&selection!=null)hide()})
+ canvas.onkeydown=e=>{
+  if(e.key==='Escape')return hide()
+  if(!chart||!['ArrowLeft','ArrowRight','Home','End'].includes(e.key))return
+  e.preventDefault()
+  const last=samples.length-1,idx=selection==null?last:locate(selection)
+  const next=e.key==='Home'?0:e.key==='End'?last:idx+(e.key==='ArrowRight'?1:-1)
+  inspect(samples[Math.max(0,Math.min(last,next))][0])
+ }
+ return function updateLag(lag){
+  const valid=lag?.v===1&&Array.isArray(lag.rows)
+  missing=!valid||!lag.rows.length
+  if(!missing)cache=lag
+  if(missing&&cache)lag=cache
+  else if(!valid){
+   if(isSnapshot){panel.hidden=true;return}
+   lag={rows:[],spikes:[]}
+  }
+  panel.hidden=false
+  step=lag.step||10
+  latest=lag.rows.at(-1)
+  const now=Math.max(data?.now||0,latest?.[0]||0)||Date.now()/1000
+  const linked=hours!==0&&finite(begin)&&finite(end)&&end>begin&&!$('#chart').hidden
+  to=linked?end:now
+  from=Math.max(to-604800,linked?begin:to-(hours>0?hours:6)*3600)
+  const duration=to-from
+  $('#lagRange').textContent=duration>=86400&&duration%86400===0?val(duration/86400,' д'):duration>=3600?val(duration/3600,' ч'):val(Math.ceil(duration/60),' мин')
+  if(lag.rows.length)from=Math.max(from,Math.min(to-60,lag.rows[0][0]-span(lag.rows[0])))
+  samples=lag.rows.filter(r=>r[0]>from&&r[0]<=to)
+  events=(lag.spikes||[]).filter(e=>e[0]>from&&e[0]<=to).reverse()
+  const r=latest
+  metrics.forEach((b,i)=>b.textContent=ms(r?.[i+1]))
+  stats.forEach((b,i)=>b.textContent=i===1?val(r?.[5]):pct(r?.[4+i]))
+  $('#lagTime').innerHTML=r?'<span>'+chartDay.format(r[0]*1000)+' </span>'+liveClock.format(r[0]*1000)+'<span> МСК</span>':''
+  const limited=lag.truncated&&from<lag.spikes?.[0]?.[0]
+  $('#lagTruncated').hidden=!limited
+  $('#lagCount').textContent=limited&&events.length?events.length+'+':events.length
+  $('#lagCount').classList.toggle('warn',!!events.length)
+  const hit=events[0]
+  $('#lagRecent').textContent=hit?liveClock.format(hit[0]*1000)+' · '+(reasons[hit[1]]||'Пик')+(hit[1]==='gap'?'':' · '+ms(Math.max(...hit.slice(2,5).filter(finite)))):'Порог 1 с'
+  status();showLog();queue()
+ }
+})()
 let fetching=false,nextTimer=0
 async function poll(){
  if(isSnapshot||fetching)return

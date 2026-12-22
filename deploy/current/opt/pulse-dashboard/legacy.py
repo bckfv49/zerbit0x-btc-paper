@@ -2,6 +2,7 @@
 from collections import Counter, defaultdict
 from datetime import datetime
 import json
+import hashlib
 import math
 from pathlib import Path
 import sys
@@ -11,9 +12,7 @@ ROOT = Path('/var/lib')
 JOURNALS = {
     'article-shadow': 'Отмена по дисбалансу',
     'paper-filter-maker': 'Maker · 46¢',
-    'paper-filter-taker': 'Taker · фильтр',
-    # The zero-delay control continues outside Pulse.
-    'taker-latency-750': 'Taker · 750 мс',
+    # Historical takers have no reliable proof of a post-signal book.
 }
 PAIRED = {'lag750': 'Paired V2 · 750 мс'}
 def stamp(iso):
@@ -28,6 +27,29 @@ def check(condition):
     if not condition:
         raise ValueError('inconsistent ledger')
 
+# Per-process checkpoints of complete lines only. Never persist executable
+# cache files. Verify the entire old prefix before accepting an append.
+_prefix = {}
+
+
+def _continue_journal(f, path):
+    old = _prefix.get(path)
+    if old:
+        size, checksum, state = old
+        h = hashlib.sha256()
+        remaining = size
+        while remaining:
+            chunk = f.read(min(remaining, 1024*1024))
+            if not chunk:
+                break
+            h.update(chunk)
+            remaining -= len(chunk)
+        if not remaining and h.digest() == checksum:
+            return h, size, state
+        f.seek(0)
+    return hashlib.sha256(), 0, None
+
+
 def journal_points(path, wallet):
     pending = Counter()
     points, gaps = [], []
@@ -36,9 +58,20 @@ def journal_points(path, wallet):
     age_check = path.parent.name == 'zerbit-taker-latency-750'
     pending_delays, samples, ages = {}, {}, []
     with path.open('rb') as f:
+        h, size, saved = _continue_journal(f, path)
+        if saved is not None:
+            (pending, points, gaps, serial, realized, total, stopped, first,
+             pending_delays, samples, ages) = saved
+            # A concurrent write may require a retry. Keep the last validated
+            # checkpoint unmodified until the wallet reconciles.
+            pending, points, gaps = pending.copy(), points.copy(), gaps.copy()
+            pending_delays, ages = pending_delays.copy(), ages.copy()
+            samples = {k:v.copy() for k,v in samples.items()}
         for line in f:
             if not line.endswith(b'\n'):
                 break  # concurrent append, reconcile the committed prefix below
+            h.update(line)
+            size += len(line)
             if age_check and b'"type":"price_probe"' in line:
                 probe = json.loads(line)
                 if probe.get('disposition') == 'filled' and probe.get('variantDelayMs') == 750:
@@ -89,6 +122,10 @@ def journal_points(path, wallet):
     check(serial == wallet['serial'] and realized == wallet['realized'])
     check(total == wallet['fillCount'] and len(points) == wallet['marketsSettled'])
     check(set(pending) == {p['slug'] for p in wallet['positions'].values()})
+    if path in _prefix or len(_prefix) < 8:
+        _prefix[path] = (size, h.digest(), (
+            pending, points, gaps, serial, realized, total, stopped, first,
+            pending_delays, samples, ages))
     return dict(points=sorted(points), pending=sum(pending.values()), breaks=gaps, first=first, ages=ages)
 
 def read_single(path, state, memo):

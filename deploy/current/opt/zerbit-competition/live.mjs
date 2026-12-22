@@ -6,6 +6,7 @@ import {Settled,makeReplay} from './settled.mjs'
 import {signalId,isV3,Reserves,walletTrade} from './common.mjs'
 import {lags} from './shadow-rules.mjs'
 import {publish} from './public-feed.mjs';
+import {startLag} from './lag-catcher.mjs'
 const relay=process.env.RUNTIME_DIRECTORY==='/run/zerbit-competition'?publish():null;
 // Public data only. No signing, wallet access or order endpoints.
 import fs from 'node:fs';
@@ -32,6 +33,7 @@ let feeds=new MarketFeeds(feedOptions)
 const rotation=new BookRotation(feedOptions,fetchMarket)
 const dir=process.env.STATE_DIRECTORY;
 if(!dir)throw Error('Missing state directory');
+if(relay)relay.lagFrame=startLag(dir)
 const now=Date.now,windowAt=t=>Math.floor(t/300000)*300;
 function store(name,value){
   const file=dir+'/'+name+'.json';

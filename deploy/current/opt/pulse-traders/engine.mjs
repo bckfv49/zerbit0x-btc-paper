@@ -119,6 +119,9 @@ function activate(a,id,p,m,book,now,record){
    record(p,now,'rest',{id:o.id,ahead:o.ahead,at:now,seq:book.cursors[o.side].seq})
    dirty=true
   }else{
+   // The signal itself is not evidence that liquidity survived the delay.
+   // In particular a closing TWAP must never buy from the pre-close book.
+   if(!(b.t>o.placed&&b.rx>o.placed&&b.t<=now&&b.rx<=now)){drop('pre_signal_book');continue}
    const depth=[...(o.sell?b.BUY:b.SELL)].sort((u,v)=>o.sell?v[0]-u[0]:u[0]-v[0])
    const batch=[];let left=o.qty
    for(const [px,n] of depth){
@@ -128,7 +131,7 @@ function activate(a,id,p,m,book,now,record){
     if(q>0){batch.push([px,q]);left=round(left-q)}
    }
    if(!batch.length||(!o.sell&&sum(batch,r=>r[0]*r[1])<1-eps)){drop('thin');continue}
-   for(const [px,q] of batch)fill(a,id,p,o,now,px,q,record,{seq:book.cursors[o.side].seq})
+   for(const [px,q] of batch)fill(a,id,p,o,now,px,q,record,{seq:book.cursors[o.side].seq,bookTime:b.t,received:b.rx})
    if(o.left>eps)drop('unfilled')
    else p.orders=p.orders.filter(v=>v!==o)
    dirty=true
@@ -154,6 +157,9 @@ export function printFill(a,id,m,e,now,record){
   bookSide(o)===e.i&&bidPrice(o)+eps>=e.price).sort((a,b)=>bidPrice(b)-bidPrice(a)||a.id-b.id)
  for(const o of sorted){
   if(left<=eps)break
+  // A later trade through our limit cannot grant priority on an older print.
+  if(e.ms<o.lastPrintMs)continue
+  o.lastPrintMs=e.ms
   // At a worse price the trade has already swept our price level.
   if(e.price+eps<bidPrice(o))o.ahead=0
   const before=o.ahead,consume=Math.min(left,o.ahead)
