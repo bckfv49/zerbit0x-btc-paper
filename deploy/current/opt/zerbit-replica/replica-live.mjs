@@ -1,3 +1,4 @@
+import {asSell,freshPrint,queueAhead} from '../zerbit-competition/prints.mjs'
 import {settleMarkets,fatalSettlement} from '../zerbit-competition/settlement.mjs'
 import {remainder} from './nex-book.mjs';
 import {failure} from './nex-book.mjs';
@@ -54,9 +55,11 @@ function closeRest(reason){
 }
 function print(x,at){
  if(!resting||!book?.synced(at)||x.event_type!=='last_trade_price'||x.market!==resting.condition||+x.timestamp>at||at>resting.trade.until+1000)return;
- if(passive(resting.trade,x,meta.tokens[resting.side],seen)){
+ if(!freshPrint(book,x,at,resting.trade.epoch))return
+ const hit=asSell(x,meta.tokens,resting.side)
+ if(hit&&passive(resting.trade,hit,hit.asset_id,seen)){
    write(resting);dirty=true;
-   if(resting.trade.fill.qty>=50)closeRest('full');
+   if(resting.trade.fill?.qty>=50)closeRest('full');
  }
 }
 function decide({t},at,started){
@@ -85,7 +88,12 @@ function decide({t},at,started){
    else if(!big)Object.assign(tr,probe(later,order,rate,min));
    else{
      tr.fill=take(later,rate);tr.takerQty=tr.fill?.qty??0;
-     if(remainder(tr.takerQty,min)){resting=row;tr.resting=true;tr.until=stamp+3000}
+     if(remainder(tr.takerQty,min)){
+       tr.epoch=book.cursors[side]?.epoch
+       tr.ahead=tr.initialAhead=queueAhead(book,side,.46)
+       if(tr.epoch&&tr.ahead!=null){resting=row;tr.resting=true;tr.until=stamp+3000}
+       else tr.endReason='unverified_queue'
+     }
    }
    write(row);dirty=true;
   }
@@ -191,7 +199,7 @@ function tick(){
     if(!spot&&t>=binanceNext)connectSpot();
     if(spot&&t-(spotRx||binanceOpened)>10000)disconnectSpot('spot_stale');
     // A connected socket can still deliver obsolete quotes for seconds.
-    if (book?.staleSince && t - book.staleSince > 1500 && t >= nextResync && book.age(t) > maxAge) {
+    if (!releases.pending.size && book?.staleSince && t - book.staleSince > 1500 && t >= nextResync && book.age(t) > maxAge) {
       nextResync = t + 8000 + Math.floor(Math.random()*2000);
       disconnectBook('nex_backlog');
     }

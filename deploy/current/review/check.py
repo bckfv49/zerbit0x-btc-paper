@@ -44,13 +44,16 @@ tests.append(root / 'review' / 'tick-grid.mjs')
 tests.append(root / 'review' / 'tick-rotation.mjs')
 tests.append(root / 'review' / 'lag-test.mjs')
 tests.append(root / 'review' / 'execution-proof.mjs')
-if len(tests) != 38:
-    raise ValueError(f'Unexpected test inventory: {len(tests)+9}')
+for name in ('audit-prices.mjs','audit-depth.mjs','audit-feeds-prints.mjs','audit-feeds-proof.mjs'):
+    tests.append(root / 'review' / name)
+tests.append(root / 'review' / 'history-test.mjs')
+if len(tests) != 43:
+    raise ValueError(f'Unexpected test inventory: {len(tests)+10}')
 for test in tests:
     subprocess.run(['node', test.name], cwd=test.parent, check=True, timeout=30)
 subprocess.run([sys.executable, '-B', str(root / 'review' / 'legacy-test.py')], check=True, timeout=30)
 subprocess.run([sys.executable, '-B', str(root / 'review' / 'check-guard.py')], check=True, timeout=30)
 subprocess.run([sys.executable, '-B', str(root / 'review' / 'check-reaction.py')], check=True, timeout=30)
-for name in ('check-risk.py', 'check-selection.py', 'check-first.py', 'check-reader.py', 'check-lag.py', 'check-refresh.py'):
+for name in ('audit-ui.py', 'check-risk.py', 'check-selection.py', 'check-first.py', 'check-reader.py', 'check-lag.py', 'check-refresh.py'):
     subprocess.run([sys.executable, '-B', str(root / 'review' / name)], check=True, timeout=30)
-print(f'Verified {len(entries)} files and {len(tests)+9} test programs.')
+print(f'Verified {len(entries)} files and {len(tests)+10} test programs.')

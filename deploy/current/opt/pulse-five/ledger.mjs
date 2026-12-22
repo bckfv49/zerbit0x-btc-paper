@@ -112,6 +112,13 @@ export class Ledger{
   this.save(id,uid,{...r,reserve})
   return true
  }
+ depthHistory(model,start){
+  this.depthRows??=this.db.prepare("SELECT detail FROM trades WHERE model=? AND start=? ORDER BY at")
+  return this.depthRows.all(model,start).map(({detail})=>{
+   const {tr,side}=JSON.parse(detail)
+   return {model,start,side,ownDepth:tr?.ownDepth}
+  })
+ }
  complete(id,at,tr){
   const v=this.row.get(id,String(at))
   safe(v?.state==='sending'&&tr&&tr.at===at+delay&&(!tr.fill||tr.observedAt>=tr.at))

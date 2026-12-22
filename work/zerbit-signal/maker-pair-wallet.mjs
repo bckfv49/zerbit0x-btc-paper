@@ -1,7 +1,8 @@
+import {sweep} from './strategy.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
 import {gunzipSync} from 'node:zlib';
-import {ARCHIVE, START, SPLIT, END, loadOracle, loadSpot, inputMarket, pairAt} from './market-input.mjs';
+import {readMarkets,ARCHIVE, START, SPLIT, END, loadOracle, loadSpot, inputMarket, pairAt} from './market-input.mjs';
 
 const exactDay=END-86400;
 const walletFile='work/zerbit-history/normalized-5m.json';
@@ -20,7 +21,7 @@ function distribution(values){
 const all=JSON.parse(fs.readFileSync(walletFile)).filter(t=>t.window>=START&&t.window<END);
 const grouped=new Map();
 for(const t of all)(grouped.get(t.window)??grouped.set(t.window,[]).get(t.window)).push(t);
-const meta=new Map(JSON.parse(fs.readFileSync(path.join(ARCHIVE,'markets.json'))).map(m=>[m.start,m]));
+const meta=new Map(readMarkets().map(m=>[m.start,m]));
 const resolutions=new Map(JSON.parse(fs.readFileSync('work/zerbit-history/resolutions-current-regime.json')).map(m=>[m.condition_id,m]));
 const spot=loadSpot(START-86400,END),oracle=loadOracle();
 function spotAt(feed,ms){
@@ -149,10 +150,10 @@ for(const [id,from,to] of [['baseline',START,SPLIT],['week',SPLIT,END],['exactDa
         const feed=exact?oracle:spot,abs=start*1000+at;
         const fast=(spotAt(feed,abs)/spotAt(feed,abs-3000)-1)*10000*(s===0?1:-1);
         const [ask]=book[s][3][0];
-        const q=5/ask,fee=q*market.fee*ask*(1-ask);
-        const improve=Math.min(quantities[s]+q,quantities[1-s])-Math.min(...quantities)-5-fee;
+        const clip=sweep(book[s][3],{dollars:5,maxPrice:ask},market.fee);
+        const improve=clip&&Math.min(quantities[s]+clip.qty,quantities[1-s])-Math.min(...quantities)-clip.cost;
         return {impulse:Number.isFinite(fast)?fast>=1:null,cheaper:ask<=book[1-s][3][0][0],
-          stockLock:first?improve>=.15:null,belowComplement:ask<.54};
+          stockLock:first&&clip?improve>=.15:null,belowComplement:ask<.54};
       };
       const a=feat(here,caseTime),b=feat(candidate.book,candidate.at);
       for(const k of Object.keys(a)){

@@ -1,7 +1,7 @@
 import fs from 'node:fs'
 import {inflateSync,gunzipSync,createInflateRaw,createGunzip} from 'node:zlib'
 import assert from 'node:assert/strict'
-import {ARCHIVE,lastIndex} from './market-input.mjs'
+import {ARCHIVE,lastIndex,takerRate,firstAfter} from './market-input.mjs'
 export async function scan(stream,cb){
  let carry=''
  for await(const buf of stream){
@@ -25,7 +25,7 @@ export function unzip(file){
 export function parse(file){
  const b=inflateSync(fs.readFileSync(file))
  const size=b.readUInt32LE(0),snap=b.readUInt32LE(4),rows=b.readUInt32LE(8),head=12+size
- const [start,winner,settledMs,prints]=JSON.parse(b.subarray(12,head))
+ const [start,winner,settledMs]=JSON.parse(b.subarray(12,head))
  const cuts=[]
  let pos=head+22*rows
  for(let side=0;side<2;side++){
@@ -72,15 +72,20 @@ export function parse(file){
    assert.ok(t>=last)
    last=t
    const exec=from!==undefined
-   while(cursor<stop&&b.readInt32LE(cursor+(exec?0:4))<=t)read()
-   if(!ok||bid<=0||ask>=1000||bid>=ask||t-prev>500||t>=300000)return
    if(exec){
-    if(prev<from||rt>t+500)return
-    let j=cursor
-    while(j<stop&&b.readInt16LE(j+8)===0)j+=22
-    if(j>=stop||b.readInt32LE(j)<=t||b.readInt32LE(j+4)>t+500)return
-    levels.proof=b.readInt32LE(j+4)
+    // Separate cursor. Read the first exchange event at/after arrival and
+    // finish that timestamp as one batch. Never skip an invalid execution.
+    while(cursor<stop&&prev<t)read()
+    while(cursor<stop&&b.readInt32LE(cursor)===prev)read()
+    if(prev<t||prev<=from||prev>=300000||rt<prev||rt>t+500)return
+    levels.proof=rt
+    levels.snapshot=prev
+    levels.ahead=sides[1-side][side?540:460]
+   }else{
+    while(cursor<stop&&b.readInt32LE(cursor+4)<=t)read()
+    if(t-prev>500||prev>t)return
    }
+   if(!ok||bid<=0||ask>=1000||bid>=ask||t>=300000)return
    const a=[];let cnt=0,usd=0
    for(let p=side?1000-bid:ask;p<1000;p++){
     const q=sides[side][side?1000-p:p]
@@ -89,19 +94,20 @@ export function parse(file){
    return a
   }
  }
- return {start,winner,settledMs,prints,reader}
+ return {start,winner,settledMs,reader}
 }
 export async function december(){
  const sales=new Map(),base=ARCHIVE+'/dec09/'
  await scan(fs.createReadStream(base+'BTC-5m-last_trade_price-2026-12-09.jsonl.gz').pipe(createGunzip()),line=>{
   const r=JSON.parse(line),a=r.payload,s=+r.slug.split('-').at(-1)
-  if(a.side!=='SELL'|| !(+a.price<.46))return
+  if(!['SELL','BUY'].includes(a.side)||!(+a.price>0&&+a.price<1&&+a.size>0))return
+  if((a.side==='BUY'?Math.round((1-a.price)*1e6)/1e6:+a.price)>.46)return
   if(!sales.has(s))sales.set(s,[])
-  sales.get(s).push([r.event_ts_ms,r.asset_id,+a.price,+a.size])
+  sales.get(s).push([r.event_ts_ms,r.asset_id,+a.price,+a.size,a.side])
  })
  return s=>{
   const d=JSON.parse(gunzipSync(fs.readFileSync(base+'unthinned/'+s+'.gz'))),m=d.m
-  assert.ok(m.fee===.05&&m.feeExponent===1&&m.minShares===5)
+  assert.ok(m.start===s&&m.feeExponent===1&&m.minShares===5)
   function reader(exec){
    const b=d.book.map(q=>exec?q.map(([rx,bid,_,a,t])=>[t,bid,rx,a,t]).sort((a,b)=>a[0]-b[0]):q)
    const top=d.tops.map(q=>exec?q.map(([rx,bid,a,t])=>[t,bid,a,t]).sort((a,b)=>a[0]-b[0]):q)
@@ -109,23 +115,28 @@ export async function december(){
     const pair=[]
     let proof=0
     for(const i of [0,1]){
-     const q=b[i],k=lastIndex(q,t),row=q[k]
+     const q=b[i],row=exec?firstAfter(q,t):q[lastIndex(q,t)]
      if(!row||!(row[1]>0&&row[3]?.length&&row[1]<row[3][0][0])||t-row[4]>500)return
      if(exec){
-      if(row[4]<from||row[2]>t+500)return
-      const next=q[k+1]
-      if(!next||next[0]<=t||next[2]>t+500)return
-      proof=Math.max(proof,next[2],row[2])
-     }
-     const v=top[i][lastIndex(top[i],t)]
+      if(row[4]<=from)return
+      proof=Math.max(proof,row[2])
+     }else if(row[4]>t)return
+     const v=top[i][lastIndex(top[i],exec?row[4]:t)]
      if(v&&v[0]>row[0]&&v[3]>=row[4]&&(row[1]!==v[1]||row[3][0][0]!==v[2]))return
      pair.push(row)
     }
     for(const i of [0,1])if(Math.abs(pair[i][1]+pair[1-i][3][0][0]-1)>1e-7)return
-    if(exec)levels.proof=proof
+    if(exec){
+     levels.proof=proof
+     levels.snapshot=pair[side][4]
+     const bids=pair[1-side][3]
+     // Truncated depth may not reach 46c. In this case only a strict
+     // trade-through can prove a fill, never an at-price trade.
+     levels.ahead=bids.at(-1)[0]>=.54?(bids.find(([p])=>p===.54)?.[1]??0):null
+    }
     return pair[side][3]
    }
   }
-  return {...m,reader,prints:(sales.get(s)||[]).map(([t,id,p,q])=>[t,m.tokens.indexOf(id)===0?'yes':m.tokens.indexOf(id)===1?'no':'bad',p,q])}
+  return {...m,fee:takerRate(s),reader,prints:(sales.get(s)||[]).map(([t,id,p,q,side])=>[t,m.tokens.indexOf(id)===0?'yes':m.tokens.indexOf(id)===1?'no':'bad',p,q,side]).sort((a,b)=>a[0]-b[0])}
  }
 }

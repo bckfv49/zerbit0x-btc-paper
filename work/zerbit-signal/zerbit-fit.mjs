@@ -1,6 +1,7 @@
+import {sweep} from './strategy.mjs';
 import fs from 'node:fs';
 import {gunzipSync} from 'node:zlib';
-import {ARCHIVE,inputMarket,loadSpot,pairAt} from './market-input.mjs';
+import {ARCHIVE,inputMarket,loadSpot,pairAt,pairAfter,observedAt} from './market-input.mjs';
 const read=n=>JSON.parse(fs.readFileSync(ARCHIVE+'/'+n));
 const people=[...read('../zerbit-history/normalized-5m.json').filter(x=>x.window<1796860800),...read('wallet-dec12.json').rows];
 const groups=Object.groupBy(people.filter(x=>x.side==='BUY'),x=>x.window);
@@ -21,8 +22,10 @@ for(const m of meta){
   const t=s*1000+200,book=pairAt(d.book,t,exact?500:3250);
   if(!book)continue;
   const p=price(start+s-1),moves=[1,2,3,4,5,6,8,10].map(n=>p-price(start+s-1-n));
-  const q=pairAt(d.book,t+175,exact?500:3250);
-  events.push({s,moves,ask:book.map(r=>r[3][0][0]),execution:q?.map(r=>r[3][0][0])});
+  const q=pairAfter(d.book,t+175,exact?500:2500);
+  events.push({s,moves,ask:book.map(r=>r[3][0][0]),execution:q&&{at:Math.floor(observedAt(q)/1000),
+    big:q.map(r=>r[3][0][0]<=.46), // includes partial taker fills
+    small:q.map(r=>sweep(r[3],{dollars:5,maxPrice:.90},m.fee)?.qty>=m.minShares)}});
  }
  parts[start<1796774400?0:exact?1:2].push({events,big:big.slice(0,1),small,start});
 }
@@ -39,14 +42,9 @@ function score(set,kind,c){
    const j=move>0?0:1;
    if(e.ask[j]>c.cap+1e-8)continue;
    last=e.s;posts++;
-   let fill=e.s;
-   if(kind==='big'){
-     if(!(e.execution?.[j]<=.46)){
-       const later=m.events.slice(i+1,i+5).find(r=>r.s<=e.s+3&&r.ask[j]<=.46);
-       if(!later)break;
-       fill=later.s;
-     }
-   }else if(!(e.execution?.[j]<=.90))continue;
+   // Do not infer queue fills from a later low ask.
+   if(!e.execution?.[kind][j]){if(kind==='big')break;continue;}
+   const fill=e.execution.at;
    generated++;any=true;
    const dir=j===0?'Up':'Down';
    if(target.some(r=>r.outcome===dir))side++;
@@ -74,5 +72,5 @@ for(const kind of ['big','small']){
  model[kind]={c,train,dec9:score(parts[1],kind,c),dec10_11:score(parts[2],kind,c),runners:options.slice(1,4)};
  console.log(kind,c,train,model[kind].dec9,model[kind].dec10_11);
 }
-fs.writeFileSync(ARCHIVE+'/zerbit-fitted.json',JSON.stringify(model,null,2));
+fs.writeFileSync(ARCHIVE+'/zerbit-fit-exploratory.json',JSON.stringify(model,null,2));
 

@@ -1,3 +1,4 @@
+import {execute as executeDepth} from '../zerbit-competition/depth.mjs'
 import {applyTick} from '../zerbit-competition/tick-rules.mjs'
 // A/B runner. No wallet, signer, API keys, order endpoint or access to the original ledgers.
 import fs from 'node:fs'
@@ -67,7 +68,7 @@ function drive(isFast,closes,t,at){
  if(start!==entered||start<config.start||startAt(at)!==start||!c?.m)return
  const sec=t/1000-start,ss=signals(sec,closes)
  if(!ss.rep.length&&!ss.v3.length)return
- if(!c.usable(at))return
+ if(!c.usable(at)){inc(counts,'no_fresh_book');return}
  const b=c.book,m=c.m
  const cache=[]
  const levels=side=>cache[side]??=b.levels(side,at)
@@ -98,8 +99,8 @@ const url='wss://ws-subscriptions-clob.polymarket.com/ws/market'
 class Channel{
  constructor(start){
   this.start=start;this.end=(start+300)*1000
-  this.gate=new MarketGate();this.rel=new Releases(this.gate)
-  this.next=0;this.seen=new Set()
+  this.gate=new MarketGate();this.rel=new Releases(this.gate,{wait:5000})
+  this.next=0
  }
  async lookup(){
   this.loading=true
@@ -153,7 +154,8 @@ class Channel{
   if(!o)return hold(a,'cash')
   if(a.safe)this.protected=o
   this.rel.add(this.book,o.side,at,a.delay,false,v=>{
-   mature(ledger,o,v,this.m)
+   mature(ledger,o,v,this.m,executeDepth)
+   if(v.reason)hold(a,v.reason)
    if(!v.reason){lag.push(v.observedAt-at);if(lag.length>500)lag.shift()}
   })
  }
@@ -183,12 +185,10 @@ class Channel{
     if(v.event_type==='tick_size_change'||b.snapshots>before){
      try{if(applyTick(m,v,t,this.gate))inc(counts,'ticks')}catch{return this.disconnect('step')}
     }
-    if(v.event_type!=='last_trade_price'||t>=this.end||!this.usable(t)||v.side!=='SELL')continue
-    const id=[v.transaction_hash,v.asset_id,v.timestamp,v.price,v.size].join(':')
-    if(this.seen.has(id))continue
-    this.seen.add(id);if(this.seen.size>5000)this.seen.delete(this.seen.values().next().value)
+    if(v.event_type!=='last_trade_price'||t>=this.end||!this.usable(t))continue
     this.protect(t)
     for(const o of ledger.open)if(o.live&&o.market===this.start){
+     if(o.epoch!==b.cursors[o.side].epoch){ledger.end(o,'epoch_reset');continue}
      const level=b.books[o.side]
      sellPrint(ledger,o,v,t,(level.ask+level.bid)/2)
     }
@@ -208,7 +208,12 @@ class Channel{
   for(const o of ledger.open)if(o.market===this.start)expire(ledger,o,t-500)
   this.protect(t)
   if(!this.usable(t)){
-   if(b.blocked||this.gate.blocked(t)||b.last&&t-b.last>1400)this.clear('quarantine',t)
+   if(b.blocked||this.gate.blocked(t))this.clear('quarantine',t)
+   else if(b.last&&t-b.last>1400){
+    // A silent socket cannot support a live queue. Pending takers may
+    // still receive a contiguous venue-time proof within the deadline.
+    for(const o of ledger.open)if(o.market===this.start&&o.live)ledger.end(o,'quarantine')
+   }
    return
   }
   const sec=t/1000-this.start

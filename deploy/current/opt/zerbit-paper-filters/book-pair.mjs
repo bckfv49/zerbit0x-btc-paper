@@ -6,7 +6,8 @@ import {upgradeBooks} from '../pulse-book/engine.mjs'
 const ActiveBooks=upgradeBooks(Books)
 
 export function startPair(m){
-  m.depth=new ActiveBooks(m,4500,m.start*1000-300000)
+  m.depth=new ActiveBooks(m,500,m.start*1000-300000)
+  m.rest=m.recent=null
   const d=m.depth
   m.books=[0,1].map(i=>({ready:false,
     get bids(){return d.books[i]?.BUY},
@@ -16,6 +17,7 @@ export function startPair(m){
 }
 export function invalidate(m){
   m.awaitPair=true
+  m.rest=m.recent=null
   for(const b of m.books)b.ready=false
 }
 export function applyDepth(m,o,t){
@@ -42,15 +44,28 @@ function sync(m,d,t,prior){
     const current=d.books[i],out=m.books[i]
     out.ready=ok
     if(!current)continue
+    const cursor=d.cursors[i]
+    // Snapshot replacement can otherwise reset an epoch or hide a gap
+    // without going through the sequential delta checks.
+    const fault=current.t>t||current.t<out.event||current.rx<out.recv?'bad_time':
+      out.epoch&&out.epoch!==cursor?.epoch?'nex_epoch':
+      out.epoch&&cursor.seq>out.seq+1&&d.snapshots>prior?'nex_gap':null
+    if(fault){
+      d.failed=true;d.broken++;invalidate(m)
+      throw Error(fault)
+    }
+    out.epoch=cursor?.epoch
+    out.seq=cursor?.seq
     out.event=current.t
     out.recv=current.rx
     out.bid=current.bid
     out.ask=current.ask
   }
   if(ok)m.awaitPair=false
-  else if(d.blocked||d.failed)m.awaitPair=true
+  else if(d.blocked||d.failed)invalidate(m)
   return d.snapshots-prior
 }
 export function canQuote(m,at){
-  return !m.awaitPair&&m.books.every(b=>b.ready&&at>=b.event&&at-b.recv<=3250&&at-b.event<=4500&&b.bid<b.ask&&b.asks.size>0)
+  return !m.awaitPair&&!!m.depth?.ready(at)&&m.books.every(b=>b.ready&&
+    at>=b.event&&at>=b.recv&&at-b.recv<=500&&at-b.event<=500&&b.bid<b.ask&&b.asks.size>0)
 }

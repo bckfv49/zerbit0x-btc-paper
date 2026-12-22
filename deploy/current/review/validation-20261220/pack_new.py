@@ -21,12 +21,6 @@ def day(dd):
   if r['winning_outcome'] in ('yes','no') and r['resolved_received_at']:
    k=int(r['start_time'].timestamp())
    res[k]=[int(r['winning_outcome']=='no'),int((r['resolved_received_at']-r['resolved_received_at'].replace(year=1970,month=1,day=1,hour=0,minute=0,second=0,microsecond=0)).total_seconds()*1000)]
- trades={}
- for b in pq.ParquetFile(A/(prefix+'-trades.parquet')).iter_batches(batch_size=50000):
-  b=b.filter(pc.and_(pc.equal(b.column(7),'SELL'),pc.less(b.column(5),.46)))
-  for r in b.to_pylist():
-   k=int(r['market_slug'].split('-')[-1])
-   trades.setdefault(k,[]).append([int((r['timestamp']-r['timestamp'].replace(year=1970,month=1,day=1,hour=0,minute=0,second=0,microsecond=0)).total_seconds()*1000),r['outcome'],r['price'],r['size']])
  seen=set();count=0
  out=Path(os.environ.get('PULSE_REPLAY_OUTPUT',Path(__file__).resolve().parent/'results'))/('dense-'+dd)
  out.mkdir(exist_ok=True,parents=True)
@@ -57,7 +51,7 @@ def day(dd):
   rec=rec[keep]
   if len(rec)==0:continue
   if np.any(np.diff(rec['rx'])<0):rec=rec[np.argsort(rec['rx'],kind='stable')]
-  meta=json.dumps([k,*res[k],trades.get(k,[])],separators=(',',':')).encode()
+  meta=json.dumps([k,*res[k]],separators=(',',':')).encode()
   buf=[struct.pack('<III',len(meta),len(b),len(rec)),meta,rec.tobytes()]
   for side in ('ask','bid'):
    a=b[side+'_prices'].chunk(0);v=b[side+'_sizes'].chunk(0)

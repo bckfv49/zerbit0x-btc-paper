@@ -26,6 +26,10 @@ if __name__=='__main__':
  actual=compare(days,'days')
  valid=rows(['08-14']);stress=rows(HIDDEN[:-1])
  actual+=compare(valid,'extra60')+compare(stress,'stress30')+compare(valid+days,'all60')
+ if not legacy:
+  assert len(actual)==96 and actual==json.loads((P/'audited-risk.json').read_bytes())
+  print('Verified 96 corrected comparisons, excluding the private development journal.')
+  sys.exit()
  with (P/'risk.csv').open(encoding='utf-8-sig',newline='')as f:
   expected=[r for r in list(csv.reader(f,delimiter=';'))[1:] if r[0]!='dev']
  assert len(expected)==len(actual)==96

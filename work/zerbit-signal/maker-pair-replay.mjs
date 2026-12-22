@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import {gunzipSync} from 'node:zlib';
 import assert from 'node:assert/strict';
-import {ARCHIVE, START, SPLIT, END, loadOracle, loadSpot, inputMarket, pairAt, lastIndex} from './market-input.mjs';
+import {readMarkets,pairAfter,observedAt,ARCHIVE, START, SPLIT, END, loadOracle, loadSpot, inputMarket, pairAt, lastIndex} from './market-input.mjs';
 import {bankroll, reader, sweep} from './strategy.mjs';
 
 const exactDay=END-86400;
@@ -16,7 +16,7 @@ const exactOnly=phase==='exact'||phase==='exactCross';
 const spotFeed=exactOnly?null:loadSpot(from-86400,to);
 const oracleFeed=exactOnly||phase==='combined'?loadOracle():null;
 const readSpot=spotFeed?reader(spotFeed):null,readOracle=oracleFeed?reader(oracleFeed):null;
-const allMarkets=JSON.parse(fs.readFileSync(path.join(ARCHIVE,'markets.json'))).filter(m=>m.start>=from&&m.start<to);
+const allMarkets=readMarkets().filter(m=>m.start>=from&&m.start<to);
 const byStart=new Map();
 for(const row of JSON.parse(fs.readFileSync('work/zerbit-history/normalized-5m.json'))){
   if(row.window<from||row.window>=to||row.side!=='BUY')continue;
@@ -104,7 +104,7 @@ for(const m of allMarkets){
 
   for(const run of runs){
     const v=run.variant,lag=v.delayMs??750;
-    let order=null,firstMaker=null,firstAdd=null,adds=0,lastAttempt=-Infinity,lastAdd=-Infinity;
+    let order=null,firstMaker=null,firstAdd=null,adds=0,lastAttempt=-Infinity,lastAdd=-Infinity,pendingUntil=0;
     const position=[0,0];
     const record=(event,type,t)=>run.events.push({...event,type,t:base+t,start:m.start});
 
@@ -134,19 +134,20 @@ for(const m of allMarkets){
     for(let sec=0;sec<=290;sec++){
       const time=sec*1000,book=timeline[sec];
       processMaker(time);
-      if(!book)continue;
+      if(!book||time<pendingUntil)continue;
       if(v.post!=='none'&&!order&&sec>=(v.postStart??0)&&sec<=90){
         const asks=book.map(x=>x[3][0][0]);
         const cheaper=asks[0]===asks[1]?null:asks[0]<asks[1]?0:1;
         const f=early[sec],sign=cheaper===0?1:-1;
         const bounce=f&&f.moveBps*sign<0&&f.m15*sign>=.5;
         if(cheaper!=null&&asks[cheaper]>makerPrice&&(v.post==='any'||asks[cheaper]<=.52)&&(v.post!=='bounce'||bounce)){
-          const arrival=time+lag,next=pairAt(data.book,arrival);
+          const arrival=time+lag,next=pairAfter(data.book,arrival);
+          pendingUntil=next?observedAt(next):arrival+2500;
           if(next&&next[cheaper][3][0][0]>makerPrice){
             const rows=fillModel==='tape'?data.prints[cheaper]:data.book[cheaper];
-            order={side:cheaper,t:arrival,until:Math.min(arrival+120000,180000),remaining:makerSize,rows,
-              index:lastIndex(rows,arrival)+1,closed:false};
-            record({side:cheaper,reserve:makerSize*makerPrice},'post',arrival);
+            order={side:cheaper,t:pendingUntil,until:Math.min(arrival+120000,180000),remaining:makerSize,rows,
+              index:lastIndex(rows,pendingUntil)+1,closed:false};
+            record({side:cheaper,reserve:makerSize*makerPrice},'post',pendingUntil);
           }
         }
       }
@@ -155,15 +156,15 @@ for(const m of allMarkets){
       if(!intent)continue;
       lastAttempt=sec;
       const arrival=time+lag;
-      // Wait until the scheduled arrival before estimating execution. Use past market data only.
-      processMaker(arrival);
-      const next=pairAt(data.book,arrival),q=next&&sweep(next[intent.side][3],intent,m.fee);
-      if(!q||q.qty+1e-8<m.minShares||(v.add==='lock'&&orderSize(position,intent.side,q)<.15)){
+      const next=pairAfter(data.book,arrival),q=next&&sweep(next[intent.side][3],intent,m.fee);
+      pendingUntil=next?observedAt(next):arrival+2500;
+      processMaker(pendingUntil);
+      if(!q||q.qty+1e-8<m.minShares){
         run.unfilledAdds++;continue;
       }
-      record({side:intent.side,...q,kind:'add',requiresMaker:v.gate||v.add!=='momentum'},'fill',arrival);
+      record({side:intent.side,...q,kind:'add',requiresMaker:v.gate||v.add!=='momentum'},'fill',pendingUntil);
       position[intent.side]+=q.qty;
-      firstAdd??={side:intent.side,t:arrival};
+      firstAdd??={side:intent.side,t:pendingUntil};
       if(firstMaker&&firstMaker.side!==intent.side)run.addedOpposite++;
       adds++;lastAdd=sec;
     }

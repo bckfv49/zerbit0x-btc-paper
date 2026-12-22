@@ -4,14 +4,15 @@ import {signal,take} from './late-paper/replica-rules.mjs'
 import {probe} from './late-paper/paired-core.mjs'
 import {features} from './late-paper/shadow-oracle.mjs'
 import {pick,lateFill} from './late-paper/late-rules.mjs'
-import {inputMarket,lastIndex} from './zerbit-signal/market-input.mjs'
+import {inputMarket,lastIndex,readMarkets,pairAfter,observedAt} from './zerbit-signal/market-input.mjs'
 const read=f=>JSON.parse(fs.readFileSync('work/'+f+'.json')),spot=new Map([...read('zerbit-signal/spot/dec12-check').closes,...read('zerbit-signal/spot/late-extra').closes])
 const oracle=new Map(),lag=Number(process.argv[2]??175)
+if(!(Number.isFinite(lag)&&lag>0))throw Error('Require positive delay in ms');
 for(let start of [1796940000,1797026400])for(let l of gunzipSync(fs.readFileSync('work/late-'+start+'.gz')).toString().trim().split('\n').slice(1)){
  let x=l.split(','),t=1000*x[0],rx=1000*(+x[8]+1)
  if(+x[1]>0&&rx>=t)oracle.set(t,{p:+x[1],rx})
 }
-let markets=read('zerbit-signal/markets').filter(x=>x.start>=1796947200&&x.start<1797108300),raw=read('latecheck'),base=[],late=[],live=[],wallet=[],seen=new Set(),logs=[],times=[]
+let markets=readMarkets().filter(x=>x.start>=1796947200&&x.start<1797108300),raw=read('latecheck'),base=[],late=[],live=[],wallet=[],seen=new Set(),logs=[],times=[]
 const kind=(q,v)=>Math.abs(q-50)<.00001?'big':Math.abs(v-5)<.01?'5':Math.abs(v-6)<.01?'6':'big'
 for(let M of markets){
  let w=M.start,b=inputMarket(M)?.book
@@ -32,8 +33,8 @@ for(let M of markets){
    if(!a)continue
    let s=a.side,stream=b[s],r=stream[lastIndex(stream,ms)]
    if(!r?.[3]?.length||ms-r[0]>2000||r[1]>=r[3][0][0])continue
-   let u=stream[lastIndex(stream,ms+lag-1)+1],later=u&&u[0]<300000&&u[0]-ms-lag<=1500&&u[3].length&&u[1]<u[3][0][0]?u[3]:null
-   function make(f,k){return {w,t:w+Math.floor(u[0]/1000),s,k,pnl:(M.winner===s?f.qty:0)-f.cost,p:f.price,c:f.cost,q:f.qty,lag:u[0]-ms}}
+   const pair=pairAfter(b,ms+lag,1500),later=pair?.[s][3],fillMs=pair&&observedAt(pair)
+   function make(f,k){return {w,t:w+Math.floor(fillMs/1000),s,k,pnl:(M.winner===s?f.qty:0)-f.cost,p:f.price,c:f.cost,q:f.qty,lag:fillMs-ms}}
    if(leg==='late'){
     if(used.includes(s)||!lateFill(r[3],5,M.fee,M.minShares).fill)continue
     done=true

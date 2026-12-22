@@ -107,6 +107,12 @@ try{
       const w=read('wallet')
       assert.equal(w.cash+Object.values(w.positions).reduce((s,p)=>s+p.cost,0),4114000000)
       const events=fs.readFileSync(path.join(process.env.STATE_DIRECTORY,'journal.jsonl'),'utf8').trim().split('\n').map(s=>JSON.parse(s))
+      if(stale){
+        const rejected=events.filter(e=>e.type==='entry_skip'&&e.reason==='signal_age')
+        assert.equal(rejected.length,1)
+        assert(rejected[0].bookAgeMs>=700)
+        assert(!events.some(e=>e.type==='virtual_attempt'))
+      }
       const q=events.find(e=>e.type==='fill')
       if(q&&kind!=='0')assert(q.timing.decisionToEvaluationMs>=750)
       if(kind==='0')assert.equal(q.timing.decisionToEvaluationMs,0)

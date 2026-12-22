@@ -1,3 +1,4 @@
+import {queueOrigin,postQueue,makerPrint} from '../zerbit-competition/prints.mjs'
 import {counters} from '../pulse-book/engine.mjs'
 import {startPair,invalidate,applyDepth,rawDepth,canQuote} from './book-pair.mjs';
 import fs from 'node:fs';
@@ -164,17 +165,15 @@ function quote(m,allowRest=true){
   if(bookSocket?.readyState===WebSocket.OPEN&&canQuote(m,at)) {
     return {book:m.books.map(view),source:'Polymarket CLOB market WebSocket',eventTimes:m.books.map(b=>b.event),receivedTimes:m.books.map(b=>b.recv)};
   }
-  if(allowRest&&restData?.start===m.start&&at-restData.at<2500&&restData.book.every(b=>at>=b[0]&&at-b[0]<=4500))return restData;
+  if(allowRest&&restData?.start===m.start&&at>=restData.at&&at-restData.at<=500&&restData.book.every(b=>at>=b[0]&&at-b[0]<=500))return restData;
   return null;
 }
 function onTrade(m,o,t){
   const rest=m.rest;
-  if(!rest||m.tokens[rest.side]!==o.asset_id||o.side!=='SELL'||+o.price>=rest.price||+o.price<=0)return;
-  if(+o.timestamp<rest.liveAt||t>=rest.until||t-+o.timestamp>3500||now()>=wallet.endsAt||!quote(m,false))return;
-  const k=`${o.transaction_hash}|${o.timestamp}|${o.asset_id}|${o.price}|${o.size}`;
-  if(rest.trades.has(k))return;
-  rest.trades.add(k);
-  const qty=Math.min(rest.remaining,+o.size),cost=rest.price*qty;
+  if(!rest||now()>=wallet.endsAt||!quote(m,false))return;
+  const hit=makerPrint(rest,m.depth,o,t);
+  if(!hit?.n)return;
+  const qty=hit.n,cost=rest.price*qty;
   const timing=filtered?{exchangeEventAt:utc(+o.timestamp),receivedAt:utc(t),exchangeToVpsMs:t-+o.timestamp,
     postToPrintMs:t-rest.liveAt,decisionToFillMs:t-rest.decision}:undefined;
   if(timing&&qty>0){addLatency(wallet.latency,'makerPostToPrint',timing.postToPrintMs);addLatency(wallet.latency,'makerTradePrintToVps',timing.exchangeToVpsMs);}
@@ -316,28 +315,41 @@ function observeFilteredMarket(m,t){
   return leg==='maker'?ws:live;
 }
 
+// The one-entry filter needs to remember a rejected first signal even if
+// no fresh execution quote exists. Keep its old observation window for
+// vetoes only. Never return this snapshot from quote() or to a maker.
+function staleCandidate(m,t){
+  if(m.awaitPair||bookSocket?.readyState!==WebSocket.OPEN||!m.depth?.cursors.every(Boolean))return;
+  if(!m.books.every(b=>t>=b.recv&&t>=b.event&&t-b.recv<=3250&&t-b.event<=4500))return;
+  const latest=Math.max(...m.books.map(b=>b.event));
+  if(!m.depth.ready(latest))return;
+  return {book:m.books.map(view),eventTimes:m.books.map(b=>b.event),receivedTimes:m.books.map(b=>b.recv)};
+}
 async function considerFiltered(m,t){
   const live=observeFilteredMarket(m,t);
-  if(!live||t<wallet.startedAt||t>=wallet.endsAt)return;
+  if(t<wallet.startedAt||t>=wallet.endsAt)return;
   const sec=Math.floor((t-m.start*1000)/1000);
   const maker=leg==='maker';
+  const candidate=live??(!maker&&staleCandidate(m,t));
+  if(!candidate)return;
   const move=maker?null:impulseBps(spot,t);
   if(!maker&&(t-lastSpot>3500||!Number.isFinite(move)))return;
   if(!m.loggedSignal){m.loggedSignal=true;emit('signal_ready',{market:m.slug,impulseBps:move});}
   if(m.working||sec-m.lastAttempt<2||(!maker&&wallet.staleMarket===m.start))return;
   const plan=maker?makerFilter(live.book,sec,wallet.lastVirtualMakerMarket===m.slug):
-    takerFilter(live.book,sec,move,getProgress(m),m.minimumMarketShares,m.rate);
+    takerFilter(candidate.book,sec,move,getProgress(m),m.minimumMarketShares,m.rate);
   if(!plan)return;
-  const started=performance.now(),decisionBook=quoteTiming(live,plan.side,t);
+  const started=performance.now(),decisionBook=quoteTiming(candidate,plan.side,t);
   // Only the filter account drops a stale eligible signal. Persist the veto
   // so a later price (or a process restart) cannot substitute a better one.
-  if(!maker&&!freshSignal(decisionBook.bookAgeMs)){
+  if(!live||(!maker&&!freshSignal(decisionBook.bookAgeMs))){
     wallet.staleMarket=m.start;
     wallet.staleSkips=(wallet.staleSkips??0)+1;
     persist(ledgerPath,wallet);
     emit('entry_skip',{entryPolicy,market:m.slug,reason:'signal_age',decisionAt:utc(t),...decisionBook});
     return;
   }
+  const placement=maker?queueOrigin(m.depth):null;
   m.working=true;m.lastAttempt=sec;wallet.attempts++;
   emit('virtual_attempt',{market:m.slug,leg,decisionAt:utc(t),side:plan.side===0?'Up':'Down',
     priceLimit:plan.price??plan.maxPrice,impulseBps:move,book:live.source,...decisionBook});
@@ -356,10 +368,12 @@ async function considerFiltered(m,t){
       if(execution.book[plan.side][3][0][0]<=plan.price||wallet.cash<micro(plan.remaining*plan.price)){
         emit('virtual_unfilled',{market:m.slug,leg,reason:'post_only_or_funds',...timing});return;
       }
+      const queue=postQueue(placement,m.depth,plan,executedAt);
+      if(!queue){emit('virtual_unfilled',{market:m.slug,leg,reason:'unverified_queue',...timing});return;}
       wallet.lastVirtualMakerMarket=m.slug;
       persist(ledgerPath,wallet);
-      m.rest={...plan,decision:t,liveAt:executedAt,until:Math.min(executedAt+filtered.ttlMs,m.start*1000+180000,wallet.endsAt),trades:new Set()};
-      emit('virtual_limit_post',{market:m.slug,side:plan.side===0?'Up':'Down',price:plan.price,shares:plan.remaining,
+      m.rest={...plan,...queue,decision:t,liveAt:executedAt,until:Math.min(executedAt+filtered.ttlMs,m.start*1000+180000,wallet.endsAt),trades:new Set()};
+      emit('virtual_limit_post',{market:m.slug,side:plan.side===0?'Up':'Down',price:plan.price,shares:plan.remaining,initialAhead:queue.ahead,
         book:execution.source,expires:utc(m.rest.until),...timing});
     }else{
       const q=sweep(execution.book[plan.side][3],plan,m.rate);
@@ -389,7 +403,7 @@ async function consider(m,t){
   if(!intent&&!maker)return;
   m.working=true;m.lastAttempt=sec;wallet.attempts++;
   try{
-    const decision=t;
+    const decision=t,placement=queueOrigin(m.depth);
     await wait(policy.delayMs);
     const executedAt=now();
     if(current!==m||executedAt>=m.endMs||executedAt>=wallet.endsAt||wallet.phase!=='collecting')return;
@@ -397,7 +411,9 @@ async function consider(m,t){
     if(!execution)return;
     if(maker){
       if(getProgress(m).opened||execution.book[maker.side][3][0][0]<=maker.price||wallet.cash<micro(maker.remaining*maker.price))return;
-      m.rest={...maker,liveAt:executedAt,until:Math.min(decision+policy.makerTtlMs,m.start*1000+policy.earlyEnd*1000),trades:new Set()};
+      const queue=postQueue(placement,m.depth,maker,executedAt);
+      if(!queue)return;
+      m.rest={...maker,...queue,liveAt:executedAt,until:Math.min(decision+policy.makerTtlMs,m.start*1000+policy.earlyEnd*1000),trades:new Set()};
       emit('virtual_limit_post',{market:m.slug,side:maker.side===0?'Up':'Down',price:maker.price,shares:maker.remaining,book:execution.source,expires:utc(m.rest.until)});
     }else{
       if(intent.kind==='opening'&&getProgress(m).opened)return;

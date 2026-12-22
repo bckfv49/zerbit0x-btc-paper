@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import {gunzipSync} from 'node:zlib';
 import assert from 'node:assert/strict';
-import {ARCHIVE,START,SPLIT,END,loadSpot,loadOracle,inputMarket,pairAt} from './market-input.mjs';
+import {readMarkets,pairAfter,observedAt,ARCHIVE,START,SPLIT,END,loadSpot,loadOracle,inputMarket,pairAt} from './market-input.mjs';
 import {bankroll,reader,sweep,paperPolicy,chooseIntent} from './strategy.mjs';
 
 const day9=END-86400;
@@ -14,7 +14,7 @@ const exact=phase==='oracle';
 const feed=exact?loadOracle():loadSpot(from-86400,to);
 const read=reader(feed);
 const prices=feed.x,recv=feed.rx;
-const marketMeta=JSON.parse(fs.readFileSync(path.join(ARCHIVE,'markets.json'))).filter(m=>m.start>=from&&m.start<to);
+const marketMeta=readMarkets().filter(m=>m.start>=from&&m.start<to);
 const wallet=JSON.parse(fs.readFileSync('work/zerbit-history/normalized-5m.json')).filter(t=>t.window>=from&&t.window<to&&t.role==='taker'&&t.side==='BUY');
 const allWallet=new Map();
 for(const row of wallet)(allWallet.get(row.window)??allWallet.set(row.window,[]).get(row.window)).push(row);
@@ -137,12 +137,12 @@ for(const m of marketMeta){
     const c=model.config;
     if(c.id==='control-none')continue;
     const delay=c.delay??750;
-    let opened=false,adds=0,lastAdd=-Infinity,lastAttempt=-Infinity,first=null;
+    let opened=false,adds=0,lastAdd=-Infinity,lastAttempt=-Infinity,first=null,pendingUntil=0;
     const position=[0,0];
     const fills=[];
     for(let sec=10;sec<=290;sec++){
       const x=timeline[sec];
-      if(!x||sec-lastAttempt<2)continue;
+      if(!x||sec*1000<pendingUntil||sec-lastAttempt<2)continue;
       const {book,f,stats}=x;
       let intent=null;
       if(c.baseline){
@@ -177,12 +177,10 @@ for(const m of marketMeta){
       }
       if(!intent)continue;
       lastAttempt=sec;
-      const t=sec*1000+delay;
-      const next=pairAt(data.book,t);
+      const arrival=sec*1000+delay,next=pairAfter(data.book,arrival);
+      const t=pendingUntil=next?observedAt(next):arrival+2500;
       const q=next&&sweep(next[intent.side][3],intent,m.fee);
       if(!q||q.qty+1e-8<m.minShares){model.unfilled++;continue;}
-      // Recheck the virtual hedge on the arrival ladder, alongside the price cap.
-      if(c.late==='lock'&&intent.kind==='addition'&&Math.min(position[intent.side]+q.qty,position[1-intent.side])-Math.min(...position)-q.cost<.15){model.unfilled++;continue;}
       const reusedArrivalSnapshot=next[intent.side][0]===book[intent.side][0];
       fills.push({...q,t:base+t,kind:intent.kind,type:'fill',side:intent.side,market:m.start,reusedArrivalSnapshot});
       position[intent.side]+=q.qty;

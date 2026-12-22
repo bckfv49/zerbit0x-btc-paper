@@ -1,10 +1,11 @@
+import {queueOrigin,postQueue,makerPrint} from '../zerbit-competition/prints.mjs'
 import {counters} from '../pulse-book/engine.mjs'
 import {startPair,invalidate,applyDepth,rawDepth,canQuote} from './book-pair.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
 import assert from 'node:assert/strict';
 import {bankroll,reader,paperPolicy,chooseIntent,makerIntent,sweep} from './strategy.mjs';
-import {filteredPolicies,makerFilter,takerFilter,impulseBps,addLatency,latencySummary} from './paper-filters.mjs';
+import {waitForQuote,filteredPolicies,makerFilter,takerFilter,impulseBps,addLatency,latencySummary} from './paper-filters.mjs';
 
 const argv=process.argv.slice(2);
 const arg=(name,fallback)=>argv.includes(name)?argv[argv.indexOf(name)+1]:fallback;
@@ -162,7 +163,7 @@ function quote(m,allowRest=true){
   if(bookSocket?.readyState===WebSocket.OPEN&&canQuote(m,at)) {
     return {book:m.books.map(view),source:'Polymarket CLOB market WebSocket',eventTimes:m.books.map(b=>b.event),receivedTimes:m.books.map(b=>b.recv)};
   }
-  if(allowRest&&restData?.start===m.start&&at-restData.at<2500&&restData.book.every(b=>at-b[0]<=4500))return restData;
+  if(allowRest&&restData?.start===m.start&&at>=restData.at&&at-restData.at<=500&&restData.book.every(b=>at>=b[0]&&at-b[0]<=500))return restData;
   return null;
 }
 import {publicSource} from './shared-market.mjs'
@@ -177,7 +178,7 @@ function imbalance(book){
 function considerCancel(m,t){
   const r=m.rest;
   if(!r||r.cancelAt!=null||t>=r.until)return;
-  const current=m.books.every(b=>b.ready&&t-b.event<=500)?imbalance(m.books[r.side]):null;
+  const current=canQuote(m,t)?imbalance(m.books[r.side]):null;
   if(current==null){r.previous=null;return;}
   if(r.previous!=null&&r.previous>=0&&current<0){
     const measured=latestPing&&t-latestPing.at<20000;
@@ -190,13 +191,10 @@ function considerCancel(m,t){
 }
 function onTrade(m,o,t){
   const rest=m.rest??m.recent;
-  if(!rest||m.tokens[rest.side]!==o.asset_id||o.side!=='SELL'||+o.price>=rest.price||+o.price<=0)return;
-  if(+o.timestamp>= (rest.cancelAt??Infinity))return;
-  if(+o.timestamp<rest.liveAt||+o.timestamp>=rest.until||t-+o.timestamp>3500||+o.timestamp>t+100||now()>=wallet.endsAt||!quote(m,false))return;
-  const k=`${o.transaction_hash}|${o.timestamp}|${o.asset_id}|${o.price}|${o.size}`;
-  if(rest.trades.has(k))return;
-  rest.trades.add(k);
-  const qty=Math.min(rest.remaining,+o.size),cost=rest.price*qty;
+  if(!rest||now()>=wallet.endsAt||!quote(m,false))return;
+  const hit=makerPrint(rest,m.depth,o,t);
+  if(!hit?.n)return;
+  const qty=hit.n,cost=rest.price*qty;
   const timing=filtered?{exchangeEventAt:utc(+o.timestamp),receivedAt:utc(t),exchangeToVpsMs:t-+o.timestamp,
     postToPrintMs:t-rest.liveAt,decisionToFillMs:t-rest.decision}:undefined;
   if(timing&&qty>0){addLatency(wallet.latency,'makerPostToPrint',timing.postToPrintMs);addLatency(wallet.latency,'makerTradePrintToVps',timing.exchangeToVpsMs);}
@@ -281,7 +279,7 @@ async function restBooks(m){
     const t=now();
     if(current!==m)return;
     const b=raw.map((q,i)=>{
-      if(q.market!==m.condition||q.asset_id!==m.tokens[i]||!Number.isFinite(+q.timestamp)||t-+q.timestamp>4500||+q.timestamp>t+2500)return null;
+      if(q.market!==m.condition||q.asset_id!==m.tokens[i]||!Number.isFinite(+q.timestamp)||t-+q.timestamp>500||+q.timestamp>t)return null;
       const asks=q.asks.map(entry).filter(valid).sort((a,b)=>a[0]-b[0]);
       const bids=q.bids.map(entry).filter(valid).sort((a,b)=>b[0]-a[0]);
       if(!asks.length||(bids[0]?.[0]??0)>=asks[0][0])return null;
@@ -369,11 +367,11 @@ async function considerFiltered(m,t){
     takerFilter(live.book,sec,move,getProgress(m),m.minimumMarketShares,m.rate);
   if(!plan)return;
   m.working=true;m.lastAttempt=sec;wallet.attempts++;
-  const started=performance.now(),decisionBook=quoteTiming(live,plan.side,t);
+  const started=performance.now(),decisionBook=quoteTiming(live,plan.side,t),placement=queueOrigin(m.depth);
   emit('virtual_attempt',{market:m.slug,leg,decisionAt:utc(t),side:plan.side===0?'Up':'Down',
     priceLimit:plan.price??plan.maxPrice,impulseBps:move,book:live.source,...decisionBook});
   try{
-    await wait(filtered.delayMs);
+    await waitForQuote(started,filtered.delayMs);
     const executedAt=now(),delay=performance.now()-started;
     addLatency(wallet.latency,'decisionToEvaluation',delay);
     if(current!==m||executedAt>=m.endMs||executedAt>=wallet.endsAt||wallet.phase!=='collecting')return;
@@ -386,10 +384,12 @@ async function considerFiltered(m,t){
       if(execution.book[plan.side][3][0][0]<=plan.price||wallet.cash<micro(plan.remaining*plan.price)){
         emit('virtual_unfilled',{market:m.slug,leg,reason:'post_only_or_funds',...timing});return;
       }
+      const queue=postQueue(placement,m.depth,plan,executedAt);
+      if(!queue){emit('virtual_unfilled',{market:m.slug,leg,reason:'unverified_queue',...timing});return;}
       wallet.lastVirtualMakerMarket=m.slug;
       persist(ledgerPath,wallet);
-      m.rest={...plan,previous:imbalance(m.books[plan.side]),decision:t,liveAt:executedAt,until:Math.min(executedAt+filtered.ttlMs,m.start*1000+180000,wallet.endsAt),trades:new Set()};
-      emit('virtual_limit_post',{market:m.slug,side:plan.side===0?'Up':'Down',price:plan.price,shares:plan.remaining,
+      m.rest={...plan,...queue,previous:imbalance(m.books[plan.side]),decision:t,liveAt:executedAt,until:Math.min(executedAt+filtered.ttlMs,m.start*1000+180000,wallet.endsAt),trades:new Set()};
+      emit('virtual_limit_post',{market:m.slug,side:plan.side===0?'Up':'Down',price:plan.price,shares:plan.remaining,initialAhead:queue.ahead,
         book:execution.source,expires:utc(m.rest.until),...timing});
     }else{
       const q=sweep(execution.book[plan.side][3],plan,m.rate);
@@ -419,7 +419,7 @@ async function consider(m,t){
   if(!intent&&!maker)return;
   m.working=true;m.lastAttempt=sec;wallet.attempts++;
   try{
-    const decision=t;
+    const decision=t,placement=queueOrigin(m.depth);
     await wait(policy.delayMs);
     const executedAt=now();
     if(current!==m||executedAt>=m.endMs||executedAt>=wallet.endsAt||wallet.phase!=='collecting')return;
@@ -427,7 +427,9 @@ async function consider(m,t){
     if(!execution)return;
     if(maker){
       if(getProgress(m).opened||execution.book[maker.side][3][0][0]<=maker.price||wallet.cash<micro(maker.remaining*maker.price))return;
-      m.rest={...maker,liveAt:executedAt,until:Math.min(decision+policy.makerTtlMs,m.start*1000+policy.earlyEnd*1000),trades:new Set()};
+      const queue=postQueue(placement,m.depth,maker,executedAt);
+      if(!queue)return;
+      m.rest={...maker,...queue,liveAt:executedAt,until:Math.min(decision+policy.makerTtlMs,m.start*1000+policy.earlyEnd*1000),trades:new Set()};
       emit('virtual_limit_post',{market:m.slug,side:maker.side===0?'Up':'Down',price:maker.price,shares:maker.remaining,book:execution.source,expires:utc(m.rest.until)});
     }else{
       if(intent.kind==='opening'&&getProgress(m).opened)return;

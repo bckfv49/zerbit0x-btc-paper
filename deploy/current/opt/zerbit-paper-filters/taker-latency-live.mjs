@@ -1,3 +1,4 @@
+import {queueOrigin,postQueue,makerPrint} from '../zerbit-competition/prints.mjs'
 import {counters} from '../pulse-book/engine.mjs'
 import {startPair,invalidate,applyDepth,rawDepth,canQuote} from './book-pair.mjs';
 import fs from 'node:fs';
@@ -171,12 +172,10 @@ function quote(m,allowRest=true){
 }
 function onTrade(m,o,t){
   const rest=m.rest;
-  if(!rest||m.tokens[rest.side]!==o.asset_id||o.side!=='SELL'||+o.price>=rest.price||+o.price<=0)return;
-  if(+o.timestamp<rest.liveAt||t>=rest.until||t-+o.timestamp>3500||now()>=wallet.endsAt||!quote(m,false))return;
-  const k=`${o.transaction_hash}|${o.timestamp}|${o.asset_id}|${o.price}|${o.size}`;
-  if(rest.trades.has(k))return;
-  rest.trades.add(k);
-  const qty=Math.min(rest.remaining,+o.size),cost=rest.price*qty;
+  if(!rest||now()>=wallet.endsAt||!quote(m,false))return;
+  const hit=makerPrint(rest,m.depth,o,t);
+  if(!hit?.n)return;
+  const qty=hit.n,cost=rest.price*qty;
   const timing=filtered?{exchangeEventAt:utc(+o.timestamp),receivedAt:utc(t),exchangeToVpsMs:t-+o.timestamp,
     postToPrintMs:t-rest.liveAt,decisionToFillMs:t-rest.decision}:undefined;
   if(timing&&qty>0){addLatency(wallet.latency,'makerPostToPrint',timing.postToPrintMs);addLatency(wallet.latency,'makerTradePrintToVps',timing.exchangeToVpsMs);}
@@ -385,7 +384,7 @@ async function consider(m,t){
   if(!intent&&!maker)return;
   m.working=true;m.lastAttempt=sec;wallet.attempts++;
   try{
-    const decision=t;
+    const decision=t,placement=queueOrigin(m.depth);
     await wait(policy.delayMs);
     const executedAt=now();
     if(current!==m||executedAt>=m.endMs||executedAt>=wallet.endsAt||wallet.phase!=='collecting')return;
@@ -393,7 +392,9 @@ async function consider(m,t){
     if(!execution)return;
     if(maker){
       if(getProgress(m).opened||execution.book[maker.side][3][0][0]<=maker.price||wallet.cash<micro(maker.remaining*maker.price))return;
-      m.rest={...maker,liveAt:executedAt,until:Math.min(decision+policy.makerTtlMs,m.start*1000+policy.earlyEnd*1000),trades:new Set()};
+      const queue=postQueue(placement,m.depth,maker,executedAt);
+      if(!queue)return;
+      m.rest={...maker,...queue,liveAt:executedAt,until:Math.min(decision+policy.makerTtlMs,m.start*1000+policy.earlyEnd*1000),trades:new Set()};
       emit('virtual_limit_post',{market:m.slug,side:maker.side===0?'Up':'Down',price:maker.price,shares:maker.remaining,book:execution.source,expires:utc(m.rest.until)});
     }else{
       if(intent.kind==='opening'&&getProgress(m).opened)return;

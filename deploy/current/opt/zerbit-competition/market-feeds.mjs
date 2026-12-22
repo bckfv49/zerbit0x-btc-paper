@@ -28,10 +28,10 @@ function compareUsable(a,b,t){
   return a.age(t)<=b.age(t)?a:b
 }
 export class MarketFeeds {
-  constructor({limit,relay,fault,onPrint,onClose,dual=true,guard=null,printsOnly=false,transport='js',third=false,pinned=null,standby=false}){
+  constructor({limit,relay,fault,onPrint,onClose,dual=true,guard=null,printsOnly=false,transport='js',third=false,pinned=null,standby=false,proofWait=null}){
     Object.assign(this,{limit,relay,fault,onPrint,onClose,dual,guard,printsOnly,transport,third,pinned})
-    this.lanes=(third&&dual?[0,1,2]:[0,1]).map(id=>({id,release:new Releases(guard),retry:new Retry(),next:0,backlog:0,ping:0,opens:0}))
-    if(standby&&third&&dual)this.spare={id:3,release:new Releases(guard),retry:new Retry(),next:0,backlog:0,ping:0,opens:0}
+    this.lanes=(third&&dual?[0,1,2]:[0,1]).map(id=>({id,release:new Releases(guard,{wait:proofWait}),retry:new Retry(),next:0,backlog:0,ping:0,opens:0}))
+    if(standby&&third&&dual)this.spare={id:3,release:new Releases(guard,{wait:proofWait}),retry:new Retry(),next:0,backlog:0,ping:0,opens:0}
     this.health={checks:0,primaryReady:0,backupReady:0,backupOnly:0,selectedBackup:0,conflicts:0,bothConnected:0,thirdOnly:0,noFreshPair:0,oneSided:0}
   }
   get primary(){return this.lanes[0].book}
@@ -285,7 +285,7 @@ export class MarketFeeds {
       if(!l.socket)continue
       const w=l.book
       if(w.staleSince&&t-w.staleSince>(this.third?850:1500)&&t>=l.backlog&&w.age(t)>this.limit&&t>=(this.nextReset??0)&&
-        (!this.third||(!l.release.pending.size&&!this.pinned?.(w)))){
+        !l.release.pending.size&&!this.pinned?.(w)){
         // Stagger voluntary backlog resets, never defer a sequence-gap reset.
         this.nextReset=t+(this.third?1000:750)
         l.backlog=t+8000+Math.floor(Math.random()*2000)

@@ -1,11 +1,16 @@
 param([switch]$RecentEvents)
 
 $ErrorActionPreference = 'Stop'
-$keyDirectory = 'C:/Users/Пользователь/Documents/Codex/2026-12-02/new-chat-2/work/keys'
-$identity = Join-Path $keyDirectory 'horek.pem'
-$knownHosts = Join-Path $keyDirectory 'known_hosts'
-$target = 'root@2.26.105.116'
-$sshOptions = @('-i', $identity, '-o', 'BatchMode=yes', '-o', 'StrictHostKeyChecking=yes', '-o', "UserKnownHostsFile=$knownHosts", '-o', 'ConnectTimeout=8')
+$target = $env:PULSE_SSH_TARGET
+$identity = $env:PULSE_SSH_KEY
+$knownHosts = $env:PULSE_SSH_KNOWN_HOSTS
+if ($target -notmatch '^(?:[A-Za-z0-9_][A-Za-z0-9_.-]*@)?[A-Za-z0-9][A-Za-z0-9_.-]*$') {
+    throw 'Set PULSE_SSH_TARGET to a trusted SSH host or user@host.'
+}
+if (!$identity -or !$knownHosts -or !(Test-Path -LiteralPath $identity -PathType Leaf) -or !(Test-Path -LiteralPath $knownHosts -PathType Leaf)) {
+    throw 'Set PULSE_SSH_KEY and PULSE_SSH_KNOWN_HOSTS to your local file paths.'
+}
+$sshOptions = @('-i', $identity, '-o', 'IdentitiesOnly=yes', '-o', 'BatchMode=yes', '-o', 'StrictHostKeyChecking=yes', '-o', "UserKnownHostsFile=$knownHosts", '-o', 'ConnectTimeout=12')
 
 $result = [ordered]@{}
 foreach ($leg in 'maker', 'taker') {

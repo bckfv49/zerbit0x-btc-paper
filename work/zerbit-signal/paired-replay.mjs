@@ -1,8 +1,8 @@
 import fs from 'node:fs';
 import {gunzipSync} from 'node:zlib';
-import {ARCHIVE,loadSpot,inputMarket,pairAt} from './market-input.mjs';
+import {ARCHIVE,loadSpot,inputMarket,pairAt,pairAfter,readMarkets} from './market-input.mjs';
 import {probe,intent,qualify,stats,maxAge,guarded} from './paired-core.mjs';
-const a=JSON.parse(fs.readFileSync(ARCHIVE+'/markets.json')),all={},journal=[];
+const a=readMarkets(),all={},journal=[];
 const latency=Number(process.argv[2]??0),ageLimit=Number(process.argv[3]??maxAge);
 const suffix=latency||ageLimit!==maxAge?'-'+latency+'-'+ageLimit:'';
 const report=(arr,keys)=>{
@@ -30,7 +30,8 @@ for(const [lo,hi] of [['08-15','08-21'],['11-17','11-22'],['11-23','12-02'],['12
      const isEarly=sec<150;
      if(!Number.isFinite(move)||Math.abs(move)<2||(isEarly?tried:!qualify(sec,move,prior)))continue;
      const side=move>0?0:1, levels=lag=>{
-       const both=pairAt(d.book,sec*1000+latency+lag,ageLimit);
+       const t=sec*1000+latency;
+       const both=lag?pairAfter(d.book,t+lag):pairAt(d.book,t,ageLimit);
        if(!both)return;
        if(latency&&(!both.every(r=>r[1]>0)||!both.every((r,i)=>Math.abs(r[1]+both[1-i][3][0][0]-1)<1e-7)))return;
        return both[side][3];
@@ -40,15 +41,15 @@ for(const [lo,hi] of [['08-15','08-21'],['11-17','11-22'],['11-23','12-02'],['12
      if(!book){if(!isEarly)noBook++;continue}
      const order=isEarly?{shares:50,maxPrice:.46}:intent(book);
      if(!order)continue;
-     const test=lag=>probe(levels(lag),order,.05,m.minShares);
+     const test=lag=>probe(levels(lag),order,m.fee,m.minShares);
      const instant=test(0);
      if(!instant.fill)continue;
      if(isEarly)tried=true;else prior.push(sec);
-     const row={start:m.start,sec,side,move,order,rate:.05,instant,lag750:test(750),lag2000:test(2000),payouts:m.winner?[0,1e6]:[1e6,0],settledMs:m.settledMs??(m.start+300)*1000};
+     const row={start:m.start,sec,side,move,order,rate:m.fee,instant,lag175:test(175),lag750:test(750),lag2000:test(2000),payouts:m.winner?[0,1e6]:[1e6,0],settledMs:m.settledMs??(m.start+300)*1000};
      (isEarly?early:late).push(row);journal.push(row);
    }
  }
- const keys=['instant','lag750','lag2000'];
+ const keys=['instant','lag175','lag750','lag2000'];
  all[lo]={lo,hi,markets:markets.length,count,raw,noBook,late:report(late,keys),early:report(early,keys)};
  console.log(lo,count,late.length,early.length);
  fs.writeFileSync(ARCHIVE+'/paired-results'+suffix+'.json',JSON.stringify(all,(k,v)=>typeof v==='number'?+v.toFixed(3):v,2));

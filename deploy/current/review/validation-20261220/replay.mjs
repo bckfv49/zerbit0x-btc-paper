@@ -1,6 +1,6 @@
 // Frozen test. Never import development results or impute failed orders.
 import {parse,december,unzip,scan} from './book.mjs'
-import {ARCHIVE,zipText} from './market-input.mjs'
+import {ARCHIVE,zipText,takerRate} from './market-input.mjs'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import {fileURLToPath} from 'node:url'
@@ -12,6 +12,7 @@ import {plan,select} from '../../opt/zerbit-competition/shadow-rules.mjs'
 import {features} from '../../opt/zerbit-competition/shadow-oracle.mjs'
 import {TradeWindow} from '../../opt/zerbit-competition/trade-window.mjs'
 import {candle} from '../../opt/zerbit-competition/replica-feed.mjs'
+import {asSell} from '../../opt/zerbit-competition/prints.mjs'
 import {cross,onPrint} from '../../opt/zerbit-competition/competition.mjs'
 import {probe} from '../../opt/zerbit-competition/paired-core.mjs'
 import {resolve} from 'node:path'
@@ -19,9 +20,9 @@ const here=fileURLToPath(new URL('.',import.meta.url))
 const dir=resolve(process.env.PULSE_WORK,'pulse-holdout20')+'/',arc=dir+'../pulse-momentum-16/'
 const output=resolve(process.env.PULSE_REPLAY_OUTPUT || here+'results')+'/'
 fs.mkdirSync(output,{recursive:true})
-const manifest=JSON.parse(fs.readFileSync(here+'frozen.json'))
-for(const [n,h] of Object.entries(manifest.files))if(!n.startsWith('pulse-dashboard/'))assert.equal(createHash('sha256').update(fs.readFileSync(here+'../../opt/'+n)).digest('hex'),h)
-const lag=manifest.lag,rate=manifest.fee,min=5
+const manifest=JSON.parse(fs.readFileSync(here+'audited.json'))
+for(const [n,h] of Object.entries(manifest.files))assert.equal(createHash('sha256').update(fs.readFileSync(here+'../../opt/'+n)).digest('hex'),h)
+const lag=manifest.lag,min=5
 const fastLag=157,kLag=175
 const marketDetails=new Map(JSON.parse(fs.readFileSync(ARCHIVE+'/markets.json')).map(m=>[m.start,m]))
 export function loadTwap(d,prev){
@@ -43,7 +44,8 @@ function gate(oracle,r,f){
 const ids={replica:'rep',v3:'v3',replicaFast:'repFast',v3Fast:'v3Fast',replicaGravia:'repG',v3Gravia:'v3G'}
 async function run(d){
  const date='2026-'+d,zero=Date.parse(date+'T00:00Z')/1000,dd=d.slice(-2),dec=d==='12-09',fresh=+dd<=14&&!dec
- const prefix=output+'dense-'+dd+'/'
+ const prefix=resolve(process.env.PULSE_DENSE_DIR||output,'dense-'+dd)+'/'
+ const sales=dec?null:JSON.parse(fs.readFileSync(output+'prints-'+dd+'.json'))
  const dayFiles=fs.readdirSync(dec?ARCHIVE+'/dec09/unthinned':prefix).filter(n=>n.endsWith(dec?'.gz':'.binz')).sort()
  assert(dayFiles.length>0,'No input books for '+date)
  const byStart=new Map(dayFiles.map(f=>[+f.split('.')[0],[]]))
@@ -85,7 +87,7 @@ async function run(d){
   if(![0,1].includes(m.winner)||!Number.isInteger(m.settledMs)||m.settledMs<(s+300)*1000){stats.invalid++;continue}
   stats.markets++;eligible.push([s,m.winner,m.settledMs])
   const actual=m.reader(false),freeze=m.reader(true),prior=new Map()
-  const t0=s*1000
+  const t0=s*1000,rate=takerRate(s)
   if(oracle.has(t0)&&oracle.has(t0+300000)){
    stats.truth++
    if(+ (oracle.get(t0+300000).p<oracle.get(t0).p)!==m.winner)stats.other++
@@ -113,12 +115,23 @@ async function run(d){
     // Commit action and skips before looking at execution or winner.
     const options={}
     for(const [name,cfg] of Object.entries(configs))if(cfg[2]===model)options[name]=verdict(name,r,oracle)
-    const p=freeze(rel+lag,side,rel),tr=cross(r,'control',p,0,at+lag)
-    if(p){stats.proof++;tr.observedAt=freeze.proof+t0;assert.ok(tr.observedAt>=tr.at&&tr.observedAt<=tr.at+500)}
+    const p=freeze(rel+lag,side,rel),tr=cross(r,'control',p,freeze.ahead??0,at+lag)
+    if(p){
+     stats.proof++
+     tr.observedAt=freeze.proof+t0
+     tr.snapshotAt=freeze.snapshot+t0
+     assert.ok(tr.snapshotAt>=tr.at&&tr.snapshotAt<=tr.observedAt&&tr.observedAt<=tr.at+500)
+    }
     if(tr.resting){
      const seen=new Set(),token=side?'no':'yes'
-     for(const [t,id,pr,q] of m.prints){
-      if(t>=tr.observedAt&&t<tr.until&&token===id)onPrint('control',tr,{timestamp:t,asset_id:id,side:'SELL',price:pr,size:q},token,seen)
+     const prints=dec?m.prints:(sales[s]??[])
+     const unknown=freeze.ahead==null
+     tr.unknownQueue=unknown
+     for(const [t,id,pr,q,direction] of prints){
+      if(t<=tr.observedAt||t>=tr.until)continue
+      const x=asSell({event_type:'last_trade_price',timestamp:t,asset_id:id,side:direction,price:pr,size:q},['yes','no'],side)
+      if(!x||unknown&&x.price>=.46)continue
+      onPrint('control',tr,x,token,seen)
      }
      tr.resting=false
     }
@@ -136,5 +149,5 @@ async function run(d){
  console.log(JSON.stringify(stats))
  fs.writeFileSync(output+'day-'+d+'.json',JSON.stringify({stats,eligible,rows}))
 }
-for(const day of process.argv.slice(2))await run(day)
+if(import.meta.main)for(const day of process.argv.slice(2))await run(day)
 

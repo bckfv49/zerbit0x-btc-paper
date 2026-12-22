@@ -19,3 +19,14 @@ export function lastIndex(array,time,key=x=>x[0]){
   return lo-1;
 }
 
+
+// This replay is pinned to August and December 2026 BTC 5m.
+export function takerRate(start){
+  if(!Number.isSafeInteger(start)||start<1786147200||start>=1798761600)throw Error('Check BTC 5m fee schedule')
+  return start<1795219200 ? .07 : .05
+}
+export function firstAfter(rows,t){
+  const i=lastIndex(rows,t-1)+1
+  const row=rows[i]
+  return row&&row[0]>=t&&row[0]<300000&&row[2]<=t+500&&row[2]>=row[0]?row:null
+}

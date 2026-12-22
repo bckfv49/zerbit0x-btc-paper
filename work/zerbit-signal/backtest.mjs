@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import {gunzipSync} from 'node:zlib';
 import assert from 'node:assert/strict';
-import {ARCHIVE,START,SPLIT,END,loadSpot,loadOracle,inputMarket,pairAt} from './market-input.mjs';
+import {readMarkets,pairAfter,observedAt,ARCHIVE,START,SPLIT,END,loadSpot,loadOracle,inputMarket,pairAt} from './market-input.mjs';
 import {bankroll,reader,paperPolicy,chooseIntent,makerIntent,sweep} from './strategy.mjs';
 
 const phase=process.argv[2]??'train';
@@ -14,7 +14,7 @@ const start=phase==='train'?START:single?fullDay:SPLIT;
 const stop=phase==='train'?SPLIT:single?END:fullDay;
 const source=exactOracle?loadOracle():loadSpot();
 const price=reader(source);
-const markets=JSON.parse(fs.readFileSync(path.join(ARCHIVE,'markets.json'))).filter(m=>m.start>=start&&m.start<stop);
+const markets=readMarkets().filter(m=>m.start>=start&&m.start<stop);
 const copies=single?[false,true]:[false];
 const variants=[
   {...paperPolicy,maker:false},
@@ -51,18 +51,19 @@ for(const m of markets){
 
   for(const policy of variants){
     const result=output.get(policy.id);
-    let opening=false,adds=0,lastAdd=-Infinity,lastAttempt=-Infinity,rest=null;
+    let opening=false,adds=0,lastAdd=-Infinity,lastAttempt=-Infinity,rest=null,pendingUntil=0;
     const pos=[0,0],fills=[];
     const onFill=(filled,t,side,kind)=>{const x=syntheticFill({filled,t,side,kind});pos[side]+=x.qty;fills.push(x);};
     const tape=policy.maker?data.prints.map(q=>q.slice()):[[],[]];
     const indices=[0,0];
     for(let sec=policy.first;sec<=policy.last;sec++){
       const {book}=timeline[sec];
+      if(sec*1000<pendingUntil)continue;
       if(rest){
         const q=tape[rest.side];
         for(let i=indices[rest.side];i<q.length&&q[i][0]<=sec*1000;i=++indices[rest.side]){
           const [ms,p,n]=q[i];
-          if(ms<rest.since+policy.delayMs||ms>rest.until||rest.remaining<=1e-8||p>=rest.price)continue;
+          if(ms<=rest.since||ms>rest.until||rest.remaining<=1e-8||p>=rest.price)continue;
           // A sell strictly through our limit is a conservative proxy. This is still paper, with unknown queue state.
           const qty=Math.min(rest.remaining,n);
           const cost=rest.price*qty;
@@ -80,18 +81,21 @@ for(const m of markets){
       const intent=chooseIntent(state,policy);
       if(intent){
         const t=sec*1000+policy.delayMs;
-        const next=pairAt(data.book,t);
+        const next=pairAfter(data.book,t);
+        pendingUntil=next?observedAt(next):t+2500;
         const filled=next?sweep(next[intent.side][3],intent,m.fee):null;
         lastAttempt=sec;
         if(!filled){result.unfilled++;continue;}
         if(intent.kind==='opening'){opening=true;rest=null;}
         else {adds++;lastAdd=sec;}
-        onFill(filled,base+t,intent.side,intent.kind);
+        onFill(filled,base+pendingUntil,intent.side,intent.kind);
       }else if(policy.maker&&!rest){
         const limit=makerIntent(state,policy);
-        const working=limit&&pairAt(data.book,sec*1000+policy.delayMs);
+        if(!limit)continue;
+        const arrival=sec*1000+policy.delayMs,working=pairAfter(data.book,arrival);
+        pendingUntil=working?observedAt(working):arrival+2500;
         if(!working||working[limit.side][3][0][0]<=limit.price)continue;
-        rest={...limit,since:sec*1000,until:Math.min(sec*1000+policy.makerTtlMs,policy.earlyEnd*1000)};
+        rest={...limit,since:pendingUntil,until:Math.min(sec*1000+policy.makerTtlMs,policy.earlyEnd*1000)};
         result.makerPosts++;
       }
     }

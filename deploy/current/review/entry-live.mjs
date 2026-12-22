@@ -84,7 +84,7 @@ const main=async()=>{
   function snapshot(){
     ++seq
     market.emit(tokens.map((token,i)=>({event_type:'book',market:condition,epoch:'test',seq,
-      timestamp:now,asset_id:token,bids:[{price:i?.70:.29,size:500}],asks:[{price:i?.71:.30,size:70}]})))
+      timestamp:now,asset_id:token,bids:[{price:i?.70:.29,size:500}],asks:[{price:i?.71:.30,size:process.argv[2]==='--thin'?70:120}]})))
   }
   function delta(){
     seq++
@@ -108,6 +108,7 @@ const main=async()=>{
   advance(entry+351);tradeMark();delta()
 
   for(const row of load()){
+    if(process.argv[2]==='--thin'){assert.equal(row.control.reason,'cap_or_depth');assert(!row.control.fill);assert.equal(row.queue.fill.qty,50);continue}
     assert.equal(row.entryRisk.ceiling,.30)
     assert.equal(row.entryRisk.reason,undefined)
     assert.deepEqual(row.accounts,[row.model])
@@ -118,6 +119,7 @@ const main=async()=>{
       if(row[k].fill)assert.equal(row[k].fill.qty,50)
     }
   }
+  if(process.argv[2]==='--thin'){assert.equal(load().length,4);return}
   advance(entry+6000)
   const events=load()
   assert.deepEqual(new Set(events.map(r=>r.model)),new Set(['replica','replicaFast','v3','v3Fast']))

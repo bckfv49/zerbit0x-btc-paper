@@ -1,4 +1,5 @@
 from contextlib import closing
+from pathlib import Path
 import sys, traceback
 from legacy import load_legacy, RESUMED
 import json,sqlite3,time,collections,hashlib
@@ -30,6 +31,59 @@ starts={}
 names=dict(zip('replica replicaFast replicaGravia v3 v3Fast v3Gravia lateControl late5 late6 lateGravia5 lateGravia6'.split(),['Replica','Replica Fast','Replica + Gravia','V3','V3 Fast','V3 + Gravia','Late Control','Late $5','Late $6','Late $5 + Gravia','Late $6 + Gravia']))
 minute_pending={}
 minute_unfunded={}
+
+def execution_version(path=Path('/var/lib/pulse-dashboard/execution-version.json')):
+ try:
+  payload=json.loads(path.read_bytes())
+  since,version=payload['since'],payload['version']
+  if type(since) is not int or not 1_600_000_000<=since<10_000_000_000 or not isinstance(version,str) or not version.strip():
+   raise ValueError('bad execution version')
+  return dict(since=since,version=version.strip()[:80])
+ except FileNotFoundError:
+  return None
+ except (OSError,ValueError,TypeError,KeyError) as error:
+  unavailable('execution version unavailable',error)
+  return dict(invalid=True)
+
+def execution_reasons(accounts,root=Path('/var/lib')):
+ # The status file and SQLite commit are independent. Publish reasons only
+ # when attempts and outcomes still reconcile with the account snapshot.
+ five_ids={'A1 Fav':'fav','A1 Adaptive':'adaptive','S1 Late':'late',
+           'Replica Fast · фильтр 10¢':'clean','V3 + Gravia · 60с':'minute'}
+ for group in ('ab','five'):
+  selected={k.split('|',1)[1]:a for k,a in accounts.items() if k.startswith(group+'|')}
+  if not selected:continue
+  folder=root/('pulse-'+group)
+  path=folder/'paper.sqlite'
+  try:
+   if not path.is_file():continue
+   if group=='five':
+    status=json.loads((folder/'status.json').read_bytes())
+    holds=status.get('holds',{})
+    for label,a in selected.items():
+     if status.get('start',0)*1000==a.get('started') and isinstance(holds.get(five_ids.get(label)),dict):
+      a['checks']=holds[five_ids[label]]
+   with closing(sqlite3.connect(path.as_uri()+'?mode=ro',uri=True,timeout=.15)) as db:
+    if group=='ab':
+     sql="""SELECT model, CASE WHEN json_extract(body,'$.qty')>0 THEN 'fill'
+         WHEN json_extract(body,'$.ended') IS NOT NULL THEN 'miss' ELSE 'open' END AS phase,
+         json_extract(body,'$.ended'), count(*) FROM orders GROUP BY 1,2,3"""
+    else:
+     sql='SELECT model,state,reason,count(*) FROM trades GROUP BY 1,2,3'
+    by_id=collections.defaultdict(collections.Counter)
+    for model,state,why,count in db.execute(sql):
+     by_id[model][state,why]+=count
+   for label,a in selected.items():
+    counter=by_id.get(a.get('id') if group=='ab' else five_ids.get(label),{})
+    counts=lambda state:sum(n for (s,_),n in counter.items() if s==state)
+    if sum(counter.values())!=a['attempts']+counts('excluded'):continue
+    if group=='ab' and (counts('miss')!=a['miss'] or counts('fill')!=a['filled']):continue
+    if group=='five' and counts('excluded')!=a['blocked']:continue
+    for state,key in [('excluded','beforeOrder'),('miss','unfilledReasons')]:
+     a[key]={why or 'unknown':n for (s,why),n in counter.items() if s==state}
+  except (OSError,sqlite3.Error,ValueError,TypeError,KeyError,AttributeError) as error:
+   unavailable(group+' reasons unavailable',error)
+
 def read(m,variants,db='paper'):
  path='/var/lib/zerbit-'+m+'/'
  with open(path+'status.json') as f:status=json.load(f)
@@ -49,6 +103,12 @@ def read_samples(m,variants,db,status,con):
  def init(name):
   groups[name]=collections.defaultdict(lambda:[0,0])
   accounts[name]=dict(**info,attempts=0,pending=0,open=0,points=[],time=status['time'],started=status.get('models',{}).get(db,{}).get('started',status.get('started')),source=status.get('transport'),lag=status.get('rxLag'),age=status.get('age'),ready=status.get('ready'),rx=status.get('rxAt'),backlog=status.get('faults',{}).get('nex_backlog',0))
+  if m=='replica-near':
+   holds=status.get('models',{}).get(db,{}).get('skips',{})
+   accounts[name]['checks']={k:n for k,n in holds.items() if not k.startswith('entry_') and type(n) is int}
+  if status.get('transport')=='shared' and m!='competition':
+   late=(status.get('sourceSkips') or {}).get('no_fresh_book')
+   if type(late) is int:accounts[name]['sharedBookChecks']=late
  # Control is required for reconciliation only. Stress cases are internal.
  scenes=['control']
  if m=='competition':
@@ -73,6 +133,7 @@ def read_samples(m,variants,db,status,con):
   # Only effects that depend on the exact bytes in this batch. The current
   # cutoff, liveness, reservation limits and settlement clock stay outside.
   attempts=collections.defaultdict(int)
+  outcomes=collections.Counter()
   fingerprints=collections.defaultdict(dict)
   history=collections.defaultdict(list)
   changes,outstanding,comparisons,unfunded,pending,trades=[],[],[],[],[],[]
@@ -107,8 +168,16 @@ def read_samples(m,variants,db,status,con):
      fingerprints[name][signal]=hashlib.sha256(json.dumps(
         [r['start'],r['sec'],r['at'],r['leg'],r['side'],r['condition'],r.get('nex'),
          r.get('payouts'),r.get('settledMs'),expected],sort_keys=True,separators=(',',':')).encode()).digest()
-    if skipped_late or (m=='competition' and skip_scene):continue
+    if skipped_late or (m=='competition' and skip_scene):
+     outcomes[name,'beforeOrder','cash']+=1
+     continue
     f=(r.get(key) or {}).get('fill')
+    tr=r.get(key) or {}
+    if not f and not (tr.get('resting') or tr.get('pending')):
+     why=tr.get('reason') or tr.get('endReason') or ('unknown' if tr else None)
+     if isinstance(why,str):
+      phase='beforeOrder' if why=='cash' or why.startswith('entry_') else 'unfilledReasons'
+      outcomes[name,phase,why]+=1
     if name in near_logs:
      if f and r.get('payouts'):comparisons.append((name,r['start'],(r['start'],r['side'],r['leg'],r['sec'])))
      elif f or not r.get(key):comparisons.append((name,r['start'],None))
@@ -123,7 +192,7 @@ def read_samples(m,variants,db,status,con):
      outstanding.append((name,f['cost']))
     else:
      changes.append((name,r['start'],r['payouts'][r['side']]/1e6*f['qty']-f['cost']))
-  return attempts,fingerprints,history,changes,outstanding,comparisons,unfunded,pending,trades
+  return attempts,fingerprints,history,changes,outstanding,comparisons,unfunded,pending,trades,outcomes
 
  cursor=con.execute('select data from samples')
  source=(m,db,tuple(variants.items()),START)
@@ -135,7 +204,10 @@ def read_samples(m,variants,db,status,con):
    result=project(batch)
   else:
    result=memo.get(key,batch,project)
-  attempts,fingerprints,history,changes,outstanding,comparisons,unfunded,pending,trades=result
+  attempts,fingerprints,history,changes,outstanding,comparisons,unfunded,pending,trades,outcomes=result
+  for (name,phase,why),n in outcomes.items():
+   bucket=accounts[name].setdefault(phase,{})
+   bucket[why]=bucket.get(why,0)+n
   for name,n in attempts.items():accounts[name]['attempts']+=n
   for name,values in fingerprints.items():paired[name].update(values)
   for name,items in history.items():journals[name].extend(items)
@@ -158,6 +230,8 @@ def read_samples(m,variants,db,status,con):
    a[1]+=1
  for name,g in groups.items():
   accounts[name]['points']=[[t+300,round(p,7),n] for t,(p,n) in sorted(g.items())]
+  accounts[name].setdefault('beforeOrder',{})
+  accounts[name].setdefault('unfilledReasons',{})
 INDEPENDENT={'Replica','Replica Near','Replica Fast','Replica + Gravia','V3','V3 Fast','V3 + Gravia',
              'five|A1 Fav','five|A1 Adaptive','five|S1 Late','legacy|Отмена по дисбалансу'}
 AB_IDS={prefix+suffix for prefix in ('rep','rf','rg','v3','vf','vg') for suffix in ('','20','rx15','rx20')} | {
@@ -365,6 +439,7 @@ def main():
   else:accounts[key]['executionClass']=execution_class(key,accounts[key])
  for key in retired:
   if key in accounts:accounts[key]['archived']=True
+ execution_reasons(accounts)
  with open('/var/lib/zerbit-competition/status.json') as f:
   entrySince=(json.load(f).get('entrySince') or 0)//1000
  lag=None
@@ -375,7 +450,7 @@ def main():
   lag=value
  except Exception as error:
   unavailable('lag_history',error)
- print(json.dumps(dict(lag=lag,entrySince=entrySince,ab=ab,traders=traders,fastCombo=fastCombo,reactionLive=reactionLive,minute=minute,risk=risk,now=int(time.time()),accounts=accounts,focus=focus,five=five,near=near,legacyErrors=missing,shadowError=shadowError,reaction=reactionInfo,resumed=RESUMED,common=common),separators=(',',':'),allow_nan=False))
+ print(json.dumps(dict(lag=lag,executionVersion=execution_version(),entrySince=entrySince,ab=ab,traders=traders,fastCombo=fastCombo,reactionLive=reactionLive,minute=minute,risk=risk,now=int(time.time()),accounts=accounts,focus=focus,five=five,near=near,legacyErrors=missing,shadowError=shadowError,reaction=reactionInfo,resumed=RESUMED,common=common),separators=(',',':'),allow_nan=False))
 
 if __name__=='__main__':
  main()

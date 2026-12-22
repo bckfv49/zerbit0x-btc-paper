@@ -1,3 +1,4 @@
+import {printId} from '../zerbit-competition/prints.mjs'
 // Paper replay only. No I/O. Feed events in receive order, including gaps.
 const EPS = 1e-8
 const round = x => Math.round(x * 1e6) / 1e6
@@ -373,7 +374,7 @@ export class Lab {
     p.orders = p.orders.filter(o => o.left > 0)
   }
   print(m,x) {
-    const {rx,t,side,id} = x, c = this.params
+    const {rx,t,side} = x, c = this.params
     const raw = Number(x.price), size = Number(x.size)
     if (!sides.includes(x.i) || !['SELL','BUY'].includes(side) ||
         !Number.isSafeInteger(t) || t > rx || rx-t > c.printLagMs ||
@@ -385,7 +386,7 @@ export class Lab {
     // prints share one volume budget in each independent counterfactual.
     const i = side === 'SELL' ? x.i : 1-x.i
     const px = side === 'SELL' ? raw : round(1-raw)
-    const key = [id || t,i,px,size].join('/')
+    const key = printId(m,x,i,px)
     if (m.seen.has(key)) { this.feed.duplicateTrades++; return false }
     m.seen.set(key,rx)
     if (m.seen.size > 8192) m.seen.delete(m.seen.keys().next().value)

@@ -1,4 +1,5 @@
 import fs from 'node:fs/promises';
+import {takerRate,historicalMarket} from './fees.mjs';
 import path from 'node:path';
 
 const root=path.resolve('work/zerbit-signal');
@@ -12,7 +13,7 @@ for(let s=Date.parse('2026-12-09T00:00Z')/1000;s<Date.parse('2026-12-10T00:00Z')
 const ids=[...starts].sort((a,b)=>a-b);
 const output=path.join(root,'markets.json');
 const results=new Map();
-try {for(const r of JSON.parse(await fs.readFile(output))) results.set(r.start,r);}catch{}
+try {for(const r of JSON.parse(await fs.readFile(output))) results.set(r.start,historicalMarket(r));}catch(e){if(e.code!=='ENOENT')throw e;}
 const todo=ids.filter(s=>!results.has(s));
 const batches=[];
 for(let i=0;i<todo.length;i+=23) batches.push(todo.slice(i,i+23));
@@ -43,7 +44,7 @@ await Promise.all(Array.from({length:6},async()=>{
       if(tokens.length!==2||labels.join(',')!=='Up,Down'||pays.length!==2||!pays.every(p=>p===0||p===1)||pays[0]+pays[1]!==1)continue;
       const close=Date.parse(m.closedTime?.replace(' ','T').replace('+00','+00:00'));
       if(!Number.isFinite(close)||close<start*1000+300000||!m.feeSchedule||m.feeSchedule.exponent!==1)continue;
-      results.set(start,{start,condition:m.conditionId,tokens,winner:pays[0]===1?0:1,settledMs:close,fee:m.feeSchedule.rate,
+      results.set(start,{start,condition:m.conditionId,tokens,winner:pays[0]===1?0:1,settledMs:close,fee:takerRate(start),
         feeExponent:m.feeSchedule.exponent,minShares:m.orderMinSize,tick:m.orderPriceMinTickSize,priceToBeat:e.eventMetadata?.priceToBeat??null});
     }
   }

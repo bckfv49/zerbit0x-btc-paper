@@ -1,6 +1,7 @@
 import {applyTick} from '../zerbit-competition/tick-rules.mjs'
 // Public feeds in, five virtual ledgers out. No trading account or signing key.
 import fs from 'node:fs'
+import {execute as executeDepth} from '../zerbit-competition/depth.mjs'
 import {Ledger} from './ledger.mjs'
 import {Tape,routes,names,takers,decision,delay} from './rules.mjs'
 import {Oracle,candles,market,subscribe,payouts} from './inputs.mjs'
@@ -26,7 +27,7 @@ if(last&&Date.now()-last>15000&&Date.now()>start*1000){
 }
 const mirrors=Object.fromEntries(Object.keys(routes).map(k=>[k,subscribe(k,ledger,fault)]))
 const tape=new Tape(),oracle=new Oracle('twap60.jsonl',tape),spot=candles(tape,fault)
-const gate=new MarketGate(),rel=new Releases(gate)
+const gate=new MarketGate(),rel=new Releases(gate,{wait:5000})
 const reasons={},usage={}
 let meta,book,sock,next=0,ping=0,opened=0,lookup=0,loading=false,nowMarket=0
 let reportAt=0,resolveAt=0,settling=false,trimAt=0,frame,oldReady=0,liveReady=false
@@ -84,8 +85,11 @@ function decide(id,at,why){
  reasons[id]='submitted';inc(visits,id)
  rel.add(book,side,at,delay,false,x=>{
   const {levels,...tr}=x
-  const v=tr.reason?tr:{...tr,...probe(levels,order,rate,min)}
+  const row={model:id,start,side}
+  const out=tr.reason?tr:executeDepth(row,ledger.depthHistory(id,start),levels,d=>probe(d,order,rate,min))
+  const v={...tr,...out,ownDepth:row.ownDepth,executionVersion:row.executionVersion}
   ledger.complete(id,at,v)
+  if(tr.reason)hold(tr.reason)
   delete usage[id]
  })
 }

@@ -11,7 +11,7 @@ export function execute(releases,row,book,done){
     const {at,observedAt,levels,reason,ahead,age,seq,epoch}=result
     row.depth={175:{at,observedAt,reason,valid:!reason,ahead,age,seq,epoch,offers:levels?.slice(0,20)}}
     const tr=reason?{reason,at}:cross(row,'control',levels,ahead,at)
-    row.trade={...tr,ms:at-row.at,observedAt,age,seq}
+    row.trade={...tr,ms:at-row.at,observedAt,age,seq,epoch}
     done(row.trade)
   })
 }

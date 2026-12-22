@@ -1,35 +1,36 @@
 import fs from 'node:fs';
 import {gunzipSync} from 'node:zlib';
 import assert from 'node:assert/strict';
-import {ARCHIVE,loadSpot,pairAt,lastIndex,inputMarket} from './market-input.mjs';
+import {ARCHIVE,loadSpot,pairAt,pairAfter,readMarkets,observedAt,lastIndex,inputMarket} from './market-input.mjs';
 import {probe,intent,qualify,stats,firstOnly,guarded,cash} from './paired-core.mjs';
-const lags=[0,50,100,150,160,165,170,175,180,190,200,225,250,500,750],markets=JSON.parse(fs.readFileSync(ARCHIVE+'/markets.json'));
+const lags=[0,50,100,150,160,165,170,175,180,190,200,225,250,500,750],markets=readMarkets();
 const day=s=>new Date(s*1000).toISOString().slice(5,10);
 const read=file=>JSON.parse(gunzipSync(fs.readFileSync(ARCHIVE+'/dec09/'+file)));
 const dataFile=ARCHIVE+'/latency-grid.json';
-const out={cash,lags,sets:{}};
-const tested=[];
-function levels(d,ms,side,raw){
- const pair=pairAt(d.book,ms,500);
+const out={cash,lags,execution:'first-after-v1',sets:{}};
+function levels(d,ms,side,raw,execute=false){
+ const pair=execute?pairAfter(d.book,ms,d.tops?500:2500):pairAt(d.book,ms,500);
  if(!pair)return null;
+ const observed=execute?observedAt(pair):ms;
  if(raw){
   for(const [i,row] of pair.entries()){
    if(!(row[1]>0)||Math.abs(row[1]+pair[1-i][3][0][0]-1)>1e-7)return null;
    if(!d.tops)continue;
-   if(ms-row[4]>500)return null;
-   const q=d.tops[i],top=q[lastIndex(q,ms)];
+   if(observed-row[4]>500)return null;
+   const q=d.tops[i],top=q[lastIndex(q,observed)];
    if(top&&top[0]>row[0]&&top[3]>=row[4]&&(row[1]!==top[1]||row[3][0][0]!==top[2]))return null;
   }
  }
- return {levels:pair[side][3],ts:pair[side][0]};
+ return {levels:pair[side][3],ts:pair[side][0],observed};
 }
 function rowAt(m,d,base,sec,side,order,move,raw){
  const at=sec*1000+base;
- const row={start:m.start,sec,side,order,move,at,rate:.05,payouts:m.winner?[0,1e6]:[1e6,0],settledMs:m.settledMs??(m.start+300)*1000};
+ const row={start:m.start,sec,side,order,move,at,rate:m.fee,payouts:m.winner?[0,1e6]:[1e6,0],settledMs:m.settledMs??(m.start+300)*1000};
  for(const ms of lags){
-  const quote=levels(d,at+ms,side,raw);
-  const x=probe(quote?.levels,order,.05,m.minShares);
-  row[ms]={...x,ts:quote?.ts};
+  const quote=levels(d,at+ms,side,raw,ms>0);
+  const x=probe(quote?.levels,order,m.fee,m.minShares);
+  row[ms]={...x,ts:quote?.ts,observed:quote?.observed};
+  if(ms&&x.fill)assert(quote.ts>=at+ms&&quote.ts>row[0].ts);
  }
  return row;
 }
@@ -41,7 +42,8 @@ function oldReplay(){
    const d=day(m.start)==='12-09'?read('compact/'+m.start+'.json.gz'):inputMarket(m);
    for(const g of rows){
      const x=rowAt(m,d,0,g.sec,g.side,g.order,g.move,false);
-     assert.deepEqual(x[0].fill,g.instant.fill);assert.deepEqual(x[750].fill,g.lag750.fill);
+     // The old journal freezes intents only. Its fees and fill times are obsolete.
+     assert.equal(x[0].fill?.qty,g.instant.fill?.qty);
      ans.push(x);
    }
  }
@@ -63,7 +65,7 @@ function rawReplay(base,lo='12-09',hi=lo){
     const side=move>0?0:1,offset=typeof base==='function'?base():base,book=levels(d,sec*1000+offset,side,true);
     if(!book)continue;
     const order=early?{shares:50,maxPrice:.46}:intent(book.levels);
-    if(!order||!probe(book.levels,order,.05,m.minShares).fill)continue;
+    if(!order||!probe(book.levels,order,m.fee,m.minShares).fill)continue;
     const row=rowAt(m,d,offset,sec,side,order,move,true);
     if(early)did=true;else prior.push(sec);
     ans.push(row);
@@ -75,7 +77,7 @@ export function measures(rows,ms){
  const r=stats(rows,ms);
  assert(r.dd<cash-100);
  const missing=rows.filter(x=>x[ms].reason==='no_fresh_book').length;
- return {signals:rows.length,n:r.fills,missing,miss:rows.length-missing-r.fills,same:rows.filter(x=>x[ms].ts===x[0].ts).length,
+ return {signals:rows.length,n:r.fills,missing,miss:rows.length-missing-r.fills,same:rows.filter(x=>x[ms].fill&&x[ms].ts===x[0].ts).length,
   pnl:r.realized,balance:r.available,dd:r.dd,fees:r.fees,wins:r.wins};
 }
 function grid(rows){
@@ -85,7 +87,7 @@ function grid(rows){
 }
 function record(name,rows){
  const big=rows.filter(x=>x.order.shares),small=rows.filter(x=>x.order.dollars);
- const result={big:grid(big),small:grid(small)};
+ const result={resolution:name.startsWith('full09')?'events':'snapshot proxy only',big:grid(big),small:grid(small)};
  for(const t of lags){
   result.small[t].first=measures(firstOnly(small,t),t);
   result.small[t].guarded=measures(guarded(small,t),t);

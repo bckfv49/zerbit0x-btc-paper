@@ -2,6 +2,7 @@ import {counters} from '../pulse-book/engine.mjs'
 import {MarketFeeds} from '../zerbit-competition/market-feeds.mjs'
 import {BookRotation} from '../zerbit-competition/book-rotation.mjs'
 import {deliver} from '../zerbit-competition/delivery.mjs'
+import {execute as executeDepth} from '../zerbit-competition/depth.mjs'
 import {RiskWindow,protectedFill,version} from '../zerbit-competition/entry-risk.mjs'
 import {prepare} from '../zerbit-competition/single-release.mjs'
 import {MarketGate} from '../zerbit-competition/market-gate.mjs'
@@ -21,6 +22,7 @@ function store(name,value){
   fs.renameSync(file+'.tmp',file);
 }
 import {DatabaseSync} from 'node:sqlite';
+import {asSell,freshPrint} from '../zerbit-competition/prints.mjs'
 import {signal,passive} from '../zerbit-competition/replica-rules.mjs';
 import {Settled} from '../zerbit-competition/settled.mjs'
 const labels=['big','small']
@@ -60,7 +62,7 @@ let anchor=accounts[0].state.anchor
 const faults = {};
 let spot,meta,loading=false,resolving=false,lookup=0,resolution=0,statusTime=0;
 let binanceNext=0,spotRx=0,binanceOpened=0;
-const opts={limit:maxAge,relay:null,transport:'rust',dual:true,third:true,guard:gate,printsOnly:true,
+const opts={limit:maxAge,proofWait:5000,relay:null,transport:'rust',dual:true,third:true,guard:gate,printsOnly:true,
   fault,onPrint:print,pinned:book=>accounts.some(a=>a.bound===book),
   onClose:(reason,book)=>{for(const a of accounts)if(a.bound===book)closeRest(a,reason)}}
 let feeds=new MarketFeeds(opts)
@@ -93,10 +95,12 @@ function print(event, at,book) {
   for (const account of accounts) {
     const row = account.resting;
     if (!row || account.bound!==book || event.market !== row.condition || at > row.trade.until + 1000) continue;
-    if (passive(row.trade, event, meta.tokens[row.side], account.prints)) {
+    if (!freshPrint(book,event,at,row.trade.epoch)) continue;
+    const hit=asSell(event,book.meta.tokens,row.side)
+    if (hit && passive(row.trade, hit, hit.asset_id, account.prints)) {
       account.write(row);
       account.dirty = true;
-      if (row.trade.fill.qty >= 50) closeRest(account, 'full');
+      if (row.trade.fill?.qty >= 50) closeRest(account, 'full');
     }
   }
 }
@@ -104,7 +108,7 @@ function print(event, at,book) {
 function decide({t},at) {
   if(gate.blocked(at))return;
   const book=feeds.select(at)
-  if(!book?.cursors[0])return
+  if(!book?.cursors[0]){inc(session,'noFreshBook');return}
   const start = windowAt(at), sec = t / 1000 - start;
   if (meta?.start !== start || windowAt(t) !== start) return;
   const {rate, min, condition} = meta;
@@ -143,10 +147,10 @@ function decide({t},at) {
       deliver(feeds,book,side,row.at,175,false,(result,source=book)=>{
         const {at:target,observedAt,reason,levels:offers,ahead,age,seq,epoch}=result
         row.depth={175:{at:target,observedAt,valid:!reason,reason,seq,epoch,ahead,age,offers:offers?.slice(0,20)}}
-        const trade=row.trade=reason?{reason,at:target}:{...protectedFill(row,offers),at:target}
+        const trade=row.trade=reason?{reason,at:target}:{...executeDepth(row,rows,offers,v=>protectedFill(row,v)),at:target}
         Object.assign(trade,{ms:target-row.at,observedAt,age,seq})
         if(result.backup)row.backup=source.lane
-        if(trade.resting){account.resting=row;account.bound=source}
+        if(trade.resting){trade.epoch=epoch;trade.ahead=trade.initialAhead=ahead;account.resting=row;account.bound=source}
         account.dirty=true
       },()=>account.write(row))
       account.write(row)

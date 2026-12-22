@@ -1,7 +1,14 @@
-﻿$ErrorActionPreference = 'Stop'
-$keyDir = 'C:/Users/Пользователь/Documents/Codex/2026-12-02/new-chat-2/work/keys'
-$hostAddress = 'root@2.26.105.116'
-$sshOptions = @('-i', "$keyDir/horek.pem", '-o', 'BatchMode=yes', '-o', 'StrictHostKeyChecking=yes', '-o', "UserKnownHostsFile=$keyDir/known_hosts")
+$ErrorActionPreference = 'Stop'
+$hostAddress = $env:PULSE_SSH_TARGET
+$identity = $env:PULSE_SSH_KEY
+$knownHosts = $env:PULSE_SSH_KNOWN_HOSTS
+if ($hostAddress -notmatch '^(?:[A-Za-z0-9_][A-Za-z0-9_.-]*@)?[A-Za-z0-9][A-Za-z0-9_.-]*$') {
+    throw 'Set PULSE_SSH_TARGET to a trusted SSH host or user@host.'
+}
+if (!$identity -or !$knownHosts -or !(Test-Path -LiteralPath $identity -PathType Leaf) -or !(Test-Path -LiteralPath $knownHosts -PathType Leaf)) {
+    throw 'Set PULSE_SSH_KEY and PULSE_SSH_KNOWN_HOSTS to your local file paths.'
+}
+$sshOptions = @('-i', $identity, '-o', 'IdentitiesOnly=yes', '-o', 'BatchMode=yes', '-o', 'StrictHostKeyChecking=yes', '-o', "UserKnownHostsFile=$knownHosts", '-o', 'ConnectTimeout=12')
 $key = Read-Host 'Paste Gravia Data API key' -AsSecureString
 if ($key.Length -lt 8) { throw 'No Gravia API key provided' }
 $ptr = [Runtime.InteropServices.Marshal]::SecureStringToBSTR($key)

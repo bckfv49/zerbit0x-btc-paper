@@ -46,7 +46,8 @@ export function priorAt(events,t){
 export function trade(x,meta,rx){
  const i=meta.tokens.indexOf(x.asset_id),price=+x.price,size=+x.size,t=+x.timestamp
  if(i<0||!(price>0&&price<1&&size>0&&Number.isFinite(size)&&Number.isSafeInteger(t)&&t>0)||!['BUY','SELL'].includes(x.side))return null
- const id=createHash('sha256').update([meta.slug,t,(i===1?1-price:price).toFixed(7),size,(x.side==='BUY')!==!!i].join('|')).digest('hex').slice(0,24)
+ // Do not turn equal anonymous matches into one synthetic transaction.
+ const id=x.transaction_hash?createHash('sha256').update(String(x.transaction_hash)).digest('hex').slice(0,24):null
  return {type:'trade',rx,t,slug:meta.slug,side:x.side,i,price,size,id}
 }
 export class Stream {

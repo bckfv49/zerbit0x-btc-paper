@@ -1,3 +1,4 @@
+import {queueOrigin,postQueue,makerPrint} from '../zerbit-competition/prints.mjs'
 import {upgradeBooks,counters} from '../pulse-book/engine.mjs'
 const ActiveBooks=upgradeBooks(Books)
 import {follow} from './public-feed.mjs';
@@ -148,12 +149,10 @@ function quote(m){
 }
 function onTrade(m,o,t){
   const rest=m.rest;
-  if(!rest||m.tokens[rest.side]!==o.asset_id||o.side!=='SELL'||+o.price>=rest.price||+o.price<=0)return;
-  if(!Number.isSafeInteger(+o.timestamp)||+o.timestamp>t||!(+o.price>0&&+o.price<rest.price&&Number.isFinite(+o.size)&&+o.size>0)||+o.timestamp<rest.liveAt||t>=rest.until||t-+o.timestamp>3500||now()>=wallet.endsAt||!quote(m))return;
-  const k=`${o.transaction_hash}|${o.timestamp}|${o.asset_id}|${o.price}|${o.size}`;
-  if(rest.trades.has(k))return;
-  rest.trades.add(k);
-  const qty=Math.min(rest.remaining,+o.size),cost=rest.price*qty;
+  if(!rest||now()>=wallet.endsAt||!quote(m))return;
+  const hit=makerPrint(rest,m.feed,o,t);
+  if(!hit?.n)return;
+  const qty=hit.n,cost=rest.price*qty;
   if(qty>0&&fill(m,rest.side,'maker',{qty,gross:cost,fee:0,cost,price:rest.price},t,'Polymarket CLOB market WebSocket trade print')){
     rest.remaining-=qty;if(Math.round(rest.remaining*1e6)<10000)m.rest=null;
   }
@@ -249,7 +248,7 @@ async function consider(m,t){
   if(!intent&&!maker)return;
   m.working=true;m.lastAttempt=sec;wallet.attempts++;
   try{
-    const decision=t,origin=m.feed,quarantines=origin.broken;
+    const decision=t,origin=m.feed,quarantines=origin.broken,placement=queueOrigin(origin);
     await wait(policy.delayMs);
     const executedAt=now();
     if(m.feed!==origin||origin.broken!==quarantines||current!==m||executedAt>=m.endMs||executedAt>=wallet.endsAt||wallet.phase!=='collecting')return;
@@ -257,7 +256,9 @@ async function consider(m,t){
     if(!execution)return;
     if(maker){
       if(getProgress(m).opened||execution.book[maker.side][3][0][0]<=maker.price||wallet.cash<micro(maker.remaining*maker.price))return;
-      m.rest={...maker,liveAt:executedAt,until:Math.min(decision+policy.makerTtlMs,m.start*1000+policy.earlyEnd*1000),trades:new Set()};
+      const queue=postQueue(placement,m.feed,maker,executedAt);
+      if(!queue)return;
+      m.rest={...maker,...queue,liveAt:executedAt,until:Math.min(decision+policy.makerTtlMs,m.start*1000+policy.earlyEnd*1000),trades:new Set()};
       emit('virtual_limit_post',{market:m.slug,side:maker.side===0?'Up':'Down',price:maker.price,shares:maker.remaining,book:execution.source,expires:utc(m.rest.until)});
     }else{
       if(intent.kind==='opening'&&getProgress(m).opened)return;

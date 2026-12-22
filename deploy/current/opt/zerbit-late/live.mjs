@@ -1,3 +1,4 @@
+import {asSell,freshPrint} from '../zerbit-competition/prints.mjs'
 import {settleMarkets,fatalSettlement} from '../zerbit-competition/settlement.mjs'
 import {follow} from './public-feed.mjs';
 // Public data only. No signing, wallet access or order endpoints.
@@ -5,8 +6,8 @@ import fs from 'node:fs';
 import {intent,probe,qualify,stats,maxAge,guarded,firstOnly,payout} from './paired-core.mjs';
 import {Books,candle} from './replica-feed.mjs';
 import {failure,Retry,remainder} from './nex-book.mjs';
-import {Releases} from './release.mjs';
-const releases=new Releases();
+import {Releases} from '../zerbit-competition/release.mjs';
+const releases=new Releases(null,{wait:5000});
 const retry=new Retry();
 const dir=process.env.STATE_DIRECTORY;
 if(!dir)throw Error('Missing state directory');
@@ -57,9 +58,11 @@ function closeRest(reason){
 }
 function print(x,at){
  if(!resting||!book.synced(at)||x.event_type!=='last_trade_price'||x.market!==resting.condition||+x.timestamp>at||at>resting.trade.until+1000)return;
- if(passive(resting.trade,x,meta.tokens[resting.side],seen)){
+ if(!freshPrint(book,x,at,resting.trade.epoch))return
+ const hit=asSell(x,meta.tokens,resting.side)
+ if(hit&&passive(resting.trade,hit,hit.asset_id,seen)){
    write(resting);dirty=true;
-   if(Math.round((50-resting.trade.fill.qty)*1e6)<10000)closeRest(resting.trade.fill.qty>=50?'full':'dust');
+   if(Math.round((50-(resting.trade.fill?.qty??0))*1e6)<10000)closeRest(resting.trade.fill?.qty>=50?'full':'dust');
  }
 }
 import {pick,lateFill} from './late-rules.mjs'
@@ -119,13 +122,17 @@ function decide({t},at){
   if(variants.some(v=>funds(v)<row.reserve)){inc(state.skips,'cash');continue}
   row.pricing='nex-event-v1'
   rows.push(row);write(row);
-  releases.add(book,side,at,175,false,({at:stamp,observedAt,levels:later,reason,age,seq})=>{
+  releases.add(book,side,at,175,false,({at:stamp,observedAt,levels:later,reason,age,seq,epoch,ahead})=>{
    const tr=row.trade={at:stamp,ms:stamp-at,observedAt,age,seq};
    if(reason)tr.reason=reason;
    else if(!big)Object.assign(tr,probe(later,order,rate,min));
    else{
      tr.fill=take(later,rate);tr.takerQty=tr.fill?.qty??0;
-     if(remainder(tr.takerQty,min)){resting=row;tr.resting=true;tr.until=stamp+3000}
+     if(remainder(tr.takerQty,min)){
+       tr.epoch=epoch;tr.ahead=tr.initialAhead=ahead
+       if(epoch&&ahead!=null){resting=row;tr.resting=true;tr.until=stamp+3000}
+       else tr.endReason='unverified_queue'
+     }
      else if(tr.takerQty<50)tr.endReason='below_minimum';
    }
    write(row);dirty=true;
@@ -232,7 +239,7 @@ function tick(){
     if(!spot&&t>=binanceNext)connectSpot();
     if(spot&&t-(spotRx||binanceOpened)>10000)disconnectSpot('spot_stale');
     // A connected socket can still deliver obsolete quotes for seconds.
-    if (book?.staleSince && t - book.staleSince > 1500 && t >= nextResync && book.age(t) > maxAge) {
+    if (!releases.pending.size && book?.staleSince && t - book.staleSince > 1500 && t >= nextResync && book.age(t) > maxAge) {
       nextResync = t + 8000 + Math.floor(Math.random()*2000);
       disconnectBook('nex_backlog');
     }

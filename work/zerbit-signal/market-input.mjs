@@ -1,11 +1,17 @@
 import fs from 'node:fs';
 import {inflateRawSync,gunzipSync} from 'node:zlib';
 import path from 'node:path';
+import {historicalMarket} from './fees.mjs';
 
 export const START=Date.parse('2026-11-23T00:00Z')/1000;
 export const SPLIT=Date.parse('2026-12-03T00:00Z')/1000;
 export const END=Date.parse('2026-12-10T00:00Z')/1000;
 export const ARCHIVE=path.resolve('work/zerbit-signal');
+
+export function readMarkets(){
+  if(process.argv.includes('--rate05'))throw Error('Historical BTC fees are fixed by date. Remove --rate05.');
+  return JSON.parse(fs.readFileSync(path.join(ARCHIVE,'markets.json'))).map(historicalMarket);
+}
 
 export function zipText(zip){
   const end=zip.lastIndexOf(Buffer.from([0x50,0x4b,0x05,0x06]));
@@ -61,6 +67,26 @@ export function pairAt(book,t,stale=3250){
   const both=book.map(q=>q[lastIndex(q,t)]);
   return both.every(r=>r&&t-r[0]<=stale&&r[3].length&&((r[1]??0)<r[3][0][0]))?both:null;
 }
+
+// The decision sees pairAt only. Execution uses the first observation on
+// each side at/after arrival. Never search for a *better* later ladder.
+export function pairAfter(book,t,wait=2500){
+  if(!Number.isFinite(t)||t<0||t>=300000||!Number.isFinite(wait)||wait<0||
+     !Array.isArray(book)||book.length!==2||!book.every(Array.isArray))return null;
+  const both=book.map(rows=>{
+    let lo=0,hi=rows.length;
+    while(lo<hi){const mid=(lo+hi)>>1;if(rows[mid][0]<t)lo=mid+1;else hi=mid;}
+    // Event streams also record exchange time in field 4. A message
+    // delayed in transit can still describe a pre-arrival order book.
+    while(lo<rows.length&&Number.isFinite(rows[lo][4])&&rows[lo][4]<t)lo++;
+    return rows[lo];
+  });
+  return both.every(r=>r&&r[0]>=t&&r[0]<300000&&r[0]-t<=wait&&
+    (r[4]==null||Array.isArray(r[4])||r[4]>=t&&r[4]<=r[0])&&r[3]?.length&&(r[1]??0)<r[3][0][0]&&
+    r[3].every(([p,n],i,a)=>p>0&&p<1&&Number.isFinite(n)&&n>0&&(!i||a[i-1][0]<p)))?both:null;
+}
+
+export function observedAt(pair){return Math.max(pair[0][0],pair[1][0]);}
 
 export function inputMarket(meta){
   const file=path.join(ARCHIVE,'books',`${meta.start}.json.gz`);

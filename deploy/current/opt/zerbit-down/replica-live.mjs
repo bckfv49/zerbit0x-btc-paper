@@ -1,3 +1,4 @@
+import {asSell,freshPrint} from '../zerbit-competition/prints.mjs'
 import {settleMarkets,fatalSettlement} from '../zerbit-competition/settlement.mjs'
 import {upgradeBooks,counters} from '../pulse-book/engine.mjs'
 const ActiveBooks=upgradeBooks(Books)
@@ -5,7 +6,7 @@ import {Releases} from '../zerbit-competition/release.mjs'
 import {prepare,execute} from '../zerbit-competition/single-release.mjs'
 import {MarketGate} from '../zerbit-competition/market-gate.mjs'
 const gate=new MarketGate()
-const releases=new Releases(gate)
+const releases=new Releases(gate,{wait:5000})
 
 import {failure} from './nex-book.mjs';
 import {follow} from './public-feed.mjs';
@@ -68,9 +69,11 @@ function closeRest(reason){
 }
 function print(x,at){
  if(!resting||!book?.synced(at)||x.event_type!=='last_trade_price'||x.market!==resting.condition||+x.timestamp>at||at>resting.trade.until+1000)return;
- if(passive(resting.trade,x,meta.tokens[resting.side],seen)){
+ if(!freshPrint(book,x,at,resting.trade.epoch))return
+ const hit=asSell(x,meta.tokens,resting.side)
+ if(hit&&passive(resting.trade,hit,hit.asset_id,seen)){
    write(resting);dirty=true;
-   if(resting.trade.fill.qty>=50)closeRest('full');
+   if(resting.trade.fill?.qty>=50)closeRest('full');
  }
 }
 function decide({t},at){
@@ -140,7 +143,7 @@ function connectMarket(){
     if(s!==market||e.data==='PONG')return;
     const at=now();
     try{
-      if(!releases.pending.size&&book.ingest?.(e.data,at)){
+      if(releases.ingest(book,e.data,at)){
         if(book.blocked){closeRest('quarantine')}
       }else{
         const data=JSON.parse(e.data);
@@ -208,7 +211,7 @@ function tick(){
     if(!spot&&t>=binanceNext)connectSpot();
     if(spot&&t-(spotRx||binanceOpened)>10000)disconnectSpot('spot_stale');
     // A connected socket can still deliver obsolete quotes for seconds.
-    if (book?.staleSince && t - book.staleSince > 1500 && t >= nextResync && book.age(t) > maxAge) {
+    if (!releases.pending.size && book?.staleSince && t - book.staleSince > 1500 && t >= nextResync && book.age(t) > maxAge) {
       nextResync = t + 8000 + Math.floor(Math.random()*2000);
       disconnectBook('nex_backlog');
     }

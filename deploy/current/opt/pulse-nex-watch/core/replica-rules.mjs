@@ -25,15 +25,4 @@ export function take(levels,rate){
  f=Math.round(f*1e5)/1e5;
  if(qty)return {qty,gross,fee:f,cost:gross+f,price:gross/qty};
 }
-export function passive(trade,x,token,seen){
- const t=+x.timestamp;
- if(x.asset_id!==token||x.side!=='SELL'||!(+x.price>0&&+x.price<.46&&Number.isFinite(+x.size)&&+x.size>0&&t>=trade.at&&t<trade.until))return false;
- const id=[x.transaction_hash,t,x.price,x.size].join(':');
- if(seen.has(id))return false;
- const f=trade.fill??{qty:0,gross:0,fee:0,cost:0};
- const n=Math.min(50-f.qty,+x.size);
- if(n<=0)return false;
- seen.add(id);
- f.qty+=n;f.gross+=.46*n;f.cost=f.gross+f.fee;f.price=f.gross/f.qty;
- trade.fill=f; (trade.prints??=[]).push({t,n,id});return true;
-}
+export {passive} from '../../zerbit-competition/prints.mjs'

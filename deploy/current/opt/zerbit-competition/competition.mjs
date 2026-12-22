@@ -1,3 +1,4 @@
+import {validAhead} from './prints.mjs'
 import {lateFill} from './late-rules.mjs'
 import {remainder} from './nex-book.mjs'
 import {probe} from './paired-core.mjs'
@@ -28,6 +29,7 @@ export function cross(row,key,levels,bidAhead,stamp,prepared){
  trade.takerQty=trade.fill?.qty??0
  // A resting remainder is possible only if the visible asks through 46c were cleared.
  if(big&&remainder(trade.takerQty,min)){
+   if(!validAhead(bidAhead))return {...trade,endReason:'unverified_queue'}
    trade.resting=true
    trade.until=stamp+3000
    trade.ahead=trade.initialAhead=bidAhead
@@ -37,25 +39,6 @@ export function cross(row,key,levels,bidAhead,stamp,prepared){
  return trade
 }
 export function onPrint(key,tr,x,token,seen){
- if(key==='control')return passive(tr,x,token,seen)
- const time=Number(x.timestamp),price=Number(x.price),size=Number(x.size)
- if(x.side!=='SELL'||x.asset_id!==token||!(time>tr.at&&time<tr.until&&price>0&&price<=.46&&size>0&&Number.isFinite(size)))return false
- const id=[x.transaction_hash,time,price,size].join(':')
- if(seen.has(id))return false
- seen.add(id)
- const before=tr.ahead
- // Cancellations earn no priority. Credit only observed sell volume.
- const used=Math.min(before,size)
- tr.ahead-=used
- const n=Math.min(50-(tr.fill?.qty??0),size-used)
- ;(tr.prints??=[]).push({time,price,size,before,n,id})
- if(n>0){
-   const f=tr.fill??={qty:0,gross:0,cost:0,fee:0}
-   f.qty+=n
-   f.gross+=n*.46
-   f.cost=f.gross+f.fee
-   f.price=f.gross/f.qty
- }
- return true
+ // The depth scenarios affect takers. All resting bids respect FIFO.
+ return passive(tr,x,token,seen)
 }
-

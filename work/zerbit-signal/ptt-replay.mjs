@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import {gunzipSync} from 'node:zlib';
 import assert from 'node:assert/strict';
-import {ARCHIVE, START, SPLIT, END, loadOracle, loadSpot, inputMarket, pairAt, lastIndex} from './market-input.mjs';
+import {readMarkets,pairAfter,observedAt,ARCHIVE, START, SPLIT, END, loadOracle, loadSpot, inputMarket, pairAt, lastIndex} from './market-input.mjs';
 import {bankroll, reader, sweep} from './strategy.mjs';
 
 const day=n=>Date.parse(`${n}T00:00Z`)/1000;
@@ -26,7 +26,7 @@ const actuals=new Map();
 for(const t of [...history,...(extra?.rows??[])]){
   if(t.window>=from&&t.window<to)(actuals.get(t.window)??actuals.set(t.window,[]).get(t.window)).push(t);
 }
-const allMarkets=JSON.parse(fs.readFileSync(path.join(ARCHIVE,'markets.json'))).filter(m=>m.start>=from&&m.start<to);
+const allMarkets=readMarkets().filter(m=>m.start>=from&&m.start<to);
 const feed=loadSpot(from,to);
 const oracle=new Map(),sales=new Map();
 const usePrints=phase==='aug'&&process.argv[3]==='prints';
@@ -87,7 +87,9 @@ const getAsk=(book,s)=>book?.[s][3][0][0];
 function simulate(m,data,timeline,v,lag){
   const base=m.start*1000;
   if(v.leg==='maker'){
+    let pendingUntil=0;
     for(let sec=v.minSec;sec<=v.maxSec;sec++){
+      if(sec*1000<pendingUntil)continue;
       const state=timeline[sec];
       if(!state)continue;
       const {book,f,previous}=state;
@@ -100,9 +102,11 @@ function simulate(m,data,timeline,v,lag){
       if(v.fair!=null&&!(f&&(s===0?f.p:1-f.p)>=v.fair))continue;
       if(v.quiet!=null&&!(f&&Math.abs(f.moveBps)<=v.quiet&&Math.abs(state.prior)<=3))continue;
       if(v.queue!=null&&(book[s][1]>makerPrice||book[s][1]===makerPrice&&book[s][2]>v.queue))continue;
-      const t=sec*1000+lag,next=pairAt(data.book,t);
+      const arrival=sec*1000+lag,next=pairAfter(data.book,arrival);
+      pendingUntil=next?observedAt(next):arrival+2500;
       if(!next||getAsk(next,s)<=makerPrice)continue;
-      let until=Math.min(t+v.ttl,180000),events=[{t:base+t,kind:'post',cost:clip*makerPrice}];
+      const t=pendingUntil;
+      let until=Math.min(arrival+v.ttl,180000),events=[{t:base+t,kind:'post',cost:clip*makerPrice}];
       const rows=exact?data.prints[s]:data.book[s];
       let remain=clip;
       let prev=imbalance(next[s]),cancelling=false;
@@ -137,9 +141,9 @@ function simulate(m,data,timeline,v,lag){
   }
 
   const events=[];
-  let latestTry=-Infinity,latestFill=-Infinity;
+  let latestTry=-Infinity,latestFill=-Infinity,pendingUntil=0;
   for(let sec=v.minSec;sec<=v.maxSec&&events.length<2;sec++){
-    if(sec-latestTry<2||sec-latestFill<20)continue;
+    if(sec*1000<pendingUntil||sec-latestTry<2||sec-latestFill<20)continue;
     const state=timeline[sec];
     if(!state||!Number.isFinite(state.impulse)||Math.abs(state.impulse)<v.threshold)continue;
     const s=state.impulse>0?0:1,sign=s===0?1:-1;
@@ -155,18 +159,17 @@ function simulate(m,data,timeline,v,lag){
     const p=s===0?state.f?.p:1-state.f?.p;
     if(v.edge!=null&&!(p-quote.cost/quote.qty>=v.edge))continue;
     latestTry=sec;
-    const t=sec*1000+lag,next=pairAt(data.book,t);
+    const arrival=sec*1000+lag,next=pairAfter(data.book,arrival);
+    pendingUntil=next?observedAt(next):arrival+2500;
     const q=next&&sweep(next[s][3],intent,m.fee);
     if(!q||q.qty+1e-8<m.minShares)continue;
-    if(v.edge!=null&&!(p-q.cost/q.qty>=v.edge))continue;
-    events.push({t:base+t,side:s,...q,kind:'fill'});
+    events.push({t:base+pendingUntil,side:s,...q,kind:'fill'});
     latestFill=sec;
   }
   return events;
 }
 
 for(const m of allMarkets){
-  if(process.argv.includes('--rate05'))m.fee=.05;
   const compact=path.join(ARCHIVE,'dec09','compact',`${m.start}.json.gz`);
   const data=exact?(fs.existsSync(compact)?JSON.parse(gunzipSync(fs.readFileSync(compact))):null):inputMarket(m);
   if(!data?.book?.every(b=>b.length))continue;
@@ -256,7 +259,7 @@ const results=runs.map(run=>{
   return {variant:run.variant,base,stress,alignment:totals,daily};
 });
 const output={phase,period:[new Date(from*1000),new Date(to*1000)],feed:feed.name,bankroll,coverage,results};
-fs.writeFileSync(path.join(ARCHIVE,`ptt-replay-${phase}${usePrints?'-prints':''}${process.argv.includes('--rate05')?'-rate05':''}.json`),JSON.stringify(output,null,2));
+fs.writeFileSync(path.join(ARCHIVE,`ptt-replay-${phase}${usePrints?'-prints':''}.json`),JSON.stringify(output,null,2));
 console.log({phase,coverage});
 console.table(results.map(r=>({name:r.variant.id,posts:r.base.posts,windows:r.base.windows,fills:r.base.fills,pnl:r.base.pnl,
   dd:r.base.drawdown,stress:r.stress.pnl,wallet:r.alignment.wallet,overlap:r.alignment.overlap,match:r.alignment.timeSide,extra:r.alignment.extra})));

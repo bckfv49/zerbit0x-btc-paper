@@ -1,5 +1,7 @@
 // An isolated simulation. Prices are per share, cash and shares rounded to 1e-6.
 // Only a print from the public market feed can advance a passive order.
+import {budget,executionVersion} from '../zerbit-competition/depth.mjs'
+import {printId} from '../zerbit-competition/prints.mjs'
 import {exposurePlan,reducing,effective} from '../pulse-traders/entry-budget.mjs'
 import {delay,deposit,cap,daily,round,specs,mergeModels,propose} from './rules.mjs'
 const eps=1e-7
@@ -117,15 +119,19 @@ function activate(a,id,p,m,book,now,record){
    // In particular a closing TWAP must never buy from the pre-close book.
    if(!(b.t>o.placed&&b.rx>o.placed&&b.t<=now&&b.rx<=now)){drop('pre_signal_book');continue}
    const depth=[...(o.sell?b.BUY:b.SELL)].sort((u,v)=>o.sell?v[0]-u[0]:u[0]-v[0])
+   // Selling one outcome and buying its complement share a volume budget.
+   const side=bookSide(o)
+   const view=budget(depth,p.consumed?.[side],o.sell)
    const batch=[];let left=o.qty
-   for(const [px,n] of depth){
+   for(const [px,n] of view.levels){
     if(left<.000001||(o.sell?px<o.px-eps:px>o.px+eps))break
     // Competing takers may take half of the visible level before us.
-    const q=Math.floor(Math.min(left,n*.5)*1e6)/1e6
+    const q=Math.floor(Math.min(left,n)*1e6)/1e6
     if(q>0){batch.push([px,q]);left=round(left-q)}
    }
    if(!batch.length||(!o.sell&&sum(batch,r=>r[0]*r[1])<1-eps)){drop('thin');continue}
-   for(const [px,q] of batch)fill(a,id,p,o,now,px,q,record,{seq:book.cursors[o.side].seq,bookTime:b.t,received:b.rx})
+   ;(p.consumed??={})[side]=view.use(sum(batch,v=>v[1]))
+   for(const [px,q] of batch)fill(a,id,p,o,now,px,q,record,{executionVersion,seq:book.cursors[o.side].seq,bookTime:b.t,received:b.rx})
    if(o.left>eps)drop('unfilled')
    else p.orders=p.orders.filter(v=>v!==o)
    dirty=true
@@ -140,7 +146,7 @@ export function trade(m,x,now){
  if(x.market!==m.condition||x.event_type!=='last_trade_price'||side<0||!['BUY','SELL'].includes(x.side)||
    !(q>0&&q<1e10&&px>0&&px<1)||!Number.isSafeInteger(ms)||ms>now+50||ms<now-1500)return null
  const i=x.side==='SELL'?side:1-side,price=x.side==='SELL'?px:round(1-px)
- return {i,price,q,ms,uid:[x.transaction_hash||ms,i,price,q].join('/')}
+ return {i,price,q,ms,uid:printId(m,x,i,price)}
 }
 export function printFill(a,id,m,e,now,record){
  const p=a.markets[m.slug]

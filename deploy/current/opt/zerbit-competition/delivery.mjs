@@ -20,7 +20,7 @@ export function deliver(pool, primary, side, at, delay, oneSided, done, commit, 
       if(alt===armed&&r.reason)bump('standby'+delay+'_'+r.reason)
       if(r.reason||r.epoch!==epoch||!Number.isSafeInteger(r.seq)||r.seq<seq||r.at!==at+delay||
          !Number.isSafeInteger(r.observedAt)||
-         r.observedAt<r.at||r.observedAt>r.at+primary.limit||!r.levels?.length)return
+         r.observedAt<r.at||r.observedAt>r.at+(release.wait??primary.limit)||!r.levels?.length)return
       // A new snapshot is not in itself evidence for the target. Releases
       // must first see a sequenced pair dated between the signal and target,
       // then a continuous later event. No post-target depth is used.
@@ -37,7 +37,7 @@ export function deliver(pool, primary, side, at, delay, oneSided, done, commit, 
     if(r.reason==='watermark_timeout'){
       bump('timeouts')
       if(conflict)bump('diverged')
-      if(proof&&!conflict&&pool.live(primary)&&!primary.blocked&&!primary.failed&&
+      if(proof&&!conflict&&Math.floor(r.observedAt/300000)===Math.floor(at/300000)&&pool.live(primary)&&!primary.blocked&&!primary.failed&&
          primary.broken===orig&&primary.cursors.every(c=>c?.epoch===epoch&&c.seq<=proof.r.seq)&&
          proof.r.observedAt<=r.observedAt&&!pool.release(primary).guard?.blocked(r.observedAt)){
         const {alt,broken}=proof

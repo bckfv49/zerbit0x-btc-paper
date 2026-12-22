@@ -75,7 +75,8 @@ export function takerEntry(m,x,b,eligible,limit){
   const net=px=>q-px-fee(px,1,m.rate)
   const edge=net(ask)
   if(edge<.015-1e-10||best&&edge<=best.edge)continue
-  const next=round(ask+t)
+  // Distances are cents. A finer tick changes valid prices, not risk.
+  const next=round(ask+Math.max(.01,t))
   const px=next<=limit&&next<1&&net(next)>=.015-1e-10?next:ask
   best={side,px,edge}
  }
@@ -85,6 +86,7 @@ export function propose(id,m,x,b,p,now){
  const out=[]
  if(!x||!specs[id][1].includes(m.period))return out
  const t=m.tickSize,sec=x.sec,D=m.period,mid=(b[0].bid+b[0].ask)/2
+ const cent=Math.max(.01,t)
  const bids=b.map(z=>z.bid),asks=b.map(z=>z.ask)
  const prices=i=>p.qty[i]>0?p.basis[i]/p.qty[i]:0
  const pair=(i,k)=>p.qty[1-i]>p.qty[i]?k-prices(1-i):1
@@ -99,7 +101,7 @@ export function propose(id,m,x,b,p,now){
   out.push({side:i,qty:q,px,sell,passive,why,deadline})
  }
  function take(i,q,why,until,slip=1,limit=1-t){
-  if(asks[i]<=limit)add(i,q,Math.min(limit,asks[i]+slip*t),why,until,1,false,false)
+  if(asks[i]<=limit)add(i,q,Math.min(limit,asks[i]+slip*cent),why,until,1,false,false)
  }
  if(id==='shark'){
   if(p.spent)return out
@@ -138,7 +140,7 @@ export function propose(id,m,x,b,p,now){
   if(sec< -60||sec>=875)return out
   const i=p.qty[0]>0?0:p.qty[1]>0?1:-1
   if(i!==-1&&bids[i]<=.15){
-   add(i,p.qty[i],Math.max(t,bids[i]-2*t),'stop15',875,1,true,false)
+   add(i,p.qty[i],Math.max(t,bids[i]-2*cent),'stop15',875,1,true,false)
    return out
   }
   if(sec>565||p.exited||Math.abs(x.mom)<.35)return out
@@ -163,7 +165,7 @@ export function propose(id,m,x,b,p,now){
  if(id==='rat'&&sec>=70&&sec<225&&bids[cheap]>=.01&&bids[cheap]<=.2){
   if(!p.qty[1-cheap]){
    for(const offset of [0,1,3]){
-    const px=down(bids[cheap]-offset*t,t)
+    const px=down(bids[cheap]-offset*cent,t)
     if(px>=.01&&px<=.20)add(cheap,Math.min(16,Math.floor(1.37/px)),px,'ladder',225,22)
    }
   }
@@ -180,7 +182,7 @@ export function propose(id,m,x,b,p,now){
   for(const i of [0,1]){
    if(bids[i]<.1||asks[i]>.93)continue
    add(i,10,bids[i],'grid_top',250,11)
-   add(i,10,bids[i]-2*t,'grid_deep',250,14)
+   add(i,10,bids[i]-2*cent,'grid_deep',250,14)
   }
  }
  if(id==='dust'&&sec>=8&&sec<255){

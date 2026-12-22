@@ -8,8 +8,8 @@ import assert from 'node:assert/strict'
 import {resolve} from 'node:path'
 const dir=fileURLToPath(new URL('.',import.meta.url))
 const output=resolve(process.env.PULSE_REPLAY_OUTPUT || dir+'results')+'/'
-const days=JSON.parse(fs.readFileSync(dir+'frozen.json')).days
-const expected=JSON.parse(fs.readFileSync(dir+'fixed-results.json'))
+const days=JSON.parse(fs.readFileSync(dir+'audited.json')).days
+const expected=JSON.parse(fs.readFileSync(dir+'audited-results.json'))
 for(const d of days){
  const day=JSON.parse(fs.readFileSync(output+'day-'+d+'.json'))
  const oracle=loadTwap(d,d==='08-15'||d==='12-09'?null:'08-'+(+d.slice(-2)-1))

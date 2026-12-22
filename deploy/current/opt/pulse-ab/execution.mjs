@@ -1,3 +1,4 @@
+import {asSell,consumePrint,validAhead} from '../zerbit-competition/prints.mjs'
 import {take} from './base/replica-rules.mjs'
 import {probe} from './base/paired-core.mjs'
 import {remainder} from './base/nex-book.mjs'
@@ -10,7 +11,7 @@ export function risk(ledger,o,now,price,frame){
  o.cancelAt=now+50;o.cancelReason=why;o.requested=now
  ledger.put(o)
 }
-export function mature(ledger,o,v,m){
+export function mature(ledger,o,v,m,execute=null){
  if(!o.waiting)return
  o.waiting=false
  const stop=reason=>ledger.end(o,reason)
@@ -28,10 +29,15 @@ export function mature(ledger,o,v,m){
   if(v.seq!=null&&ledger.active(o.model,o.market).some(other=>
    other!==o&&other.side===o.side&&other.taken>0&&other.seq===v.seq&&
    (other.epoch==null||other.epoch===v.epoch)))return stop('depth_consumed')
-  const z=o.partial?take(v.levels,m.rate):probe(v.levels,o.order,m.rate,m.min).fill
+  // The original four-argument path is retained for historical replays.
+  const match=levels=>o.partial?{fill:take(levels,m.rate)}:probe(levels,o.order,m.rate,m.min)
+  const result=execute?execute(o,ledger.active(o.model,o.market),v.levels,match):match(v.levels)
+  const z=result.fill
+  if(result.reason==='depth_consumed'&&!o.partial)return stop(result.reason)
   if(z){ledger.hit(o,z);o.taken=z.qty}
   if(!o.partial||!remainder(o.qty,m.min))return stop(z?'taken':'miss')
  }
+ if(!validAhead(v.ahead))return stop('unverified_queue')
  o.live=true;o.ahead=v.ahead;o.initialAhead=v.ahead
  o.until=Math.min(v.at+(a.ttl||3000),m.end*1000)
  ledger.put(o)
@@ -42,15 +48,11 @@ export function expire(ledger,o,t){
  else if(t>=o.until)ledger.end(o,'ttl')
 }
 export function sellPrint(ledger,o,x,t,mid){
- if(!o.live||x.market!==o.condition||x.side!=='SELL'||o.tokens[o.side]!==x.asset_id)return
- const ms=+x.timestamp,size=+x.size,p=+x.price
- if(!Number.isSafeInteger(ms)||ms<=o.release||ms>t||t-ms>500||ms>=o.until||ms>=o.cancelAt||
-    !(size>0&&Number.isFinite(size)&&p>0&&p<=o.order.maxPrice)||!Number.isFinite(mid))return
- const before=o.ahead
- // Existing depth has priority. Cancellations by others never earn a simulated fill.
- o.ahead=Math.max(0,before-size)
- const qty=Math.min(o.order.shares-o.qty,size-before)
- if(qty>0)ledger.maker(o,ms,qty,mid)
- else if(o.ahead!==before)ledger.put(o)
+ if(!o.live||x.market!==o.condition||!Number.isFinite(mid))return
+ const ms=+x.timestamp,hit=asSell(x,o.tokens,o.side)
+ if(!hit||ms<=o.release||ms>t||t-ms>500||ms>=o.until||ms>=(o.cancelAt??Infinity))return
+ const v=consumePrint(o,hit,o.tokens[o.side],o.order.maxPrice,o.order.shares-o.qty)
+ if(!v)return
+ if(v.n>0)ledger.maker(o,ms,v.n,mid)
+ else if(o.ahead!==v.before)ledger.put(o)
 }
-

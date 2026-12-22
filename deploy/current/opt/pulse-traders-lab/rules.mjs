@@ -34,7 +34,7 @@ export function propose(id,m,x,b,p,now){
   // Reduce existing inventory independently of the gate for new risk.
   const i=p.qty[0]>=p.qty[1]?0:1
   if(p.qty[i]-p.qty[1-i]>=8&&b[i].bid>=.13){
-   quote(i,8,Math.max(t,b[i].bid-t),true,false,'reduce',1,D-15)
+   quote(i,8,Math.max(t,b[i].bid-Math.max(.01,t)),true,false,'reduce',1,D-15)
   }else{
    const v=takerEntry(m,x,b,j=>b[j].ask>=.13,.93)
    if(v)quote(v.side,8,v.px,false,false,'cross_edge',1,D-15)

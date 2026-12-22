@@ -1,4 +1,6 @@
+import {writer,telemetry} from './write-batch.mjs'
 import {settleMarkets,fatalSettlement} from './settlement.mjs'
+import {execute as executeDepth,DEPTH_SHARE} from './depth.mjs'
 import {RiskWindow,protectedFill,version} from './entry-risk.mjs'
 const entryWindow=new RiskWindow()
 import {feed} from './decision-feed.mjs'
@@ -28,7 +30,7 @@ const gate=new MarketGate()
 import {BookRotation} from './book-rotation.mjs'
 const pinned=b=>{for(const x of active.values())if(x.bound===b)return true;return false}
 const standby=resilient&&third&&process.env.PULSE_STANDBY!=='off'
-const feedOptions={transport:mode,third,pinned,standby,limit:maxAge,guard:gate,relay,fault,onPrint:print,onClose:closeRest,dual:!!relay,printsOnly:true}
+const feedOptions={transport:mode,third,pinned,standby,limit:maxAge,proofWait:5000,guard:gate,relay,fault,onPrint:print,onClose:closeRest,dual:!!relay,printsOnly:true}
 let feeds=new MarketFeeds(feedOptions)
 const rotation=new BookRotation(feedOptions,fetchMarket)
 const dir=process.env.STATE_DIRECTORY;
@@ -69,7 +71,9 @@ function timings(){
   {n:h.count,p50:h.percentile(50),p95:h.percentile(95),p99:h.percentile(99),max:h.max}:{n:0}]))
 }
 let revision=0
+const journal=writer(db)
 function write(r){
+  journal.touch()
   const begin=performance.now()
   if(r.commonId)r.rev=++revision
   const id=signalId(r)
@@ -97,11 +101,12 @@ async function json(url){
 }
 // Historical Late fills are replayed from the original ledger.
 import {pick,lateFill} from './late-rules.mjs'
-import {health,oracleDecision} from './gravia-gate.mjs'
+import {health,oracleDecision,closeForGravia,warmGravia} from './gravia-gate.mjs'
 let anchor=state.anchor,oracle={}
 function lateLevels(side,at,book){
  return book?.levels(side,at,true)??null
 }
+import {asSell,freshPrint} from './prints.mjs'
 import {cross,onPrint,scenarios} from './competition.mjs'
 import {TradeWindow} from './trade-window.mjs'
 import {plan,select,canPlan,possiblePrice} from './shadow-rules.mjs'
@@ -178,7 +183,9 @@ function print(x,at,book){
  for(const [tr,{row,key,seen,bound}] of active){
   if(book!==bound)continue
   if(row.condition!==x.market||at>tr.until+1000)continue
-  if(onPrint(key,tr,x,meta.tokens[row.side],seen)){
+  if(!freshPrint(book,x,at,tr.epoch))continue
+  const hit=asSell(x,book.meta.tokens,row.side)
+  if(hit&&onPrint(key,tr,hit,hit.asset_id,seen)){
    if(Math.round((50-(tr.fill?.qty??0))*1e6)<10000){active.delete(tr);tr.resting=false;tr.endReason=tr.fill.qty>=50-1e-6?'full':'dust'}
    dirty=true
    ;(touched??=new Set()).add(row)
@@ -190,11 +197,11 @@ function print(x,at,book){
 // the same event-time execution as control, including its non-fills.
 function marks(row,tr,book){
  if(!tr?.fill)return
- for(const ms of [250,1000,5000])setTimeout(()=>{
+ for(const ms of [250,1000,5000,30000])setTimeout(()=>{
    const t=now(),b=book?.books[row.side]
    const mid=feeds.live(book)&&meta?.condition===row.condition&&book?.ready(t)?(b.bid+b.ask)/2:null
    ;(tr.marks??={})[ms]={ms:t-tr.at,mid,delta:mid==null?null:mid-tr.fill.price}
-   write(row)
+   telemetry(db,()=>write(row))
  },Math.max(0,tr.at+ms-now()))
 }
 function diagnostics(row,book,commit){
@@ -205,7 +212,7 @@ function diagnostics(row,book,commit){
    feeds.release(book).add(book,row.side,row.at,lag,false,result=>{
      const {at,observedAt,reason,levels,age,seq,epoch}=result
      const execution=row.probes[lag]={at,observedAt,ms:lag,age,seq,epoch,
-       ...(reason?{reason}:row.entryRisk?protectedFill(row,levels):probe(levels,row.order,row.rate,row.min))}
+       ...(reason?{reason}:row.entryRisk?protectedFill(row,levels,DEPTH_SHARE):probe(levels,row.order,row.rate,row.min))}
      if(lag===750)marks(row,execution,book)
    },commit)
  }
@@ -263,12 +270,16 @@ function record(book,row,levels){
    const fills=reason?null:batch(limited,offers,delay)
    for(const key of keys){
     if(scenarios[key].delay!==delay)continue
-    const tr=row[key]=reason?{reason,at}:cross(limited,key,offers,ahead,at,fills?.[key])
+    // The account uses the shared depth model. Keep the explicit stress
+    // scenarios and native sweeps separate from this volume budget.
+    const tr=row[key]=reason?{reason,at}:key==='control'&&row.entryRisk?
+      {at,...executeDepth(row,rows,offers,depth=>cross(limited,key,depth,ahead,at))}:
+      cross(limited,key,offers,ahead,at,fills?.[key])
     if(key==='control'){
       Object.assign(tr,{ms:at-row.at,observedAt,age,seq})
       marks(row,tr,source)
     }
-    if(tr.resting)active.set(tr,{row,key,seen:new Set(),bound:source})
+    if(tr.resting){tr.epoch=epoch;active.set(tr,{row,key,seen:new Set(),bound:source})}
    }
    dirty=true
    }
@@ -288,6 +299,9 @@ function strictFirst(r){
  return move3*(1-2*r.side)>=10-1e-8?'pass':'weak'
 }
 function decide(t,at,prices,isFast,v3Only=false){
+ return journal.batch(()=>decideEvent(t,at,prices,isFast,v3Only))
+}
+function decideEvent(t,at,prices,isFast,v3Only){
  const start=windowAt(at),sec=t/1000-start
  if(gate.blocked(at)||start<opening.start||meta?.start!==start||windowAt(t)!==start)return
  const change=1e4*(prices[6].c/prices[3].c-1)
@@ -297,7 +311,7 @@ function decide(t,at,prices,isFast,v3Only=false){
  const small=v3Only?null:candidate('small',sec,prices)
  if((isFast||v3Only)&&!leg&&!big&&!small)return
  const book=feeds.select(at)
- if(!book)return
+ if(!book){inc(state.skips,'no_fresh_book');return}
  const {condition,rate,min}=meta
  const info={start,sec,at,condition,rate,min,spotLag:at-t}
  // Diagnostic only. Do not mix the USDT proxy with the settlement oracle.
@@ -413,7 +427,7 @@ function connectSpot(){
     const move=candle(closes,z.k,at);
     const end=closes.at(-1)?.t;
     if(end&&end!==last){
-      spotRx=at;
+      spotRx=at;closeForGravia(end,closes.at(-1).c,at)
       if(reference.at(-1)?.t!==end-1000)reference.length=0
       reference.push(closes.at(-1));if(reference.length>60)reference.shift()
       if(reference.length===60&&end%300000===0){
@@ -482,6 +496,7 @@ function report(t){
     summary=summarize();
     dirty=false;
   }
+  void warmGravia(t)
   try{oracle=health(t)}catch{oracle={readable:false}}
   const selected=feeds.select(t),book=selected??feeds.primary;
   const status={activeV3Delays:lags.filter(ms=>ms>0),entryPolicy:version,entrySince:state.entrySince,wire:{...wireInfo(),mode,third,resilient,binance,standby},native:{...counters},localMicros:timings(),marketGate:gate.report(t),channels:feeds.describe(t),prewarm:rotation.describe(t),common:{start:opening.start,after:revision},fastLag,rxAt:book?.last??0,rxLag:book?.age(t)??null,subscribers:relay?.count(),pricing:'nex-event-v2',releases:feeds.counts,nex:book?.health()??null,fastRx,oracle,anchor,lateCount:closed.extra+rows.filter(r=>r.model==='extra').length,paper:true,time:t,started:state.started,ends:null,market:meta?.start,

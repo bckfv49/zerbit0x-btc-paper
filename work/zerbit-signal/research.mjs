@@ -1,12 +1,12 @@
 import fs from 'node:fs';
 import {gunzipSync} from 'node:zlib';
 import path from 'node:path';
-import {ARCHIVE,START,SPLIT,END,loadSpot,loadOracle,inputMarket,pairAt} from './market-input.mjs';
+import {readMarkets,ARCHIVE,START,SPLIT,END,loadSpot,loadOracle,inputMarket,pairAt} from './market-input.mjs';
 import {reader,cheapSide,earlySignal} from './strategy.mjs';
 
 const mode=process.argv[2]??'train';
 const day9=Date.parse('2026-12-09T00:00Z')/1000;
-const marketMeta=JSON.parse(fs.readFileSync(path.join(ARCHIVE,'markets.json')));
+const marketMeta=readMarkets();
 const spot=reader(mode==='oracle'?loadOracle():loadSpot(Date.parse('2026-11-01T00:00Z')/1000,END));
 const fills=JSON.parse(fs.readFileSync('work/zerbit-history/normalized-5m.json')).filter(t=>t.side==='BUY'&&t.ts>=Date.parse('2026-11-02T00:00+03:00')/1000&&t.ts<END);
 const markets=new Map();
@@ -99,7 +99,7 @@ for(const m of subset){
     const p0=b[0][3][0][0],p1=b[1][3][0][0];
     const edge=Math.max(f.p-p0*(1+m.fee*(1-p0)),1-f.p-p1*(1+m.fee*(1-p1)));
     const label=edge>=.05?'edge>=5c':edge>=0?'edge 0..5c':'edge negative';
-    const o=(stats['late timing: next 1–6 seconds']??={});const row=(o[label]??={n:0,correct:0});row.n++;row.correct+=Number(did);
+    const o=(stats['late timing: next 1вЂ“6 seconds']??={});const row=(o[label]??={n:0,correct:0});row.n++;row.correct+=Number(did);
   }
 }
 const walletSpot={};

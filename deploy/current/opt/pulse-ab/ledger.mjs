@@ -1,3 +1,4 @@
+import {telemetry} from '../zerbit-competition/write-batch.mjs'
 import {DatabaseSync} from 'node:sqlite'
 import assert from 'node:assert/strict'
 import {all,name,exposure} from './rules.mjs'
@@ -101,13 +102,22 @@ export class Ledger{
  }
  measure(now,quote){
   if(!this.todo.length)return
+  if(!this.todo.some(t=>t.target<=now))return
+  const done=[]
   this.todo=this.todo.filter(t=>{
    if(t.target>now)return true
    const m=now<=t.target+500?quote(t.start,t.side,t.target,now):null
    if(m==null&&now<=t.target+500)return true
-   this.updateMark.run(now,m,m,t.id,t.part,t.h)
+   done.push([now,m,m,t.id,t.part,t.h])
    delete this.markCache[t.model]
    return false
+  })
+  if(done.length)telemetry(this.db,()=>{
+   this.db.exec('BEGIN IMMEDIATE')
+   try{
+    for(const args of done)this.updateMark.run(...args)
+    this.db.exec('COMMIT')
+   }catch(error){if(this.db.isTransaction)this.db.exec('ROLLBACK');throw error}
   })
  }
  quality(id){
