@@ -1,3 +1,4 @@
+import {applyTick} from '../zerbit-competition/tick-rules.mjs'
 // Public data only. This process has no exchange account, wallet, signing or order endpoint.
 import fs from 'node:fs'
 import {Quality,wsWinner,closingSide,recover} from './quality.mjs'
@@ -33,6 +34,7 @@ class Channel{
  constructor(req){
   this.req=req;this.models=ids.filter(id=>specs[id][1].includes(req.period))
   this.gate=new MarketGate();this.book=null;this.sock=null
+  this.gate.onRefine=at=>this.clear('tick',at)
   this.next=0;this.closed=false;this.seen=new Set();this.prints=0
  }
  clear(reason,now){
@@ -97,13 +99,16 @@ class Channel{
      store.flush()
      return
     }
-    if(v.event_type==='tick_size_change'||v.event_type==='book'&&v.tick_size!=null){
-     const t=+(v.new_tick_size??v.tick_size)
-     if(![.1,.01,.001,.0001].includes(t))return this.reset('tick')
-     if(t!==m.tickSize){this.clear('tick',now);m.tickSize=t;this.gate.nextAudit=0}
-    }
-    if(v.event_type==='book'||v.event_type==='price_change'){
-     try{book.read(v,now)}catch(err){return this.reset(failure(err))}
+    if(v.event_type==='book'||v.event_type==='price_change'||v.event_type==='tick_size_change'){
+     const before=book.snapshots
+     if(v.event_type!=='tick_size_change'){
+      try{book.read(v,now)}catch(err){return this.reset(failure(err))}
+     }
+     if(v.event_type==='tick_size_change'||book.snapshots>before){
+      let changed
+      try{changed=applyTick(m,v,now,this.gate)}catch{return this.reset('tick')}
+      if(changed)this.clear('tick',now)
+     }
      if(book.blocked)this.clear('blocked',now)
      continue
     }

@@ -40,7 +40,9 @@ tests.append(root / 'review' / 'entry-tests.mjs')
 tests.append(root / 'review' / 'entry-limit.mjs')
 tests.append(root / 'opt' / 'pulse-nex-watch' / 'check.mjs')
 tests.append(root / 'review' / 'settlement-failures.mjs')
-if len(tests) != 34:
+tests.append(root / 'review' / 'tick-grid.mjs')
+tests.append(root / 'review' / 'tick-rotation.mjs')
+if len(tests) != 36:
     raise ValueError(f'Unexpected test inventory: {len(tests)+7}')
 for test in tests:
     subprocess.run(['node', test.name], cwd=test.parent, check=True, timeout=30)

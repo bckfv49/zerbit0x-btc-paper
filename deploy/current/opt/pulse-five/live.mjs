@@ -1,3 +1,4 @@
+import {applyTick} from '../zerbit-competition/tick-rules.mjs'
 // Public feeds in, five virtual ledgers out. No trading account or signing key.
 import fs from 'node:fs'
 import {Ledger} from './ledger.mjs'
@@ -47,9 +48,11 @@ function connect(m){
   let messages
   try{const item=JSON.parse(e.data);messages=Array.isArray(item)?item:[item]}catch{return disconnect('parse')}
   for(const x of messages){
-   if(x?.event_type==='tick_size_change'&&x.market===m.condition&&m.tokens.includes(x.asset_id)&&[.1,.01,.005,.0025,.001,.0001].includes(+x.new_tick_size))
-     {m.tickSize=+x.new_tick_size;gate.nextAudit=0}
+   const before=b.snapshots
    try{rel.read(b,x,at)}catch(err){if(!b.failed)throw err;return disconnect(failure(err))}
+   if(x?.event_type==='tick_size_change'||b.snapshots>before){
+    try{applyTick(m,x,at,gate)}catch{return disconnect('tick')}
+   }
    if(b.blocked)rel.cancel(at,'unverified_book')
   }
  }

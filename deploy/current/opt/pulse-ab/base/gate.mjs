@@ -29,6 +29,9 @@ export class MarketGate {
     return t-this.checked>30000?'status_stale':null
   }
   async verify(meta){
+    const requestId=this.latestAudit=(this.latestAudit??0)+1
+    const version=meta.tickVersion
+    let refined=false
     try{
       const res=await this.request('https://clob.polymarket.com/clob-markets/'+meta.condition,
         {signal:AbortSignal.timeout(3500),cache:'no-store',redirect:'error'})
@@ -37,8 +40,24 @@ export class MarketGate {
       if(!res.ok||Number(res.headers.get("age"))>2)throw Error('http')
       const data=await res.json()
       if(meta!==this.meta)return
+      if(this.latestAudit!==requestId)return
       const previous=this.audit
       const checked=auditMarket(meta,data)
+      const age=Number(res.headers?.get?.('age')??0)
+      if(!Number.isFinite(age)||age<0||age>2)throw Error('stale_audit')
+      if(meta.tickVersion!==version&&checked.tickSize!==meta.tickSize){
+        // Recheck the grid. A conflicting fee or lot size must still block
+        // new entries while the newer WebSocket grid is being confirmed.
+        this.nextAudit=0
+        if(!auditMarket({...meta,tickSize:checked.tickSize},data).mismatch)return
+      }
+      // Gamma can still advertise the coarser default at the first snapshot.
+      // Never loosen the gate on fees, token identity, size or a coarser CLOB.
+      if(!checked.mismatch&&checked.tickSize<meta.tickSize){
+        meta.tickSize=checked.tickSize
+        meta.tickVersion=(meta.tickVersion??0)+1
+        refined=true
+      }
       this.audit={...checked,at:this.clock()}
       if(checked.mismatch&&!previous?.mismatch)this.discrepancies=(this.discrepancies??0)+1
     }catch{
@@ -46,6 +65,7 @@ export class MarketGate {
       // Preserve a mismatch until a verified matching response or rollover.
       if(meta===this.meta)this.auditErrors=(this.auditErrors??0)+1
     }
+    if(refined)this.onRefine?.(this.clock())
   }
   async poll(meta,t){
     this.open(meta)

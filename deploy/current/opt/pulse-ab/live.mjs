@@ -1,3 +1,4 @@
+import {applyTick} from '../zerbit-competition/tick-rules.mjs'
 // A/B runner. No wallet, signer, API keys, order endpoint or access to the original ledgers.
 import fs from 'node:fs'
 import {all,name,signals,largeOrSmall,momentum,makerPlan,reaction} from './rules.mjs'
@@ -174,14 +175,13 @@ class Channel{
      this.winner={ms:t,side};this.clear('resolved',t)
      settle(t);return
     }
-    if(v.event_type==='tick_size_change'||v.event_type==='book'&&v.tick_size!=null){
-     const x=Number(v.new_tick_size??v.tick_size)
-     if(!m.tokens.includes(v.asset_id)||![.1,.01,.005,.0025,.001,.0001].includes(x))return this.disconnect('step')
-     if(x!==m.tickSize){m.tickSize=x;this.gate.nextAudit=0;inc(counts,'ticks')}
-    }
+    const before=b.snapshots
     if(v.event_type==='book'||v.event_type==='price_change'){
      try{this.rel.read(b,v,t)}catch(err){if(!b.failed)throw err;return this.disconnect(failure(err))}
      if(b.blocked)this.clear('book',t)
+    }
+    if(v.event_type==='tick_size_change'||b.snapshots>before){
+     try{if(applyTick(m,v,t,this.gate))inc(counts,'ticks')}catch{return this.disconnect('step')}
     }
     if(v.event_type!=='last_trade_price'||t>=this.end||!this.usable(t)||v.side!=='SELL')continue
     const id=[v.transaction_hash,v.asset_id,v.timestamp,v.price,v.size].join(':')

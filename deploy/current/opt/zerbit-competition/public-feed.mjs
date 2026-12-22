@@ -1,6 +1,7 @@
 // One public BTC market feed. No trading state or keys pass through this socket.
 import net from 'node:net'
 import fs from 'node:fs'
+import {isTick} from './tick-rules.mjs'
 const socketPath='/run/zerbit-competition/public-feed.sock'
 const levels=m=>Array.from(m,([price,size])=>({price:String(price),size:String(size)}))
 // Network chunks can be shared by multiple incoming frames. Copy only the
@@ -33,6 +34,15 @@ export function publish(path=socketPath){
  })
  function reset(){for(const s of peers)s.destroy();peers.clear()}
  return {reset,close(){reset();server.close()},count:()=>peers.size,
+  tick(meta,asset_id){
+   if(!meta.tickAt||!isTick(meta.tickSize))return
+   const line=JSON.stringify({event_type:'tick_size_change',market:meta.condition,asset_id,
+     timestamp:String(meta.tickAt),new_tick_size:String(meta.tickSize)})+'\n'
+   for(const s of peers)if(s.started&&!s.destroyed){
+    if(s.writableLength>262144)s.destroy()
+    else s.write(line)
+   }
+  },
   push(book,raw,at){
    if(!peers.size)return
    if(book.failed||book.blocked){reset();return}
@@ -46,9 +56,12 @@ export function publish(path=socketPath){
      s.write(frame);continue
     }
     if(!book.synced(at)||!book.cursors[0])continue
+    // A Gamma-only default is not a confirmed tick. Keep the original
+    // book time and sequence even after a later tick update.
+    const tick=book.meta.tickVersion>0&&isTick(book.meta.tickSize)?String(book.meta.tickSize):undefined
     snapshot??=JSON.stringify(book.books.map((b,i)=>({
      event_type:'book',lane:book.lane,market:book.meta.condition,asset_id:book.meta.tokens[i],
-     timestamp:String(b.t),...book.cursors[i],bids:levels(b.BUY),asks:levels(b.SELL)
+     timestamp:String(b.t),tick_size:tick,...book.cursors[i],bids:levels(b.BUY),asks:levels(b.SELL)
     })))+'\n'
     s.write(snapshot);s.started=true
    }

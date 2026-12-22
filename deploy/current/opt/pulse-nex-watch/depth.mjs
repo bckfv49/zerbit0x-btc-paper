@@ -1,3 +1,4 @@
+import {applyTick} from '../zerbit-competition/tick-rules.mjs'
 import {Books} from './core/nex-book.mjs'
 import {createHash} from 'node:crypto'
 export const fresh=500
@@ -68,11 +69,7 @@ export class Stream {
   this.prevRx=rx
   this.tick(rx)
   if(x.event_type==='tick_size_change'){
-   const next=+x.new_tick_size
-   if(m.tokens.includes(x.asset_id)&&[.1,.01,.005,.0025,.001,.0001].includes(next)){
-    if(m.tickSize!==next)this.reset(rx,'tick')
-    m.tickSize=next
-   }
+   if(applyTick(m,x,rx))this.reset(rx,'tick')
    return
   }
   if(x.event_type==='last_trade_price'){
@@ -85,6 +82,7 @@ export class Stream {
   try{b.read(x,rx)}catch(err){this.reset(rx,err.message);throw err}
   if(b.blocked){this.reset(rx,'quarantine');throw Error('quarantine')}
   if(n===b.changes+b.snapshots)return
+  if(x.event_type==='book'&&applyTick(m,x,rx))this.reset(rx,'tick')
   if(x.event_type==='price_change')invalidate(b,m,x.price_changes)
   const s=snapshot(b,rx)
   if(!s){this.reset(rx,'unaligned');return}

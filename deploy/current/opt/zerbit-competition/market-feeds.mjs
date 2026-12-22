@@ -5,7 +5,7 @@ import {Books as Reference,Retry,failure} from './nex-book.mjs'
 import {upgradeBooks} from '../pulse-book/engine.mjs'
 const Books=upgradeBooks(Reference)
 import {Releases} from './release.mjs'
-const tickSizes=new Set([.1,.01,.005,.0025,.001,.0001])
+import {applyTick,isTick} from './tick-rules.mjs'
 const usable=(b,t)=>b?.synced(t)&&!!b.cursors[0]&&!!b.cursors[1]
 function equalLevels(a,b){
   if(a.size!==b.size)return false
@@ -29,12 +29,32 @@ function compareUsable(a,b,t){
 }
 export class MarketFeeds {
   constructor({limit,relay,fault,onPrint,onClose,dual=true,guard=null,printsOnly=false,transport='js',third=false,pinned=null,standby=false}){
-    Object.assign(this,{limit,relay,fault,onPrint,onClose,dual,printsOnly,transport,third,pinned})
+    Object.assign(this,{limit,relay,fault,onPrint,onClose,dual,guard,printsOnly,transport,third,pinned})
     this.lanes=(third&&dual?[0,1,2]:[0,1]).map(id=>({id,release:new Releases(guard),retry:new Retry(),next:0,backlog:0,ping:0,opens:0}))
     if(standby&&third&&dual)this.spare={id:3,release:new Releases(guard),retry:new Retry(),next:0,backlog:0,ping:0,opens:0}
     this.health={checks:0,primaryReady:0,backupReady:0,backupOnly:0,selectedBackup:0,conflicts:0,bothConnected:0,thirdOnly:0,noFreshPair:0,oneSided:0}
   }
   get primary(){return this.lanes[0].book}
+  get tickSize(){return isTick(this.meta?.tickSize)?this.meta.tickSize:null}
+  get tickAt(){return this.meta?.tickAt??0}
+  readTick(l,x,at){
+    const meta=l.book.meta
+    let changed
+    try{
+      changed=applyTick(meta,x,at,this.guard,{primary:l.id===0})
+    }catch(err){
+      if(err.message!=='tick')throw err
+      this.disconnect(l,'tick')
+      return false
+    }
+    if(changed){
+      this.health.tickChanges=(this.health.tickChanges??0)+1
+      // Tick metadata is market-wide. Never splice prices or cursors from
+      // another lane into the contiguous feed a client already follows.
+      if(this.relayBook&&this.relayBook!==l.book)this.relay?.tick?.(meta,x.asset_id)
+    }
+    return true
+  }
   select(t){
     const first=this.pair(t)
     if(this.lanes.length<3)return first
@@ -108,7 +128,7 @@ export class MarketFeeds {
       this.spare.next=0;this.spare.retry=new Retry()
     }
     this.comparison=null;this.meta=null;this.standbyAt=null;this.nextReset=0
-    this.ended=false;this.tickSize=null;this.tickAt=0
+    this.ended=false
   }
   connect(l,meta,t){
     const idle=l.id===3
@@ -130,7 +150,8 @@ export class MarketFeeds {
       const at=Date.now()
       // A pending order must freeze depth BEFORE the next exchange update.
       // Only a single matching non-trade event may bypass parsed callbacks.
-      let handled
+      const before=b.snapshots
+      let handled,relayData=e.data
       try{
         handled=this.printsOnly&&l.release.ingest(b,e.data,at)
       }catch(err){
@@ -138,42 +159,61 @@ export class MarketFeeds {
         return this.disconnect(l,failure(err))
       }
       if(handled){
+        // Rust consumes single book frames directly. Read metadata only for
+        // snapshots it accepted, never for a duplicate or an ordinary delta.
+        if(b.snapshots>before&&e.data.includes('tick_size')){
+          let x
+          try{x=JSON.parse(e.data)}catch{return this.disconnect(l,'bad_book')}
+          if(x.tick_size!=null&&!this.readTick(l,x,at))return
+          if(x.tick_size!=null&&+x.tick_size!==b.meta.tickSize){
+            delete x.tick_size
+            relayData=JSON.stringify(x)
+          }
+        }
         if(b.blocked)this.onClose('quarantine',b)
       }else{
-        let messages
+        let messages,rejected,edited
         try{
           const data=JSON.parse(e.data)
           messages=Array.isArray(data)?data:[data]
         }catch{return this.disconnect(l,'bad_book')}
         for(const x of messages){
-          if(x?.event_type==='tick_size_change'&&x.market===meta.condition&&meta.tokens.includes(x.asset_id)){
-            // An older event from a backup must not undo the current tick.
-            const step=Number(x.new_tick_size),ms=Number(x.timestamp)
-            const stamped=Number.isSafeInteger(ms)&&ms>0
-            if(tickSizes.has(step)&&(stamped?ms>=(this.tickAt||0)&&ms<=at+500:l.id===0)){
-              if(stamped)this.tickAt=ms
-              if(step!==this.tickSize){
-                this.tickSize=meta.tickSize=step
-                this.health.tickChanges=(this.health.tickChanges??0)+1
-                if(this.guard)this.guard.nextAudit=0
-              }
+          if(x?.event_type==='tick_size_change'){
+            const version=b.meta.tickVersion
+            if(!this.readTick(l,x,at))return
+            if(b.meta.tickVersion===version){
+              ;(rejected??=new Set()).add(x)
+              continue
             }
           }
+          const snapshots=b.snapshots
           try{l.release.read(b,x,at)}
           catch(err){
             // Do not turn storage failures into a silent reconnect.
             if(!b.failed)throw err
             return this.disconnect(l,failure(err))
           }
+          if(b.snapshots>snapshots&&x.tick_size!=null&&!this.readTick(l,x,at))return
+          if(x.event_type==='book'&&x.tick_size!=null&&+x.tick_size!==b.meta.tickSize){
+            delete x.tick_size
+            edited=true
+          }
           if(b.blocked)this.onClose('quarantine',b)
           else this.onPrint(x,at,b)
+        }
+        // A new subscriber may only know the previous book's timestamp.
+        // Do not forward a rejected tick alongside a valid print or update.
+        if(rejected||edited){
+          const kept=rejected?messages.filter(x=>!rejected.has(x)):messages
+          if(!kept.length)return
+          relayData=JSON.stringify(kept)
         }
       }
       // Relay one contiguous stream. On a failover force a fresh snapshot,
       // never splice updates from both sockets into the same client book.
       if(!idle&&this.relay){
         if(!this.relayBook&&usable(b,at))this.relayBook=this.select(at)
-        if(this.relayBook===b)this.relay.push(b,e.data,at)
+        if(this.relayBook===b)this.relay.push(b,relayData,at)
       }
     }
     s.onclose=e=>{
@@ -183,7 +223,7 @@ export class MarketFeeds {
       if(resolved&&!idle){
         // Retire this subscription only. Payouts still require the resolution API.
         this.close()
-        this.meta=meta;this.ended=true
+        this.meta=b.meta;this.ended=true
         this.health.resolvedCloses=(this.health.resolvedCloses??0)+1
         return
       }
@@ -218,7 +258,6 @@ export class MarketFeeds {
     if(this.meta&&this.meta!==meta)this.close()
     this.meta=meta
     if(this.ended)return
-    if(this.tickSize==null&&tickSizes.has(meta.tickSize))this.tickSize=meta.tickSize
     const [a,b]=this.lanes
     // Keep both streams open. Stagger the initial handshakes by one tick.
     this.standbyAt??=t+250

@@ -28,7 +28,7 @@ export class BookRotation {
       if(this.stage!==stage||this.clock()>=stage.start*1000)return
       if(meta.start!==stage.start||meta.condition===stage.previous)throw Error('wrong_market')
       stage.meta=meta
-      stage.feeds=new MarketFeeds({...this.options,relay:null,onPrint:noop,onClose:noop,
+      stage.feeds=new MarketFeeds({...this.options,guard:null,relay:null,onPrint:noop,onClose:noop,
         fault:reason=>this.options.fault('warm_'+reason)})
       this.stats.loaded++
     }catch{
@@ -62,8 +62,21 @@ export class BookRotation {
     }
     const next=s.feeds
     this.stage=null
+    // Keep confirmed WS metadata across the second Gamma lookup. A warm
+    // socket must subsequently update the same object as the active gate.
+    if(s.meta.tickVersion>0&&(s.meta.tickAt??0)>=(meta.tickAt??0)){
+      const {tickSize,tickAt,tickVersion,tickExplicit}=s.meta
+      Object.assign(meta,{tickSize,tickAt,tickVersion,tickExplicit})
+    }
     next.meta=meta
     next.health=current.health
+    next.guard=this.options.guard??null
+    if(next.guard)next.guard.nextAudit=0
+    for(const lane of [...next.lanes,next.spare]){
+      if(!lane)continue
+      if(lane.book)lane.book.meta=meta
+      lane.release.guard=next.guard
+    }
     for(const lane of next.lanes){
       const prev=current.lanes[lane.id]
       lane.opens+=prev.opens

@@ -287,6 +287,23 @@ def main():
   except Exception as error:
    unavailable('markouts unavailable',error)
  retired=set(['control|Late Control', 'queue|Late Control', 'half|Late Control', 'thin|Late Control', 'slowHalf|Late Control', 'control|Late $5', 'queue|Late $5', 'half|Late $5', 'thin|Late $5', 'slowHalf|Late $5', 'control|Late $6', 'queue|Late $6', 'half|Late $6', 'thin|Late $6', 'slowHalf|Late $6', 'control|Late $5 + Gravia', 'queue|Late $5 + Gravia', 'half|Late $5 + Gravia', 'thin|Late $5 + Gravia', 'slowHalf|Late $5 + Gravia', 'control|Late $6 + Gravia', 'queue|Late $6 + Gravia', 'half|Late $6 + Gravia', 'thin|Late $6 + Gravia', 'slowHalf|Late $6 + Gravia', 'Late Control', 'Late $5', 'Late $6', 'Late $5 + Gravia', 'Late $6 + Gravia', 'Replica Down', 'Vega Paper', 'TWAP Confirmed', 'TWAP Retry', 'legacy|Maker · 46¢', 'legacy|Replica Strict', 'guard|Late Control · база', 'guard|Late Control · $50', 'guard|Late $5 · база', 'guard|Late $5 · $50', 'guard|Late $6 · база', 'guard|Late $6 · $50', 'guard|Late $5 + Gravia · база', 'guard|Late $5 + Gravia · $50', 'guard|Late $6 + Gravia · база', 'guard|Late $6 + Gravia · $50', 'guard|Replica Down · база', 'guard|Replica Down · $50', 'guard|Vega Paper · база', 'guard|Vega Paper · $50', 'guard|TWAP Confirmed · база', 'guard|TWAP Confirmed · $50', 'guard|TWAP Retry · база', 'guard|TWAP Retry · $50'])
+ # Retain exact balances and timestamps when an operator parks a forward test.
+ from pathlib import Path
+ parked=Path(__file__).with_name('paused.json')
+ if parked.exists():
+  cutoff=json.loads(parked.read_text('utf-8'))
+  for key,ts in cutoff.items():
+   if key not in accounts:continue
+   a=accounts[key]
+   if a.get('open') or a.get('pending') or a['time']>1000*ts:continue
+   a.update(stoppedAt=ts,ready=None,readyPercent=None)
+   retired.add(key)
+  for prefix,meta,count in (('m60|',minute,6),('mix|',fastCombo,1)):
+   keys=[k for k in cutoff if k.startswith(prefix)]
+   if meta and len(keys)==count and all(k in retired for k in keys):
+    through=min(cutoff[k] for k in keys)//300*300
+    meta.update(archived=True,through=through,waiting=[] if count==6 else False)
+    if count==1:meta.update(ready=True,previous=False)
  for key in retired:
   if key in accounts:accounts[key]['archived']=True
  with open('/var/lib/zerbit-competition/status.json') as f:

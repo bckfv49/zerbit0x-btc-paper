@@ -1226,9 +1226,9 @@ function fastRows(meta){
  return pairs.map(([key,title])=>{
   const a=data.accounts[key]
   return ['mix|'+title,{...a,fastComparison:true,started:meta.start*1000,
-   open:meta.previous&&key!=='mix|60 с + 10¢'?null:a.open,
+   open:meta.archived?null:meta.previous&&key!=='mix|60 с + 10¢'?null:a.open,
    points:a.points.filter(([t])=>t>meta.start&&t<=meta.through),
-   attempts:null,readyPercent:data.accounts['Replica Fast'].readyPercent}]
+   attempts:null,readyPercent:meta.archived?null:data.accounts['Replica Fast'].readyPercent}]
  })
 }
 const tradeRules={
@@ -1405,7 +1405,7 @@ function renderOther(){
    const label=!fastMeta?.ready?'Ждём синхронизации четырёх вариантов':
      data.now<fastMeta.start?'Старт в '+date(fastMeta.start)+' МСК':fastMeta.waiting?'Сверяем выплаты за последний рынок':
      invalid?'Ждём расчёта первого рынка':date(begin)+' → '+date(end)+' МСК'
-   $('#compare').textContent=label+' · общая база 4 114 $'
+   $('#compare').textContent=(fastMeta?.archived?'Архив · ':'')+label+' · общая база 4 114 $'
    if(!fastMeta?.ready||invalid)waitingText=label
    else if(!accounts.some(([,v])=>v.points.some(([t])=>t>begin)))waitingText='Нет рассчитанных сделок за период'
  }
@@ -1419,7 +1419,7 @@ function renderOther(){
  }
  rows=shown.filter(([,a])=>met!==2||!a.external).map(([k,a])=>{
  let name=label([k,a]),sum=0,pnl=0,peak=0,dd=0,n=0,pts=[],lastT=0,total=0
- const from=Math.max(start(a),begin),to=Math.min(end,a.external?a.coveredTo:end)
+ const from=Math.max(start(a),begin),to=Math.min(end,a.external?a.coveredTo:a.stoppedAt??end)
  const available=!invalid&&from<to
  for(let [t,p,c] of a.points){
    if(t<=to)lastT=t
@@ -1434,7 +1434,7 @@ function renderOther(){
    pts.push([to,pts.at(-1)[1]])
  }
  const gaps=(a.gaps||[]).filter(([l,h])=>h>from&&l<to).sort((a,b)=>a[0]-b[0])
- const stale=!archiveView&&(a.external?data.now-a.coveredTo>1200:data.now-a.time/1000>45)
+ const stale=!archiveView&&!(mix&&fastMeta?.archived)&&(a.external?data.now-a.coveredTo>1200:data.now-a.time/1000>45)
  return {name,account:a,pts,gaps,available,vals:[name,pnl,dd,n,a.external?null:4114+sum,a.open,lastT,experiments?(a.external?null:total+(a.pending||0)):a.attempts?(total+(a.pending||0))/a.attempts:null,stale?null:experiments?(a.ready==null?null:+!!a.ready):a.readyPercent],stale}
  })
  if(positiveView&&!autoTop&&picks.length&&!picks.some(n=>rows.some(r=>r.name===n)))autoSelect()
@@ -1469,7 +1469,7 @@ function renderOther(){
    '<em>Vega Paper · для заявки нужно 21,01 $. Доступно '+Number(data.accounts['Vega Paper'].lowCash).toLocaleString('ru-RU',{minimumFractionDigits:2})+' $. Новых входов пока не будет.</em><br>':''
  const issues=lines.map(r=>{
    const a=r.account
-   if(!a||a.external)return ''
+   if(!a||a.external||archiveView||mix&&fastMeta?.archived)return ''
    const msg=r.stale?'нет свежего статуса':a.spotTime&&data.now-a.spotTime/1000>30?'задержка Binance':a.readyPercent===0?'нет готового стакана за '+a.readySpan+' с':null
    return msg?'<em>'+r.name+' · '+msg+'</em><br>':''
  }).join('')
@@ -1658,7 +1658,7 @@ function minuteTable(){
  $('tbody').innerHTML=ranked.map(p=>{
   const {name,live:r,base:b}=p,v=r.vals,o=b.vals,a=r.account,delta=p.vals[2]
   const chosen=pairMulti()?lines.includes(r):selectedMinute===name
-  const head='<tr data-model="'+safe(name)+'" class="'+(chosen?'picked':'')+'"><td><span>'+safe(name)+'</span><small>'+(!a?'Нет отчёта':p.stale?'Нет связи':a.pending?'В работе · '+a.pending:'На связи')+'</small></td>'
+  const head='<tr data-model="'+safe(name)+'" class="'+(chosen?'picked':'')+'"><td><span>'+safe(name)+'</span><small>'+(!a?'Нет отчёта':a.archived?'В архиве':p.stale?'Нет связи':a.pending?'В работе · '+a.pending:'На связи')+'</small></td>'
   const perf=r.available&&b.available?stacked(v,o,1,signed)+'<td class="'+tone(delta)+'">'+signed(delta)+'</td>'+stacked(v,o,2,money)+stacked(v,o,3,String):'<td>—</td>'.repeat(4)
   return head+perf+'<td>'+(a?money(a.balance):'—')+'</td><td>'+(a?skipped(a):'—')+'</td><td>'+(a?money(a.open):'—')+'</td></tr>'
  }).join('')
@@ -1686,12 +1686,12 @@ function renderMinute(){
   const r=minuteRow(all?n:n+' · '+short,src[(rxTab?'rx|':'m60|')+n])
   const b=minuteRow('Оригинал',src[n],true)
   const v=r.vals,o=b.vals
-  const stale=!r.account?.connected||data.now-r.account.now/1000>45
+  const stale=!f.archived&&(!r.account?.connected||data.now-r.account.now/1000>45)
   pairs.push({name:n,live:r,base:b,stale,vals:[n,r.available?v[1]:null,r.available&&b.available?v[1]-o[1]:null,r.available?v[2]:null,r.available?v[3]:null,r.account?.balance,skipped(r.account),r.account?.open]})
  }
  const online=pairs.filter(p=>!p.stale).length
  const pair=pairs.find(p=>p.name===chosen)
- $('#minuteStatus').innerHTML='<b class="'+(online===pairs.length?'pos':'warn')+'">'+online+' из '+pairs.length+' на связи</b> · старт '+date(start)+' МСК · по 4 114 $'
+ $('#minuteStatus').innerHTML=f.archived?'Архив · до '+date(end)+' МСК':'<b class="'+(online===pairs.length?'pos':'warn')+'">'+online+' из '+pairs.length+' на связи</b> · старт '+date(start)+' МСК · по 4 114 $'
  $('#compare').textContent=data.now<start?'Начало в '+date(start)+' МСК':!ready?'Первая пятиминутка · ждём расчёта':date(begin)+' → '+date(end)+' МСК · общий период'
  rows=pairs.map(p=>p.live)
  lines=(chosen==='top'?leaders(rows):all?rows:[pair.live,pair.base]).filter(r=>r.account)
@@ -1724,7 +1724,7 @@ function renderMinute(){
  if(f.waiting.length)warnings.push('Сверяем последние расчёты · '+f.waiting.join(', '))
  for(const p of pairs)if(p.stale)warnings.push('Нет свежего отчёта · '+p.name)
  if(lines.some(r=>r.gaps.length))warnings.push('Были паузы в передаче данных. Они отмечены разрывами.')
- if(data.now>start+600&&data.now-end>600)warnings.push('Ждём расчёта прошлых рынков')
+ if(!f.archived&&data.now>start+600&&data.now-end>600)warnings.push('Ждём расчёта прошлых рынков')
  $('#notice').innerHTML=warnings.map(w=>'<em>'+safe(w)+'</em><br>').join('')+
   'Сравниваем только закрытые рынки с общим временем расчёта. Баланс оригинала на графике включает его предыдущую историю. Открытые покупки показаны по себестоимости.'
  minuteTable()
@@ -1984,6 +1984,8 @@ function rowAction(tr){
 }
 function render(){
  if(!data)return
+ $('#minuteTab .count').textContent=data.minute?.archived?'Архив':'6'
+ $('#group option[value="mix|"]').textContent='Replica Fast · фильтры'+(data.fastCombo?.archived?' · Архив':'')
  const active=document.activeElement,was=active.closest('tr')?.dataset.model,head=active.closest('th')?.cellIndex
  const previous=$('.tablebox').scrollLeft
  waitingText=''
