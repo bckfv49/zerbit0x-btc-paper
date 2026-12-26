@@ -1,0 +1,27 @@
+[Unit]
+After=zerbit-competition.service
+Description=Replica Near (BTC 5m, Binance reference, virtual account only)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+SupplementaryGroups=zerbit-books
+DynamicUser=yes
+StateDirectory=zerbit-replica-near
+WorkingDirectory=/opt/zerbit-replica-near
+ExecStart=/opt/zerbit-paper/bin/node /opt/zerbit-replica-near/live.mjs
+Restart=on-failure
+RestartSec=8
+UMask=0077
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=yes
+RestrictSUIDSGID=yes
+MemoryMax=245M
+CPUQuota=100%
+Nice=5
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,46 @@
+{
+  "profileCheck": "equal",
+  "total": 129600,
+  "summary": {
+    "AB fav": {
+      "checked": 12960,
+      "proposed": 1236
+    },
+    "AB adaptive": {
+      "checked": 12960,
+      "proposed": 1236
+    },
+    "Five late": {
+      "checked": 12960,
+      "proposed": 801
+    },
+    "AB vgNear early": {
+      "checked": 12960,
+      "proposed": 1000
+    },
+    "AB vgNear late": {
+      "checked": 12960,
+      "proposed": 740
+    },
+    "AB tick": {
+      "checked": 12960,
+      "proposed": 960
+    },
+    "AB tickFair": {
+      "checked": 12960,
+      "proposed": 760
+    },
+    "AB moment": {
+      "checked": 12960,
+      "proposed": 960
+    },
+    "Sharky 300": {
+      "checked": 12960,
+      "proposed": 318
+    },
+    "Sharky 86400": {
+      "checked": 12960,
+      "proposed": 1296
+    }
+  }
+}

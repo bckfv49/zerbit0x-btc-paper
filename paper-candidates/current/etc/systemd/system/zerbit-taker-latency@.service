@@ -1,0 +1,29 @@
+[Unit]
+Description=Polymarket BTC 5m paper-only %i ms taker latency
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=simple
+WorkingDirectory=/opt/zerbit-paper-filters
+EnvironmentFile=/etc/zerbit-taker-latency.env
+Environment=NODE_ENV=production
+ExecStart=/opt/zerbit-paper/bin/node /opt/zerbit-paper-filters/taker-latency-live.mjs --policy taker --entry-delay %i --starts-at-ms ${TRIAL_START_MS} --continuous
+DynamicUser=yes
+StateDirectory=zerbit-taker-latency-%i
+UMask=0077
+Restart=always
+RuntimeMaxSec=infinity
+RestartSec=8s
+TimeoutStopSec=15s
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=yes
+RestrictSUIDSGID=yes
+MemoryMax=210M
+CPUQuota=40%
+Nice=5
+
+[Install]
+WantedBy=multi-user.target

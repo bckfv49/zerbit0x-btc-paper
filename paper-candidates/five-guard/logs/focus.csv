@@ -1,0 +1,104 @@
+name,baseline,candidate
+dispute | atomic rollback if second row is unwritable,FAIL,PASS
+dispute | delta at initial snapshot volume 100,FAIL,PASS
+dispute | delta at initial snapshot volume 20,FAIL,PASS
+dispute | expose a deficit if reserve already spent,FAIL,PASS
+dispute | failing shadow cannot change a real late_book result,FAIL,PASS
+dispute | leave untouched epoch,FAIL,PASS
+dispute | leave untouched identical replay,FAIL,PASS
+dispute | leave untouched malformed token,FAIL,PASS
+dispute | leave untouched market,FAIL,PASS
+dispute | leave untouched older report,FAIL,PASS
+dispute | leave untouched pre-upgrade,FAIL,PASS
+dispute | leave untouched unrelated future seq,FAIL,PASS
+dispute | leave untouched window,FAIL,PASS
+dispute | local IPC flush and replay before first decision,FAIL,PASS
+dispute | reject contradictory fill + book_reconnect,FAIL,PASS
+dispute | reject contradictory fill + disconnect,FAIL,PASS
+dispute | reject contradictory fill + interrupted,FAIL,PASS
+dispute | reject contradictory fill + late_book,FAIL,PASS
+dispute | reject contradictory fill + shutdown,FAIL,PASS
+dispute | replacement book volume 100,FAIL,PASS
+dispute | replacement book volume 20,FAIL,PASS
+dispute | retain first result and restore hold for adaptive,FAIL,PASS
+dispute | retain first result and restore hold for fav,FAIL,PASS
+dispute | retain first result and restore hold for late,FAIL,PASS
+dispute | retain notices generated while proof is in transit,FAIL,PASS
+guard | a changed depth is not an exact duplicate,PASS,PASS
+guard | a changed grid is not an exact duplicate,PASS,PASS
+guard | a changed timestamp is not an exact duplicate,PASS,PASS
+guard | a newer sequence may legitimately share the same millisecond,PASS,PASS
+guard | an explicit market step transition still resets the paired stream,PASS,PASS
+guard | conflicting tick values in the same lane require fresh evidence,FAIL,PASS
+guard | contradictory steps veto initial publication 01,FAIL,PASS
+guard | contradictory steps veto initial publication 012,FAIL,PASS
+guard | contradictory steps veto initial publication 10,FAIL,PASS
+guard | contradictory steps veto initial publication 201,FAIL,PASS
+guard | duplicate with unchanged grid batch,FAIL,PASS
+guard | duplicate with unchanged grid one token,FAIL,PASS
+guard | duplicate with unchanged grid primary,FAIL,PASS
+guard | duplicate with unchanged grid secondary,FAIL,PASS
+guard | duplicate with unchanged grid three lines,FAIL,PASS
+guard | explicit transitions tied across lanes must also agree,FAIL,PASS
+guard | missing secondary step is not a contrary claim,PASS,PASS
+guard | notify disputes for old snapshot,FAIL,PASS
+guard | notify disputes for reconnect book,FAIL,PASS
+guard | notify disputes for reconnect delta,FAIL,PASS
+guard | preserve sequence after bad snapshot,FAIL,PASS
+guard | preserve sequence after bad transition,FAIL,PASS
+guard | preserve sequence after split control,PASS,PASS
+guard | preserve sequence after two reconnects,FAIL,PASS
+guard | regular deltas do not postpone resync of a disputed grid,FAIL,PASS
+guard | staggered token snapshots 01,FAIL,PASS
+guard | staggered token snapshots 10,FAIL,PASS
+guard | stale token must not change the market grid in a timestamp tie,FAIL,PASS
+guard | time before first snapshot one lane,FAIL,PASS
+guard | time before first snapshot prior snapshot,FAIL,PASS
+guard | time before first snapshot reconnect,FAIL,PASS
+guard | time before first snapshot same epoch again,FAIL,PASS
+guard | time before first snapshot same packet,FAIL,PASS
+guard | time before first snapshot split,FAIL,PASS
+guard | unequal snapshot times cannot hide a contradictory step,FAIL,PASS
+shadow | compare eligible pre-target depth 100,FAIL,PASS
+shadow | compare eligible pre-target depth 20,FAIL,PASS
+shadow | compare eligible pre-target depth 43.95,FAIL,PASS
+shadow | compare eligible pre-target depth 43.96,FAIL,PASS
+shadow | compare eligible pre-target depth 80,FAIL,PASS
+"shadow | evidence includes exact simulated spend, fee and debit, no trigger-level fill",FAIL,PASS
+shadow | hypothetical fill cannot spend cash or ownDepth adaptive side 0,FAIL,PASS
+shadow | hypothetical fill cannot spend cash or ownDepth adaptive side 1,FAIL,PASS
+shadow | hypothetical fill cannot spend cash or ownDepth fav side 0,FAIL,PASS
+shadow | hypothetical fill cannot spend cash or ownDepth fav side 1,FAIL,PASS
+shadow | hypothetical fill cannot spend cash or ownDepth late side 0,FAIL,PASS
+shadow | hypothetical fill cannot spend cash or ownDepth late side 1,FAIL,PASS
+shadow | incomplete or inconsistent path epoch,FAIL,PASS
+shadow | incomplete or inconsistent path extra,FAIL,PASS
+shadow | incomplete or inconsistent path future,FAIL,PASS
+shadow | incomplete or inconsistent path gap,FAIL,PASS
+shadow | incomplete or inconsistent path invalid,FAIL,PASS
+shadow | incomplete or inconsistent path offGrid,FAIL,PASS
+shadow | incomplete or inconsistent path oneToken,FAIL,PASS
+shadow | incomplete or inconsistent path replacement,FAIL,PASS
+shadow | incomplete or inconsistent path sameToken,FAIL,PASS
+shadow | incomplete or inconsistent path sequence,FAIL,PASS
+shadow | incomplete or inconsistent path sizeDisagrees,FAIL,PASS
+shadow | incomplete or inconsistent path wrongMarket,FAIL,PASS
+shadow | invalid initial dirty,FAIL,PASS
+shadow | invalid initial future,FAIL,PASS
+shadow | invalid initial sequence,FAIL,PASS
+shadow | invalid initial stale,FAIL,PASS
+shadow | invalid initial step,FAIL,PASS
+shadow | invalid initial unpaired,FAIL,PASS
+shadow | invalid initial wrongLimit,FAIL,PASS
+shadow | large evidence fails closed without truncating the execution book,FAIL,PASS
+shadow | malformed previous debit cannot produce a buy,FAIL,PASS
+shadow | model reads timely updates and never spends the confirming volume,FAIL,PASS
+shadow | overloaded band stays bounded and unresolved,FAIL,PASS
+shadow | own use of available 50 percent depth remains spent,FAIL,PASS
+shadow | regression before a valid watermark disallows the whole path,FAIL,PASS
+"shadow | retained raw asks reproduce both a fill and a refusal, never the watermark",FAIL,PASS
+shadow | simultaneous drop is ambiguous and a later price cannot buy,FAIL,PASS
+shadow | stale or missing watermark cannot become a result,FAIL,PASS
+shadow | the full uncertainty band needs a strictly later watermark,FAIL,PASS
+shadow | the middle cut matters when size returns to its initial value,FAIL,PASS
+shadow | version changed and came back to the same grid,FAIL,PASS

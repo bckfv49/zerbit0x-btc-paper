@@ -1,0 +1,7 @@
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/python3 -B /opt/zerbit-risk-review/review.py
+ProtectSystem=strict
+ProtectHome=true
+PrivateNetwork=true
+NoNewPrivileges=true

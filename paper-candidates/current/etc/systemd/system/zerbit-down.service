@@ -1,0 +1,29 @@
+[Unit]
+After=zerbit-gravia-twap.service zerbit-competition.service
+Description=Replica Down + Gravia (BTC 5m, TWAP 60s, paper only)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+SupplementaryGroups=zerbit-gravia-readers zerbit-books
+BindReadOnlyPaths=/var/lib/zerbit-gravia-twap/twap60.jsonl:/opt/zerbit-gravia-paper/feed/twap60.jsonl
+DynamicUser=yes
+StateDirectory=zerbit-down
+WorkingDirectory=/opt/zerbit-down
+ExecStart=/opt/zerbit-paper/bin/node /opt/zerbit-down/replica-live.mjs
+Restart=always
+RuntimeMaxSec=infinity
+RestartSec=8
+UMask=0077
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=yes
+RestrictSUIDSGID=yes
+MemoryMax=245M
+CPUQuota=40%
+Nice=5
+
+[Install]
+WantedBy=multi-user.target

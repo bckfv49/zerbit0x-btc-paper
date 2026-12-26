@@ -1,0 +1,16 @@
+v24.22.3 3.12.14 git version 2.42.0.windows.2
+focused before 103 {'FAIL': 96, 'PASS': 7}
+Both patches reconstructed byte for byte
+focused after 103 {'PASS': 103}
+baseline guard RUNS 79 FAIL 44
+baseline recovery RUNS 52 FAIL 0
+candidate guard RUNS 79 FAIL 0
+candidate recovery RUNS 52 FAIL 0
+Same financial results at all six delivery delays, 1392 decisions
+26 identical main ledger outcomes; shadow report is read-only
+Previous depth suite RUNS 52 FAIL 0
+Regression + new cases: Node 616 Python 8 stock 12
+Rules compared 129600
+Five usage decisions {"n":24192,"orders":744,"identical":true}
+Supplied direct + e2e; 20 off_tick regression cases OK
+PASS

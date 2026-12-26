@@ -1,0 +1,21 @@
+c 1 0 restDirtySlow same 0.9425 [('unknown', 'off_tick')] 18.9805 0
+c 1 0 restSlow same 0.9425 [('miss', 'off_tick'), ('open', '')] 19.8906 0
+c 1 0 restDirty same 0.9425 [('unknown', 'off_tick')] 18.9805 0
+c 1 0 restDirtyProducerEarly same 0.9425 [('unknown', 'book_reconnect')] 18.9805 0
+c 1 0 restDirtyEdgeSlow same 0.9425 [('unknown', 'off_tick')] 18.9805 0
+c 1 0 restDirtyLateSlow same 0.9425 [('unknown', 'uncertain_tick')] 18.9805 0
+c 1 0 restDirtyAlignedSlow same 0.94 [('unknown', 'off_tick_book')] 18.9805 0
+c 1 0 websocket same 0.945 [('unknown', 'book_reconnect')] 18.9805 0
+c 1 0 nestedSlow same 0.94 [('open', '')] 19.8906 0
+c 1 0 restDirty next 0.9425 [('unknown', 'off_tick')] 18.9805 1
+c 1 0 restDirtyLate next 0.9425 [('unknown', 'uncertain_tick')] 18.9805 1
+c 1 0 restDirtyProducerEarly next 0.9425 [('unknown', 'book_reconnect')] 18.9805 1
+c 1 0 websocket next 0.945 [('unknown', 'book_reconnect')] 18.9805 1
+c 1 0 restDirtyLate next 0.9425 [('unknown', 'uncertain_tick'), ('open', '')] 4072.9099 0
+c 1 0 restDirtySlow same 0.9425 [('unknown', 'off_tick')] 4092.9999 0
+c 0 0 restDirtySlow same 0.9425 [('unknown', 'off_tick')] 18.9805 0
+c 1 1 restDirtySlow same 0.9425 [('unknown', 'off_tick')] 18.9805 0
+b 1 0 restDirtySlow same 0.9425 [('unknown', 'off_tick')] 18.9805 0
+b 1 0 restDirty next 0.9425 [('unknown', 'off_tick')] 18.9805 1
+c 1 0 restDirty next 0.9425 [('unknown', 'off_tick'), ('open', '')] 4072.9099 0
+RUNS 20

@@ -1,0 +1,28 @@
+[Unit]
+Description=BTC 5 minute Polymarket paper-only simulation
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=simple
+ExecStart=/opt/zerbit-paper/bin/node /opt/zerbit-paper/live-paper.mjs
+WorkingDirectory=/opt/zerbit-paper
+DynamicUser=yes
+StateDirectory=zerbit-paper
+UMask=0077
+Environment=NODE_ENV=production
+Restart=always
+RuntimeMaxSec=infinity
+RestartSec=8s
+TimeoutStopSec=15s
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=yes
+RestrictSUIDSGID=yes
+MemoryMax=350M
+CPUQuota=50%
+Nice=5
+
+[Install]
+WantedBy=multi-user.target

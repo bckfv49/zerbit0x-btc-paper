@@ -1,0 +1,53 @@
+PASS twins same False 1 False [('unknown', 'book_reconnect')] 18.9805 0 
+PASS twins-reverse same False 1 False [('unknown', 'book_reconnect')] 18.9805 0 
+PASS split same False 1 False [('unknown', 'book_reconnect')] 18.9805 0 
+PASS twins-dust same False 1 False [('unknown', 'book_reconnect')] 18.9805 0 
+PASS twins-dust-reverse same False 1 False [('unknown', 'book_reconnect')] 18.9805 0 
+PASS split-dust same False 1 False [('unknown', 'book_reconnect')] 18.9805 0 
+PASS parts same False 1 False [('unknown', 'ambiguous_boundary')] 18.9805 0 
+PASS parts-reverse same False 1 False [('unknown', 'ambiguous_boundary')] 18.9805 0 
+PASS parts-dust same False 1 False [('unknown', 'ambiguous_boundary')] 18.9805 0 
+PASS parts-dust-reverse same False 1 False [('unknown', 'ambiguous_boundary')] 18.9805 0 
+PASS thin same False 1 False [('miss', 'cap_or_depth'), ('open', '')] 19.8906 0 
+PASS dust same False 1 False [('miss', 'depth_consumed'), ('open', '')] 19.8906 0 
+PASS above same False 1 False [('miss', 'cap_or_depth'), ('open', '')] 19.8906 0 
+PASS zero same False 1 False [('unknown', 'no_book')] 18.9805 0 
+PASS capjump same False 1 False [('miss', 'cap_or_depth'), ('open', '')] 19.8906 0 
+PASS edgeshort same False 1 False [('miss', 'cap_or_depth'), ('open', '')] 19.8906 0 
+PASS edgefull same False 1 False [('open', '')] 19.8906 0 
+PASS mirror same False 1 False [('unknown', 'cap_or_depth')] 18.9805 0 
+PASS mirror-reverse same False 1 False [('open', '')] 19.8906 0 
+PASS wronggrid same False 1 False [('unknown', 'cap_or_depth')] 18.9805 0 
+PASS wrongask same False 1 False [('unknown', 'off_tick_book')] 18.9805 0 
+PASS twins-early same False 1 False [('unknown', 'book_reconnect')] 18.9805 0 
+PASS twins-exact same False 1 False [('unknown', 'book_reconnect')] 18.9805 0 
+PASS twins-late same False 1 False [('unknown', 'book_reconnect')] 18.9805 0 
+PASS twins-laneConflict same False 1 False [('unknown', 'book_reconnect')] 18.9805 0 
+PASS rows same False 1 False [('unknown', 'book_reconnect')] 18.9805 0 
+PASS rows-reverse same False 1 False [('unknown', 'book_reconnect')] 18.9805 0 
+PASS repeat same False 1 False [('miss', 'cap_or_depth'), ('open', '')] 19.8906 0 
+PASS valid same False 1 False [('open', '')] 19.8906 0 
+PASS twins next False 1 False [('unknown', 'book_reconnect')] 18.9805 1 
+PASS split next False 1 False [('unknown', 'book_reconnect')] 18.9805 1 
+PASS twins-dust next False 1 False [('unknown', 'book_reconnect')] 18.9805 1 
+PASS split-dust next False 1 False [('unknown', 'book_reconnect')] 18.9805 1 
+PASS twins-reverse next False 1 False [('unknown', 'book_reconnect')] 18.9805 1 
+PASS gap next False 1 False [('unknown', 'book_reconnect')] 18.9805 1 
+PASS twins-late next False 1 False [('unknown', 'book_reconnect')] 18.9805 1 
+PASS parts next False 1 False [('unknown', 'ambiguous_boundary')] 18.9805 1 
+PASS parts-reverse next False 1 False [('unknown', 'ambiguous_boundary')] 18.9805 1 
+PASS parts-dust next False 1 False [('unknown', 'ambiguous_boundary')] 18.9805 1 
+PASS parts-dust-reverse next False 1 False [('unknown', 'ambiguous_boundary')] 18.9805 1 
+PASS split next True 1 False [('unknown', 'book_reconnect'), ('open', '')] 4072.9099 0 
+PASS twins same False 1 True [('unknown', 'book_reconnect')] 18.9805 0 
+PASS twins same False 0 False [('unknown', 'book_reconnect')] 18.9805 0 
+PASS twins-dust same False 1 True [('unknown', 'book_reconnect')] 18.9805 0 
+PASS parts-edge same False 1 False [('unknown', 'ambiguous_boundary')] 18.9805 0 
+PASS parts-edge-reverse same False 1 False [('unknown', 'ambiguous_boundary')] 18.9805 0 
+PASS parts-ok same False 1 False [('miss', 'cap_or_depth'), ('open', '')] 19.8906 0 
+PASS parts-ok-reverse same False 1 False [('miss', 'cap_or_depth'), ('open', '')] 19.8906 0 
+PASS parts-separate same False 1 False [('unknown', 'ambiguous_boundary')] 18.9805 0 
+PASS parts-separate-reverse same False 1 False [('unknown', 'ambiguous_boundary')] 18.9805 0 
+PASS stagger same False 1 False [('unknown', 'book_reconnect')] 18.9805 0 
+PASS stagger-dust same False 1 False [('unknown', 'book_reconnect')] 18.9805 0 
+RUNS 52 FAIL 0

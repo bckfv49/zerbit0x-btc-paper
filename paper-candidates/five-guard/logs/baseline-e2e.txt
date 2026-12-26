@@ -1,0 +1,53 @@
+PASS pre-snapshot early
+PASS pre-snapshot ordered
+PASS pre-snapshot early-noReplay
+PASS pre-snapshot ordered-noReplay
+PASS pre-snapshot early-thin
+PASS pre-snapshot staggered
+PASS pre-snapshot staggered-noReplay
+PASS availability normal
+PASS availability repeat
+PASS availability repeat-onlyUp
+PASS in flight control
+PASS in flight same
+PASS in flight same-onlyUp
+PASS in flight conflict
+PASS owner full
+PASS owner limited
+PASS restart sent
+PASS restart afterDelta
+PASS restart twins
+PASS restart parts
+PASS restart drop
+PASS restart fill
+PASS restart miss
+PASS restart shutdown
+PASS restart dust
+PASS restart twins-dust
+PASS restart conflict-thin
+PASS restart conflict-tiny
+PASS clock age-lag-volume 0-0-100
+PASS clock age-lag-volume 0-0-20
+PASS clock age-lag-volume 0-1-100
+PASS clock age-lag-volume 0-1-20
+PASS clock age-lag-volume 0-2-100
+PASS clock age-lag-volume 0-2-20
+PASS clock age-lag-volume 0-24-100
+PASS clock age-lag-volume 0-24-20
+PASS clock age-lag-volume 1-0-100
+PASS clock age-lag-volume 1-0-20
+PASS clock age-lag-volume 1-1-100
+PASS clock age-lag-volume 1-1-20
+PASS clock age-lag-volume 1-2-100
+PASS clock age-lag-volume 1-2-20
+PASS clock age-lag-volume 1-24-100
+PASS clock age-lag-volume 1-24-20
+PASS clock age-lag-volume 2-0-100
+PASS clock age-lag-volume 2-0-20
+PASS clock age-lag-volume 2-1-100
+PASS clock age-lag-volume 2-1-20
+PASS clock age-lag-volume 2-2-100
+PASS clock age-lag-volume 2-2-20
+PASS clock age-lag-volume 2-24-100
+PASS clock age-lag-volume 2-24-20
+RUNS 52 FAIL 0

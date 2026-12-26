@@ -1,0 +1,12 @@
+[Unit]
+Description=Read-only virtual trading dashboard snapshots
+[Service]
+ExecStart=/bin/sh /opt/pulse-dashboard/update.sh
+Restart=always
+PrivateNetwork=yes
+ProtectSystem=strict
+ProtectHome=yes
+ReadWritePaths=/var/cache/pulse-dashboard
+NoNewPrivileges=yes
+[Install]
+WantedBy=multi-user.target

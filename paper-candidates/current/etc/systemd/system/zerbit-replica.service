@@ -1,0 +1,26 @@
+[Unit]
+Description=BTC 5m paper zerbit historical replica, no orders
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+DynamicUser=yes
+StateDirectory=zerbit-replica
+WorkingDirectory=/opt/zerbit-replica
+ExecStart=/opt/zerbit-paper/bin/node /opt/zerbit-replica/replica-live.mjs
+Restart=always
+RuntimeMaxSec=infinity
+RestartSec=8
+UMask=0077
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=yes
+RestrictSUIDSGID=yes
+MemoryMax=245M
+CPUQuota=40%
+Nice=5
+
+[Install]
+WantedBy=multi-user.target

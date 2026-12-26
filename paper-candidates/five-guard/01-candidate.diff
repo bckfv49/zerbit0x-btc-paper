@@ -1,0 +1,830 @@
+diff --git a/opt/pulse-five/base/release.mjs b/opt/pulse-five/base/release.mjs
+--- a/opt/pulse-five/base/release.mjs
++++ b/opt/pulse-five/base/release.mjs
+@@ -1,3 +1,4 @@
++import {createLateShadow} from '../late-shadow.mjs'
+ import {DEPTH_SHARE} from '../../zerbit-competition/depth.mjs'
+ import {Releases as Common} from '../../zerbit-competition/release.mjs'
+ import {scanPair} from '../../zerbit-competition/paired-frame.mjs'
+@@ -5,6 +6,31 @@
+ // Five receives one complete, paired publication. Inspect all of it BEFORE
+ // the common per-message reader can commit a result on the first watermark.
+ export class Releases extends Common {
++ // One observer per pending order. Only the small cursor witness can be
++ // used by the later conflict handler. Shadow diagnostics never authorize it.
++ watchers=new WeakMap()
++ add(book,side,at,delay,oneSided,done,commit,orderId,limit,shadow){
++  if(shadow){
++   if(shadow.intent)shadow=createLateShadow(book,shadow.intent,shadow.model,shadow.history,at+delay)
++   const initial=book.books.map(q=>q.BUY.size+q.SELL.size<=512?[q.t,[...q.BUY],[...q.SELL]]:null)
++   this.watchers.set(done,{shadow,rows:[],initial})
++  }
++  super.add(book,side,at,delay,oneSided,done,commit,orderId,limit)
++ }
++ observe(job,b,x,rx){
++  const watch=this.watchers.get(job.done)
++  if(!watch)return
++  try{watch.shadow?.observe(b,x,rx)}catch{watch.shadow=null}
++  if(x.event_type!=='price_change')return
++  for(const v of x.price_changes){
++   const i=b.meta.tokens.indexOf(v.asset_id)
++   if(i<0||v.epoch!==job.epoch||v.seq<=b.cursors[i]?.seq)continue
++   watch.end=v.seq
++   // Bound duplicate matching. Older disputed rows beyond this buffer
++   // are never used as positive evidence.
++   if(watch.rows.length<512)watch.rows.push([v.seq,i,+x.timestamp,v.side,+v.price,+v.size])
++  }
++ }
+  prepareFrame(b,items,rx){
+   this.frame=null
+   if(!items.some(x=>x?.market===b.meta.condition&&x.event_type==='price_change'))
+@@ -38,7 +64,9 @@
+  read(b,x,rx){
+   if(this.pending.size&&x.market===b.meta.condition){
+    for(const job of this.pending){
+-    if(job.book!==b||rx<=job.target||+x.timestamp>job.target)continue
++    if(job.book!==b)continue
++    this.observe(job,b,x,rx)
++    if(rx<=job.target||+x.timestamp>job.target)continue
+     if(x.event_type==='book'){
+      job.lateSnapshot=true
+      continue
+@@ -56,7 +84,17 @@
+  }
+  evidence(job,rx,frozen,reason){
+   const result=super.evidence(job,rx,frozen,reason)
+-  if(reason==='late_book'&&frozen?.lateBook)result.lateBook=frozen.lateBook
++  const watch=this.watchers.get(job.done)
++  if(watch&&Number.isSafeInteger(watch.end)&&(!reason||reason==='off_tick')){
++   result.witness={version:1,end:watch.end,rows:watch.rows,initial:watch.initial}
++  }
++  if(reason==='late_book'&&frozen?.lateBook){
++   result.lateBook=frozen.lateBook
++   if(watch){
++    try{result.lateBook.shadow=watch.shadow.report(job.book,rx)}
++    catch{result.lateBook.shadow={version:1,shadowOnly:true,reason:'shadow_error',cases:[]}}
++   }
++  }
+   return result
+  }
+  freeze(job,rx){
+diff --git a/opt/pulse-five/late-shadow.mjs b/opt/pulse-five/late-shadow.mjs
+new file mode 100644
+--- /dev/null
++++ b/opt/pulse-five/late-shadow.mjs
+@@ -0,0 +1,176 @@
++// Diagnostic for Five paper takers. This file never opens a ledger, schedules
++// an action or sends a signal. Only inspect the paired feed of this order.
++// Error bands are scenarios, not measurements of the venue's clock.
++import {isDeepStrictEqual} from 'node:util'
++import {execute,DEPTH_SHARE,executionVersion} from '../zerbit-competition/depth.mjs'
++import {onGrid} from '../zerbit-competition/execution-clock.mjs'
++import {probe,maxAge} from './base/paired-core.mjs'
++import {delay,takers} from './rules.mjs'
++
++const errors=[0,1,2,6],radius=errors.at(-1)
++const envelope={version:1,shadowOnly:true}
++const positive=n=>Number.isFinite(n)&&n>0
++const integer=n=>Number.isSafeInteger(n)&&n>=0
++const disputed=(ms,reason)=>({ms,reason,verdict:'unknown',strict:'unknown'})
++const unavailable=reason=>({...envelope,reason,cases:errors.map(ms=>disputed(ms,reason))})
++const requireState=(ok,code)=>{if(!ok)throw new Error(code)}
++const number=x=>typeof x==='number'||(typeof x==='string'&&x.trim())?Number(x):NaN
++const key=p=>Math.round(p*1e8)
++
++// Compare both directions. Even a bad level outside the limit is evidence
++// against the reliability of this source. Do not repair a partial book.
++function checkDepth(b,step){
++ for(const i of [0,1]){
++  const side=b.books[i],other=b.books[1-i]
++  requireState(side.BUY.size&&side.SELL.size&&side.bid<side.ask,'empty_or_crossed')
++  requireState(side.BUY.size===other.SELL.size&&side.BUY.size<=2048,'book_size')
++  const prices=new Map()
++  let bid=0,ask=1
++  for(const [p,n] of side.BUY){
++   requireState(positive(n)&&onGrid(p,step),'dirty_level')
++   prices.set(key(1-p),n)
++   bid=Math.max(bid,p)
++  }
++  for(const [p,n] of other.SELL){
++   requireState(positive(n)&&onGrid(p,step)&&prices.get(key(p))===n,'dirty_pair')
++   ask=Math.min(ask,p)
++  }
++  requireState(prices.size===side.BUY.size&&bid===side.bid&&ask===other.ask,'dirty_top')
++ }
++}
++
++function priorDebits(history,model,start,side){
++ requireState(Array.isArray(history),'missing_history')
++ const prev=history.findLast(r=>r.model===model&&(r.market??r.start)===start&&r.side===side&&r.ownDepth!=null)
++ if(!prev)return []
++ const depth=prev.ownDepth
++ requireState(depth&&typeof depth==='object'&&!Array.isArray(depth),'invalid_history')
++ const keys=Object.keys(depth)
++ requireState(keys.length<=128,'history_limit')
++ const ownDepth={}
++ for(const p of keys){
++  const pair=depth[p]
++  requireState(+p>0&&+p<1&&String(+p)===p&&Array.isArray(pair)&&pair.length===2&&
++   positive(pair[0])&&Number.isFinite(pair[1])&&pair[1]>=0,'invalid_debit')
++  ownDepth[p]=[...pair]
++ }
++ return [{model,start,side,ownDepth}]
++}
++
++function compare(slices,mark,target,ms){
++ if(mark.t<=target+ms)return disputed(ms,'watermark_too_early')
++ // An exchange timestamp inside the band can be either side of the order.
++ // At equal times include every sequence cut, including transient states.
++ const range=slices.filter(s=>s.until>=target-ms)
++ if(!range.length)return disputed(ms,'no_slice')
++ if(range.some(s=>s.pairTimes.some(([t])=>target+ms-t>maxAge)))return disputed(ms,'stale_slice')
++ const first=range[0]
++ const same=range.every(s=>isDeepStrictEqual(s.outcome,first.outcome)&&
++  isDeepStrictEqual(s.debits,first.debits))
++ if(!same)return disputed(ms,'ambiguous_cut')
++ const verdict=first.outcome.fill?'open':'miss'
++ const full=range.every(s=>isDeepStrictEqual(s.ownDepth,first.ownDepth))
++ return {ms,verdict,strict:full?verdict:'unknown',firstSeq:first.seq,lastSeq:range.at(-1).seq,
++  ...(!full&&{reason:'different_raw_size'})}
++}
++
++function track(book,intent,model,history,target){
++ const {at,start,condition,rate,min,side,placedStep:step,placedEpoch:epoch,placedSeq}=intent
++ const tokens=[...intent.tokens],order={...intent.order}
++ const {tickVersion,gridRx,tickAt}=book.meta
++ const broken=book.broken
++ requireState(takers.includes(model)&&integer(start)&&integer(at)&&target===at+delay&&
++  Math.floor(at/300000)*300===start&&target+radius<(start+300)*1000,'initial_clock')
++ requireState(typeof condition==='string'&&condition&&tokens.length===2&&tokens[0]!==tokens[1]&&
++  tokens.every(t=>typeof t==='string'&&t)&&typeof epoch==='string'&&epoch&&integer(placedSeq),'initial_market')
++ requireState((side===0||side===1)&&positive(order.dollars)&&order.shares==null&&
++  onGrid(order.maxPrice,step)&&positive(min)&&Number.isFinite(rate)&&rate>=0,'initial_order')
++ requireState(book.ready(at)&&!(tickAt>at||gridRx>at),'initial_book')
++ const prior=priorDebits(history,model,start,side)
++ let seq=placedSeq,lastRx=at,mark,hasLate=false,levelCount=0
++ const states=[]
++ const times=book.books.map(q=>[q.t,q.rx])
++ requireState(times.every(([t,rx])=>integer(t)&&t>0&&integer(rx)&&t<=rx&&rx<=at&&at-t<=maxAge),'initial_times')
++ function current(b){
++  const m=b.meta
++  requireState(b===book&&!b.failed&&!b.blocked&&b.broken===broken&&m.start===start&&
++   m.condition===condition&&m.rate===rate&&m.min===min&&tokens.every((t,i)=>m.tokens[i]===t),'book_changed')
++  requireState(m.tickSize===step&&m.tickVersion===tickVersion&&m.gridRx===gridRx&&m.tickAt===tickAt,'grid_changed')
++  for(const i of [0,1]){
++   const c=b.cursors[i],q=b.books[i]
++   requireState(c?.epoch===epoch&&c.seq===seq&&q.t===times[i][0]&&q.rx===times[i][1],'unverified_cursor')
++  }
++ }
++ current(book)
++ checkDepth(book,step)
++ function observe(b,x,rx){
++  current(b)
++  requireState(!mark&&x.market===condition&&x.event_type==='price_change','unverified_event')
++  const t=number(x.timestamp)
++  requireState(integer(t)&&integer(rx)&&t<=rx&&rx>=lastRx&&times.every(([prev])=>t>=prev)&&
++   rx<=target+5000&&rx<(start+300)*1000,'event_clock')
++  const changes=x.price_changes
++  requireState(Array.isArray(changes)&&changes.length===2,'unpaired_message')
++  // Only an atomic mirrored pair with the next sequence is supported.
++  // Multi-update or split-token messages are deliberately inconclusive.
++  for(const r of changes){
++   requireState(tokens.includes(r.asset_id)&&r.epoch===epoch&&integer(r.seq)&&r.seq===seq+1,'gap_or_epoch')
++   requireState(['BUY','SELL'].includes(r.side)&&onGrid(number(r.price),step)&&
++    Number.isFinite(number(r.size))&&number(r.size)>=0,'invalid_update')
++  }
++  const [a,d]=changes
++  requireState(a.asset_id!==d.asset_id&&a.side!==d.side&&key(1-number(a.price))===key(number(d.price))&&
++   number(a.size)===number(d.size),'disputed_pair')
++  // Freeze BEFORE the next update, all the way through the first t>target.
++  // Bound memory and work on busy feeds. No sweep is run on the normal path.
++  if(t>=target-radius&&(t<=target||hasLate)){
++   requireState(states.length<32&&(levelCount+=b.books[side].SELL.size)<=4096,'slice_limit')
++   checkDepth(b,step)
++   states.push({seq,until:t,pairTimes:times.map(z=>[...z]),raw:[...b.books[side].SELL]})
++  }
++  lastRx=rx
++  seq++
++  times[0]=[t,rx];times[1]=[t,rx]
++  if(t>target)mark={epoch,seq,t,rx}
++  else if(rx>target)hasLate=true
++ }
++ function report(b,rx){
++  current(b)
++  requireState(mark&&mark.rx===rx&&hasLate,'missing_late_or_watermark')
++  checkDepth(b,step)
++  const slices=states.map(({raw,...state})=>{
++   const row={model,start,side}
++   const levels=raw.slice().sort((a,b)=>a[0]-b[0])
++   const outcome=execute(row,prior,levels,d=>probe(d,order,rate,min))
++   requireState(outcome.fill||['cap_or_depth','depth_consumed'].includes(outcome.reason),'unsupported_outcome')
++   const ownDepth=row.ownDepth
++   const debits=Object.fromEntries(Object.entries(ownDepth).map(([k,v])=>[k,v[1]]))
++   // The exact pre-discount asks allow replay including the minimum-size
++   // and limit checks. No prices from the confirming event appear here.
++   return {...state,raw:levels,outcome,ownDepth,debits}
++  })
++  const cases=errors.map(ms=>compare(slices,mark,target,ms))
++  const value={...envelope,executionVersion,share:DEPTH_SHARE,target,epoch,placedSeq,step,
++   prior:prior[0]?.ownDepth??{},watermark:mark,slices,cases}
++  requireState(Buffer.byteLength(JSON.stringify(value))<=16384,'evidence_limit')
++  return value
++ }
++ return {observe,report}
++}
++
++// This diagnostic never changes the financial result, even if it fails.
++export function createLateShadow(book,intent,model,history,target){
++ let tracker,fault
++ function disable(e){
++  fault=e instanceof Error&&/^[a-z_]+$/.test(e.message)?e.message:'invalid_evidence'
++  tracker=null
++ }
++ try{tracker=track(book,intent,model,history,target)}catch(e){disable(e)}
++ return {
++  observe(b,x,rx){try{tracker?.observe(b,x,rx)}catch(e){disable(e)}},
++  report(b,rx){
++   try{if(tracker)return tracker.report(b,rx)}catch(e){disable(e)}
++   return unavailable(fault)
++  }
++ }
++}
+diff --git a/opt/pulse-five/ledger.mjs b/opt/pulse-five/ledger.mjs
+--- a/opt/pulse-five/ledger.mjs
++++ b/opt/pulse-five/ledger.mjs
+@@ -9,6 +9,11 @@
+ const clean=x=>Math.round(x*1e7)/1e7
+ const valid=c=>/^0x[0-9a-f]{64}$/i.test(c)
+ function safe(ok){if(!ok)throw Error('paper ledger consistency check failed')}
++function equalSide(a,b){
++ if(!Array.isArray(b)||a.length!==b.length)return false
++ const levels=new Map(a)
++ return b.every(row=>Array.isArray(row)&&levels.get(row[0])===row[1]&&levels.delete(row[0]))
++}
+ export class Ledger{
+  constructor(path,config){
+   const {start,after}=config
+@@ -78,8 +83,13 @@
+   const stats=this.db.prepare("SELECT coalesce(sum(hold),0) AS reserved,coalesce(sum(pnl),0) AS result,count(*) AS total,sum(state='excluded') AS blocked,sum(state='unknown') AS unknown,sum(state='open' OR (state='partial' AND spent>0)) AS pending,coalesce(sum(CASE WHEN state IN ('open','partial') THEN json_extract(detail,'$.tr.fill.cost') ELSE 0 END),0) AS risk FROM trades WHERE model=?").get(id)
+   const {reserved,result,total,blocked,pending,risk}=stats
+   const balance=clean(initial+result),available=clean(balance-reserved)
+-  safe(finite(available)&&available>=-.000001)
+-  return this.cache[id]={started:this.start*1000,balance,available,open:clean(risk),held:clean(reserved-risk),unknown:stats.unknown||0,pending:pending||0,attempts:total-(blocked||0),blocked:blocked||0,points}
++  safe(finite(available))
++  if(available<-.000001){
++   // A late contradiction can arrive after a subsequent order already
++   // spent the released reserve. Expose the shortfall and block new orders.
++   safe(this.db.prepare("SELECT 1 FROM trades WHERE model=? AND state='unknown' AND reason='evidence_conflict'").get(id))
++  }
++  return this.cache[id]={started:this.start*1000,balance,available,...(available<0&&{shortfall:-available}),open:clean(risk),held:clean(reserved-risk),unknown:stats.unknown||0,pending:pending||0,attempts:total-(blocked||0),blocked:blocked||0,points}
+  }
+  use(id,start){
+   return this.db.prepare("SELECT coalesce(max(at),0) AS last,coalesce(sum(spent),0) AS spent,coalesce(sum(spent>0),0) AS count,coalesce(sum(state IN ('sending','unknown')),0) AS waiting FROM trades WHERE model=? AND start=? AND state!='excluded'").get(id,start)
+@@ -171,7 +181,7 @@
+   const market={model:id,condition:v.cond,end:v.start+300}
+   const proven=tr.reason==='off_tick'?checkedTickRejection(order,tr,market):
+    depthReason(tr.reason)?checkedDepthRejection(order,tr,market,this.depthHistory(id,v.start)):
+-   !!tr.fill
++   !!tr.fill&&!tr.reason
+   if(!proven){
+    // A lost feed cannot prove a rejection. Keep the existing reservation.
+    const detail=JSON.stringify({...intent,tr})
+@@ -182,6 +192,53 @@
+   }
+   this.save(id,v.uid,{...intent,tr})
+  }
++ // Only new local, unfinalized rows carrying a paired witness are eligible.
++ // Save the old result and the exact claim in the same commit as the reserve.
++ dispute(notice){
++  const {market,start,at,claims}=notice
++  if(!valid(market)||!Number.isSafeInteger(start)||!Number.isSafeInteger(at)||
++     !Array.isArray(claims)||!claims.length||claims.length>64)return []
++  return this.tx(()=>{
++   const changed=new Set()
++   const rows=this.db.prepare("SELECT * FROM trades WHERE start=? AND cond=? AND state IN ('miss','open')").all(start,market)
++   for(const v of rows){
++    if(!takers.includes(v.model))continue
++    const d=JSON.parse(v.detail),tr=d.tr,w=tr?.witness
++    if(w?.version!==1||at<v.at||!Number.isSafeInteger(w.end)||!Array.isArray(w.rows))continue
++    const claim=claims.find(row=>{
++     if(!Array.isArray(row))return false
++     const [epoch,seq,token,t,side,price,size]=row
++     if(epoch!==d.placedEpoch||!Number.isSafeInteger(seq)||seq<d.placedSeq||seq>w.end||
++        (token!==0&&token!==1))return false
++     const prev=w.rows.find(a=>a[0]===seq&&a[1]===token)
++     const initial=seq===d.placedSeq?w.initial?.[token]:null
++     if(initial){
++      if(initial[0]!==t)return true
++      if(side==='book')return !equalSide(initial[1],price)||!equalSide(initial[2],size)
++      const levels=initial[side==='BUY'?1:2]
++      return (levels.find(a=>a[0]===price)?.[1]??0)!==size
++     }
++     if(!prev||prev[2]!==t)return true
++     if(side==='book'){
++      const levels=prev[3]==='BUY'?price:size
++      if(!Array.isArray(levels))return true
++      return (levels.find(a=>a[0]===prev[4])?.[1]??0)!==prev[5]
++     }
++     return prev[3]!==side||prev[4]!==price||prev[5]!==size
++    })
++    if(!claim)continue
++    safe(Number.isFinite(d.reserve)&&d.reserve>0&&d.reserve>=v.hold-.00001)
++    const previous={state:v.state,hold:v.hold,spent:v.spent,reason:v.reason,tr}
++    const detail={...d,unknownAt:at,dispute:{claim,previous},
++      tr:{at:tr.at,observedAt:at,reason:'evidence_conflict'}}
++    const update=this.db.prepare("UPDATE trades SET state='unknown',reason='evidence_conflict',hold=?,spent=0,pnl=0,detail=? WHERE model=? AND uid=? AND state=?")
++    safe(update.run(d.reserve,JSON.stringify(detail),v.model,v.uid,v.state).changes===1)
++    delete this.cache[v.model]
++    changed.add(v.model)
++   }
++   return [...changed]
++  })
++ }
+  outstanding(now){
+   const byCondition=new Map()
+   const rows=this.db.prepare("SELECT start,cond,detail FROM trades WHERE state='open' AND model IN ('fav','late','adaptive') AND start+300<=? ORDER BY start")
+diff --git a/opt/pulse-five/live.mjs b/opt/pulse-five/live.mjs
+--- a/opt/pulse-five/live.mjs
++++ b/opt/pulse-five/live.mjs
+@@ -64,6 +64,20 @@
+   if(recordingEnabled)trace('pulse-five','book_frame',{start:m.start,source:s.source,connection:opened,raw:String(e.data)},at)
+   let messages
+   try{const item=JSON.parse(e.data);messages=Array.isArray(item)?item:[item]}catch{return disconnect('parse')}
++  // Notices missed by a disconnected subscriber are attached to the
++  // initial snapshot. Apply them before that book can authorize a decision.
++  const alert=messages.length===1&&messages[0]?.event_type==='paired_dispute'
++  const alerts=alert?messages:messages[0]?.pairedAlerts
++  if(Array.isArray(alerts))for(const notice of alerts){
++   if(notice?.market!==m.condition||notice.start!==m.start)continue
++   for(const id of ledger.dispute(notice)){
++    delete usage[id]
++    inc(holds[id]??={},'evidence_conflict')
++    reasons[id]='evidence_conflict'
++    trace('pulse-five','evidence_conflict',{model:id,notice},at)
++   }
++  }
++  if(alert)return
+   if(!rel.prepareFrame(b,messages,at))return disconnect('ambiguous_frame')
+   for(const x of messages){
+    const before=b.snapshots
+@@ -102,7 +116,8 @@
+  const raw=book.levels(side,at)
+  const invalid=gridReason(order.maxPrice,meta.tickSize,raw)
+  if(invalid||meta.tickAt>at||meta.gridRx>at)return hold(invalid||'future_tick')
+- const depth=preview({model:id,start,side},ledger.depthHistory(id,start),raw)
++ const history=ledger.depthHistory(id,start)
++ const depth=preview({model:id,start,side},history,raw)
+  // A signal based on an exhausted ask cannot silently pay the next level.
+  if(intent.ask!=null&&depth[0]?.[0]!==intent.ask)return hold('depth_consumed')
+  if(!probe(depth,order,rate,min).fill)return hold('thin')
+@@ -119,10 +134,14 @@
+   const v={...tr,...out,ownDepth:row.ownDepth,executionVersion:row.executionVersion}
+   if(depthProof&&['cap_or_depth','depth_consumed'].includes(v.reason))v.depthProof=depthProof
+   ledger.complete(id,at,v)
+-  trace('pulse-five','result',{...audit,side,tr:v},v.observedAt)
++  if(v.lateBook?.shadow){
++   const {shadow,...lateBook}=v.lateBook
++   trace('pulse-five','result',{...audit,side,tr:{...v,lateBook}},v.observedAt)
++   trace('pulse-five','late_shadow',{...audit,side,shadow},v.observedAt)
++  }else trace('pulse-five','result',{...audit,side,tr:v},v.observedAt)
+   if(v.reason){inc(holds[id]??={},v.reason);reasons[id]=v.reason}
+   delete usage[id]
+- },undefined,String(at),order.maxPrice)
++ },undefined,String(at),order.maxPrice,{model:id,intent:r,history})
+ }
+ const samples=[]
+ function report(now){
+diff --git a/opt/zerbit-competition/market-feeds.mjs b/opt/zerbit-competition/market-feeds.mjs
+--- a/opt/zerbit-competition/market-feeds.mjs
++++ b/opt/zerbit-competition/market-feeds.mjs
+@@ -39,15 +39,36 @@
+   get primary(){return this.lanes[0].book}
+   get tickSize(){return isTick(this.meta?.tickSize)?this.meta.tickSize:null}
+   get tickAt(){return this.meta?.tickAt??0}
+-  readTick(l,x,at){
++  readTick(l,x,at,onInvalid){
+     const meta=l.book.meta
++    // Even in a millisecond tie, metadata on the trailing token must
++    // not replace an already observed later sequence from this lane.
++    if(x.event_type==='book'&&l.grid?.market===x.market&&l.grid.epoch===x.epoch&&l.grid.seq>x.seq)return true
++    const version=meta.tickVersion
+     let changed
+     try{
+       changed=applyTick(meta,x,at,this.guard,{primary:l.id===0})
+     }catch(err){
+       if(err.message!=='tick')throw err
++      onInvalid?.()
+       this.disconnect(l,'tick')
+       return false
++    }
++    // Keep claims before any relay strips stale metadata. A later arrival
++    // can overwrite the shared grid, but cannot resolve a peer disagreement.
++    if(l.id!==3&&this.dual&&x.market===meta.condition&&meta.tokens.includes(x.asset_id)){
++      const t=+x.timestamp
++      if(x.event_type==='book'&&x.epoch&&Number.isSafeInteger(x.seq)){
++        const old=l.grid,step=+x.tick_size
++        const comparable=old?.market===x.market&&old.epoch===x.epoch
++        const same=comparable&&old.seq===x.seq
++        l.grid={market:x.market,epoch:x.epoch,seq:x.seq,step,t,
++          conflict:!isTick(step)||same&&(old.conflict||old.step!==step)}
++      }else if(x.event_type==='tick_size_change'&&meta.tickVersion!==version){
++        const old=this.transition,step=meta.tickSize
++        this.transition={market:x.market,t,step,conflict:old?.market===x.market&&old.t===t&&
++          (old.conflict||old.step!==step)}
++      }
+     }
+     if(changed){
+       trace('zerbit-competition','tick',{lane:l.id,start:meta.start,step:meta.tickSize,exchange:meta.tickAt},at)
+@@ -159,7 +180,7 @@
+         start:meta.start,wireRx:e.received,raw:String(e.data)},at)
+       // A pending order must freeze depth BEFORE the next exchange update.
+       // Only a single matching non-trade event may bypass parsed callbacks.
+-      const before=b.snapshots
++      const before=b.snapshots,beforeTick=b.meta.tickVersion??0
+       // Only the active primary stream, never the warm or redundant copies.
+       const monitor=l.id===0&&this.relay?.lagFrame
+       const changes=b.changes,upVersion=monitor?b.books[0]?.version:undefined
+@@ -167,14 +188,19 @@
+       let handled,relayData=e.data
+       // An upstream sequence error can disconnect this socket before the
+       // paired reader sees the failed frame. Preserve its sequence barrier.
+-      const badBook=err=>{
+-        if(!b.failed)throw err
++      const failedFrame=()=>{
+         if(!idle&&this.relay?.paired&&this.dual){
+           this.paired??=new PairedRelay(this,compareUsable)
+           let data
+           try{data=JSON.parse(e.data)}catch{}
+-          this.paired.quarantine(l,Array.isArray(data)?data:[data],at)
+-        }
++          const items=Array.isArray(data)?data:[data]
++          this.paired.out.dispute?.(b.meta,items,at)
++          this.paired.quarantine(l,items,at)
++        }
++      }
++      const badBook=err=>{
++        if(!b.failed)throw err
++        failedFrame()
+         return this.disconnect(l,failure(err))
+       }
+       try{
+@@ -193,7 +219,7 @@
+         if(b.snapshots>before&&e.data.includes('tick_size')){
+           let x
+           try{x=JSON.parse(e.data)}catch{return this.disconnect(l,'bad_book')}
+-          if(x.tick_size!=null&&!this.readTick(l,x,at))return
++          if(x.tick_size!=null&&!this.readTick(l,x,at,failedFrame))return
+           if(x.tick_size!=null&&+x.tick_size!==b.meta.tickSize){
+             delete x.tick_size
+             relayData=JSON.stringify(x)
+@@ -209,7 +235,7 @@
+         for(const x of messages){
+           if(x?.event_type==='tick_size_change'){
+             const version=b.meta.tickVersion
+-            if(!this.readTick(l,x,at))return
++            if(!this.readTick(l,x,at,failedFrame))return
+             if(b.meta.tickVersion===version){
+               ;(rejected??=new Set()).add(x)
+               continue
+@@ -228,7 +254,7 @@
+             exchange=exchange===undefined?stamp:Math.min(exchange,stamp)
+             newest=newest===undefined?stamp:Math.max(newest,stamp)
+           }
+-          if(b.snapshots>snapshots&&x.tick_size!=null&&!this.readTick(l,x,at))return
++          if(b.snapshots>snapshots&&x.tick_size!=null&&!this.readTick(l,x,at,failedFrame))return
+           if(x.event_type==='book'&&x.tick_size!=null&&+x.tick_size!==b.meta.tickSize){
+             delete x.tick_size
+             edited=true
+@@ -252,7 +278,7 @@
+       if(!idle&&this.relay){
+         if(this.relay.paired&&this.dual){
+           this.paired??=new PairedRelay(this,compareUsable)
+-          this.paired.accept(l,relayData,at)
++          this.paired.accept(l,relayData,at,beforeTick)
+         }
+         if(!this.relayBook&&usable(b,at))this.relayBook=this.select(at)
+         if(this.relayBook===b)this.relay.push(b,relayData,at)
+diff --git a/opt/zerbit-competition/paired-evidence.mjs b/opt/zerbit-competition/paired-evidence.mjs
+new file mode 100644
+--- /dev/null
++++ b/opt/zerbit-competition/paired-evidence.mjs
+@@ -0,0 +1,21 @@
++// The last acknowledgement can be contradicted by a later relay frame.
++// Claims are scoped to one market, token, epoch and sequence. Nothing in
++// this module authorizes a fill, a release or a change to an old ledger.
++export function claimsFor(meta,items,at){
++ const claims=[]
++ for(const x of items){
++  if(x?.market!==meta.condition)continue
++  const snapshot=x.event_type==='book'
++  const rows=snapshot?[x]:x.event_type==='price_change'?x.price_changes:null
++  if(!Array.isArray(rows))continue
++  for(const v of rows){
++   const i=meta.tokens.indexOf(v?.asset_id)
++   if(i<0||typeof v.epoch!=='string'||!v.epoch||!Number.isSafeInteger(v.seq)||v.seq<0)continue
++   if(snapshot){
++    const levels=a=>Array.isArray(a)&&a.length<=2048?a.map(r=>[+r?.price,+r?.size]):null
++    claims.push([v.epoch,v.seq,i,+x.timestamp,'book',levels(x.bids),levels(x.asks)])
++   }else claims.push([v.epoch,v.seq,i,+x.timestamp,v.side,+v.price,+v.size])
++  }
++ }
++ return {market:meta.condition,start:meta.start,at,claims}
++}
+diff --git a/opt/zerbit-competition/paired-frame.mjs b/opt/zerbit-competition/paired-frame.mjs
+--- a/opt/zerbit-competition/paired-frame.mjs
++++ b/opt/zerbit-competition/paired-frame.mjs
+@@ -17,7 +17,7 @@
+ // Per token a cursor advances once. Books ignores older rows, so check the
+ // raw path before treating a matching pair of final books as evidence.
+ // Keep only one cursor per token, including across buffered socket frames.
+-export function scanPair(items,meta,last,visit,onSnapshot,history=null){
++export function scanPair(items,meta,last,visit,onSnapshot,history=null,onOld){
+  // On a fresh socket the old depth is never a starting book. Only its
+  // per-epoch floor and a reference for verifying an equal snapshot survive.
+  function previous(i,epoch){
+@@ -33,13 +33,15 @@
+    const i=meta.tokens.indexOf(x.asset_id)
+    if(i<0||typeof x.epoch!=='string'||!x.epoch||!Number.isSafeInteger(x.seq)||x.seq<0)return false
+    const prev=previous(i,x.epoch)
+-   if(prev?.epoch===x.epoch&&(x.seq<prev.seq||prev.recover&&x.seq===prev.seq))continue
++   if(prev?.epoch===x.epoch&&(x.seq<prev.seq||prev.recover&&x.seq===prev.seq)){onOld?.(x);continue}
+    const snapshot=[snapshotSide(x.bids),snapshotSide(x.asks)]
+    if(!snapshot[0]||!snapshot[1])return false
+    if(history&&prev&&prev.epoch!==x.epoch)return false
++   if(history&&prev&&+x.timestamp<prev.t)return false
+    const repeat=prev?.epoch===x.epoch&&x.seq===prev.seq&&!prev.recover
+    if(repeat&&!isDeepStrictEqual(prev.depth??prev.snapshot,snapshot))return false
+-   const same=repeat&&prev.t===+x.timestamp
++   // A previous connection provides a floor, never a live base.
++   const same=repeat&&prev.t===+x.timestamp&&(!history||!!prev.depth)
+    if(!same){
+     last[i]={epoch:x.epoch,seq:x.seq,snapshot,t:+x.timestamp}
+     if(history)last[i].depth=snapshot
+@@ -58,8 +60,9 @@
+       (v.side!=='BUY'&&v.side!=='SELL'))return false
+    if(history&&prev&&prev.epoch!==v.epoch)return false
+    if(history&&!prev?.depth){
++    if(prev&&v.seq<=prev.seq)onOld?.(x)
+     // Books may have skipped this delta. An older snapshot is not a base.
+-    if(!prev||v.seq>=prev.seq)last[i]={epoch:v.epoch,seq:v.seq,recover:true}
++    if(!prev||v.seq>=prev.seq)last[i]={epoch:v.epoch,seq:v.seq,recover:true,t:Math.max(t,prev?.t??0)}
+     continue
+    }
+    if(prev&&prev.epoch===v.epoch&&v.seq<=prev.seq){
+diff --git a/opt/zerbit-competition/paired-relay.mjs b/opt/zerbit-competition/paired-relay.mjs
+--- a/opt/zerbit-competition/paired-relay.mjs
++++ b/opt/zerbit-competition/paired-relay.mjs
+@@ -28,8 +28,11 @@
+     this.last=this.buffer=null
+   }
+   needsRefresh(book,at){
+-    const since=this.paths.get(book)?.since
+-    return since!=null&&at-since>3000
++    const path=this.paths.get(book)
++    if(!path)return false
++    if(path.since!=null&&at-path.since>3000)return true
++    // A replacement connection gets its own chance to supply a new base.
++    return this.gridSince!=null&&path.first!=null&&at-Math.max(this.gridSince,path.first)>3000
+   }
+   pathFor(lane){
+     const {meta}=this.feeds,book=lane.book
+@@ -43,7 +46,7 @@
+           const c=old.last[i]
+           // A confirmed cursor may be repeated by a full snapshot on the
+           // new socket. A missing or disputed one must be superseded.
+-          if(c)history[i].set(c.epoch,{epoch:c.epoch,seq:c.seq,
++          if(c)history[i].set(c.epoch,{epoch:c.epoch,seq:c.seq,t:c.t,
+             snapshot:old.need?null:c.depth,recover:!!old.need||!c.depth})
+         }
+       }
+@@ -64,18 +67,37 @@
+         const i=meta.tokens.indexOf(v?.asset_id),prev=path.last[i]
+         if(i<0||!v.epoch||!Number.isSafeInteger(v.seq))continue
+         const floor=path.history[i].get(v.epoch)
+-        const seq=Math.max(floor?.seq??0,v.seq)
++        const same=prev?.epoch===v.epoch?prev:null
++        const seq=Math.max(floor?.seq??0,same?.seq??0,v.seq)
++        const stamp=+x.timestamp
++        const t=Math.max(floor?.t??0,same?.t??0,Number.isSafeInteger(stamp)&&stamp<=at+100?stamp:0)
+         if(prev&&prev.epoch!==v.epoch){
+           path.mixed=true
+-          path.history[i].set(v.epoch,{epoch:v.epoch,seq,recover:true})
+-        }else if(!prev||seq>prev.seq)path.last[i]={epoch:v.epoch,seq}
+-      }
+-    }
+-    path.last=path.last.map(c=>c&&{epoch:c.epoch,seq:c.seq,recover:true})
++          path.history[i].set(v.epoch,{epoch:v.epoch,seq,t,recover:true})
++        }else path.last[i]={epoch:v.epoch,seq,t}
++      }
++    }
++    path.last=path.last.map(c=>c&&{epoch:c.epoch,seq:c.seq,t:c.t,recover:true})
+     path.need=3
+     path.since??=at
+   }
+-  accept(lane,raw,at){
++  gridConflict(){
++    const {meta,lanes,transition}=this.feeds
++    let step,claims=0
++    for(const {book,grid} of lanes){
++      if(!grid||grid.market!==meta.condition||grid.epoch!==book?.cursors[0]?.epoch)continue
++      // Only a newer explicit market-wide transition can supersede an
++      // older snapshot without a fresh snapshot from that lane.
++      if(transition?.market===grid.market&&grid.t<=transition.t)continue
++      if(grid.conflict||step!=null&&grid.step!==step)return true
++      step=grid.step
++      claims++
++    }
++    // Two incompatible explicit changes at the same time require a
++    // later transition or agreeing newer snapshots on all active lanes.
++    return transition?.market===meta.condition&&transition.conflict&&claims!==lanes.length
++  }
++  accept(lane,raw,at,beforeTick){
+     const data=JSON.parse(raw),items=Array.isArray(data)?data:[data]
+     const {lanes,meta,limit}=this.feeds
+     // Also inspect the first publication. A dirty upstream book must not
+@@ -83,14 +105,17 @@
+     const book=lane.book
+     if(!book)return
+     const path=this.pathFor(lane)
+-    let repeats,advanced=false
++    path.first??=at
++    let repeats,old,advanced=false
+     if(!scanPair(items,meta,path.last,()=>{advanced=true;return true},(i,same,x)=>{
+       path.need&=~(1<<i)
+       if(same)(repeats??=new Set()).add(x)
+-    },path.history)){
++    },path.history,x=>(old??=new Set()).add(x))){
++      this.out.dispute?.(meta,items,at)
+       this.quarantine(lane,items,at)
+       return this.reset('conflicting_delta',true)
+     }
++    if(old)this.out.dispute?.(meta,[...old],at)
+     for(let i=0;i<2;i++){
+       const c=path.last[i],actual=book.cursors[i]
+       if(c&&(!c.depth||actual?.epoch!==c.epoch||actual.seq!==c.seq))path.need|=1<<i
+@@ -98,13 +123,29 @@
+     if(path.mixed)path.need=3
+     if(path.need)path.since??=at
+     else path.since=null
++    if(this.gridConflict()){
++      if(this.gridSince==null){
++        this.out.dispute?.(meta,items,at)
++        this.reset('tick_conflict',true)
++        this.gridSince=at
++      }
++      return
++    }
++    this.gridSince=null
+     if(!this.out.count()){this.last=this.buffer=null;return}
+     const books=lanes.map(x=>x.book)
+     if(books.some(b=>this.paths.get(b)?.need))return
+     const b=books[0]
+     if(books.some(x=>x?.blocked||x?.failed))return this.reset('book')
+     if(this.last){
+-      if(this.last.tick!==(meta.tickVersion??0))return this.reset('tick')
++      if(this.last.tick!==(meta.tickVersion??0)){
++        // Metadata audits still see every accepted tick. Only identical
++        // snapshots may account for the entire version change here.
++        const copies=repeats&&[...repeats].filter(x=>+x.tick_size===this.lastStep).length
++        if(!copies||beforeTick!==this.last.tick||this.lastStep!==meta.tickSize||
++           meta.tickVersion-beforeTick!==copies)return this.reset('tick')
++        this.last.tick=meta.tickVersion
++      }
+       // A fully checked duplicate is not a new watermark. Never forward
+       // it to refresh the consumer or terminate an outstanding order.
+       if(repeats?.size===items.length)return
+@@ -153,6 +194,7 @@
+       this.out.push(b,'[]',at)
+     }
+     this.last={epoch,seq,tick:meta.tickVersion??0}
++    this.lastStep=meta.tickSize
+     this.buffer=null
+   }
+ }
+diff --git a/opt/zerbit-competition/public-feed.mjs b/opt/zerbit-competition/public-feed.mjs
+--- a/opt/zerbit-competition/public-feed.mjs
++++ b/opt/zerbit-competition/public-feed.mjs
+@@ -1,4 +1,5 @@
+ // One public BTC market feed. No trading state or keys pass through this socket.
++import {claimsFor} from './paired-evidence.mjs'
+ import net from 'node:net'
+ import fs from 'node:fs'
+ import {isTick} from './tick-rules.mjs'
+@@ -20,11 +21,43 @@
+  const primary=publishOne(path)
+  // Five opts in on a separate socket. Slow or disputed data here must never
+  // delay or disconnect existing single-stream subscribers.
+- const paired=publishOne(path+'.paired')
++ const paired=publishOne(path+'.paired',true)
+  return {...primary,paired,close(){paired.close();primary.close()}}
+ }
+-function publishOne(path){
++// Only the paired paper channel carries conflict notices. Keep a bounded
++// replay for reconnects to this publisher in the current market.
++function alerts(peers){
++ let recent=[],market,bytes=0
++ function dispute(meta,items,at){
++  const notice=claimsFor(meta,items,at)
++  if(!notice.claims.length)return
++  if(market!==meta.condition){market=meta.condition;recent=[];bytes=0}
++  for(let i=0;i<notice.claims.length;i++){
++   const part={...notice,claims:notice.claims.slice(i,i+1)}
++   let line=JSON.stringify({event_type:'paired_dispute',...part})+'\n'
++   if(Buffer.byteLength(line)>65536){
++    part.claims=[part.claims[0].slice(0,5)]
++    line=JSON.stringify({event_type:'paired_dispute',...part})+'\n'
++   }
++   const n=Buffer.byteLength(line)
++   if(recent.at(-1)?.line===line)continue
++   recent.push({line,n,part})
++   bytes+=n
++   while(bytes>131072)bytes-=recent.shift().n
++   for(const s of peers)if(s.started&&!s.destroyed){
++    s.flushDispute=true
++    s.write(line)
++   }
++  }
++ }
++ function replay(condition){
++  if(condition===market&&recent.length)return recent.map(x=>x.part)
++ }
++ return {dispute,replay}
++}
++function publishOne(path,isPaired=false){
+  const peers=new Set()
++ const notices=isPaired?alerts(peers):null
+  const server=net.createServer(s=>{
+   if(peers.size>=12){s.destroy();return}
+   peers.add(s)
+@@ -39,8 +72,15 @@
+    if(group){fs.chownSync(path,process.getuid(),Number(group.split(':')[2]));fs.chmodSync(path,0o660)}
+   }catch(e){console.warn('feed relay permissions',e.code)}
+  })
+- function reset(){for(const s of peers)s.destroy();peers.clear()}
+- return {reset,close(){reset();server.close()},count:()=>peers.size,
++ function reset(){
++  for(const s of peers){
++   // A local socket destroy can drop an unwritten notification.
++   if(s.flushDispute&&s.end&&!s.destroyed)s.end()
++   else s.destroy()
++  }
++  peers.clear()
++ }
++ return {reset,dispute:notices?.dispute,close(){reset();server.close()},count:()=>peers.size,
+   tick(meta,asset_id){
+    if(!meta.tickAt||!isTick(meta.tickSize))return
+    const line=JSON.stringify({event_type:'tick_size_change',market:meta.condition,asset_id,
+@@ -68,6 +108,7 @@
+     const tick=book.meta.tickVersion>0&&isTick(book.meta.tickSize)?String(book.meta.tickSize):undefined
+     snapshot??=JSON.stringify(book.books.map((b,i)=>({
+      event_type:'book',lane:book.lane,market:book.meta.condition,asset_id:book.meta.tokens[i],
++     pairedAlerts:i===0?notices?.replay(book.meta.condition):undefined,
+      timestamp:String(b.t),tick_size:tick,...book.cursors[i],bids:levels(b.BUY),asks:levels(b.SELL)
+     })))+'\n'
+     s.write(snapshot);s.started=true
+diff --git a/shadow-report.py b/shadow-report.py
+new file mode 100644
+--- /dev/null
++++ b/shadow-report.py
+@@ -0,0 +1,41 @@
++"""Read a local paper SQLite file in read-only mode. No account adjustments."""
++import argparse, csv, json, sqlite3, sys
++from pathlib import Path
++from contextlib import closing
++from collections import Counter
++from decimal import Decimal
++
++def summarize(rows):
++    counts, held = Counter(), Counter()
++    for model, hold, detail in rows:
++        try:
++            d = json.loads(detail)['tr']['lateBook']['shadow']
++            cases = d['cases'] if d['version'] == 1 and d['shadowOnly'] is True else []
++            by_ms = {x['ms']: x for x in cases}
++            if len(by_ms) != len(cases):
++                by_ms = {}
++        except (ValueError, KeyError, TypeError):
++            by_ms = {}
++        for ms in (0, 1, 2, 6):
++            case = by_ms.get(ms, {})
++            for method in ('strict', 'verdict'):
++                outcome = case.get(method, 'unavailable')
++                if outcome not in ('open', 'miss', 'unknown'):
++                    outcome = 'unavailable'
++                key = (model, ms, 'economic' if method == 'verdict' else method, outcome)
++                counts[key] += 1
++                held[key] += Decimal(str(hold))
++    return [(*k, counts[k], str(held[k])) for k in sorted(counts)]
++
++def export(rows, stream):
++    w = csv.writer(stream, lineterminator='\n')
++    w.writerow(['model','band_ms','method','shadow_only','orders','actual_held_usd'])
++    w.writerows(summarize(rows))
++
++if __name__ == '__main__':
++    parser = argparse.ArgumentParser(description=__doc__)
++    parser.add_argument('file', type=Path)
++    args = parser.parse_args()
++    with closing(sqlite3.connect(args.file.resolve().as_uri()+'?mode=ro', uri=True)) as db:
++        db.execute('PRAGMA query_only=ON')
++        export(db.execute("SELECT model,hold,detail FROM trades WHERE state='unknown' AND reason='late_book'"), sys.stdout)

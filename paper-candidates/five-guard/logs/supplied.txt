@@ -1,0 +1,34 @@
+baseline
+five-ledger-direct.mjs
+off_tick         [Object: null prototype] { state: 'unknown', hold: 21.0001 } available 4092.9999
+cap_or_depth     [Object: null prototype] { state: 'unknown', hold: 21.0001 } available 4092.9999
+depth_consumed   [Object: null prototype] { state: 'unknown', hold: 21.0001 } available 4092.9999
+something_new    [Object: null prototype] { state: 'unknown', hold: 21.0001 } available 4092.9999
+five-offtick-e2e.mjs
+A valid book, snapshot proof                 limit 0.945 -> unknown/unverified_book held 21.0001 available 4092.9999 | orders now 1 (cooldown)
+    after 2 restarts: [{"state":"unknown","hold":21.0001}] available 4092.9999
+B valid book, sequential delta proof         limit 0.945 -> miss/off_tick held 0 available 4114.0000 | orders now 2 second sending held 21.0001
+    after 2 restarts: [{"state":"miss","hold":0},{"state":"unknown","hold":21.0001}] available 4092.9999
+C book also off new grid (ask .905), snapshot limit 0.945 -> unknown/off_tick held 21.0001 available 4092.9999 | orders now 1 (cooldown)
+    after 2 restarts: [{"state":"unknown","hold":21.0001}] available 4092.9999
+D same book, limit valid on both grids       limit 0.94 -> unknown/off_tick_book held 21.0001 available 4092.9999 | orders now 1 (cooldown)
+    after 2 restarts: [{"state":"unknown","hold":21.0001}] available 4092.9999
+E sequence gap                               limit 0.945 -> unknown/ambiguous_frame held 21.0001 available 4092.9999 | orders now 1 (ambiguous_frame)
+    after 2 restarts: [{"state":"unknown","hold":21.0001}] available 4092.9999
+candidate
+five-ledger-direct.mjs
+off_tick         [Object: null prototype] { state: 'unknown', hold: 21.0001 } available 4092.9999
+cap_or_depth     [Object: null prototype] { state: 'unknown', hold: 21.0001 } available 4092.9999
+depth_consumed   [Object: null prototype] { state: 'unknown', hold: 21.0001 } available 4092.9999
+something_new    [Object: null prototype] { state: 'unknown', hold: 21.0001 } available 4092.9999
+five-offtick-e2e.mjs
+A valid book, snapshot proof                 limit 0.945 -> unknown/unverified_book held 21.0001 available 4092.9999 | orders now 1 (cooldown)
+    after 2 restarts: [{"state":"unknown","hold":21.0001}] available 4092.9999
+B valid book, sequential delta proof         limit 0.945 -> miss/off_tick held 0 available 4114.0000 | orders now 2 second sending held 21.0001
+    after 2 restarts: [{"state":"miss","hold":0},{"state":"unknown","hold":21.0001}] available 4092.9999
+C book also off new grid (ask .905), snapshot limit 0.945 -> unknown/off_tick held 21.0001 available 4092.9999 | orders now 1 (cooldown)
+    after 2 restarts: [{"state":"unknown","hold":21.0001}] available 4092.9999
+D same book, limit valid on both grids       limit 0.94 -> unknown/off_tick_book held 21.0001 available 4092.9999 | orders now 1 (cooldown)
+    after 2 restarts: [{"state":"unknown","hold":21.0001}] available 4092.9999
+E sequence gap                               limit 0.945 -> unknown/ambiguous_frame held 21.0001 available 4092.9999 | orders now 1 (ambiguous_frame)
+    after 2 restarts: [{"state":"unknown","hold":21.0001}] available 4092.9999

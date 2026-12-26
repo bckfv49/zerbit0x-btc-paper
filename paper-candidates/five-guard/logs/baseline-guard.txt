@@ -1,0 +1,80 @@
+FAIL P0 floor 2 three
+PASS P0 floor 2 three-split
+FAIL P0 floor 2 snap
+FAIL P0 floor 2 oneLane
+PASS P0 floor 2 three-newer
+PASS P0 floor 2 three-split-newer
+FAIL P0 tick 2 primary-lift
+FAIL P0 tick 2 primary-lift-swap
+PASS P0 tick 2 same-lift
+PASS P0 tick 2 coarse-lift
+FAIL P1 duplicate 2 same-step
+FAIL P1 duplicate 2 same-step-onlyUp
+FAIL P1 duplicate 2 same-step-primary
+PASS P1 duplicate 2 conflict-step
+PASS P1 duplicate 2 step-change
+FAIL P1 time 2 early-one
+FAIL P1 time 2 staggered
+PASS P1 time 2 early-fresh
+PASS P1 time 2 warm-one
+FAIL P0 floor 3 three
+PASS P0 floor 3 three-split
+FAIL P0 floor 3 snap
+FAIL P0 floor 3 oneLane
+PASS P0 floor 3 three-newer
+PASS P0 floor 3 three-split-newer
+FAIL P0 tick 3 primary-lift
+FAIL P0 tick 3 primary-lift-swap
+PASS P0 tick 3 same-lift
+PASS P0 tick 3 coarse-lift
+FAIL P1 duplicate 3 same-step
+FAIL P1 duplicate 3 same-step-onlyUp
+FAIL P1 duplicate 3 same-step-primary
+PASS P1 duplicate 3 conflict-step
+PASS P1 duplicate 3 step-change
+FAIL P1 time 3 early-one
+FAIL P1 time 3 staggered
+PASS P1 time 3 early-fresh
+PASS P1 time 3 warm-one
+FAIL P1 repeats series-step
+FAIL P1 repeats series-step-onlyUp
+PASS P1 evidence packed
+FAIL P1 evidence split
+FAIL P1 evidence split-tiny
+FAIL P1 evidence split-thick
+FAIL P1 evidence split-plus
+PASS P1 evidence early
+FAIL P1 evidence latest-split
+PASS P1 crash packed
+FAIL P1 crash split
+FAIL P1 crash split-tiny
+FAIL P1 crash split-thick
+PASS P1 crash sent
+PASS P1 crash pre-tick
+PASS control 174-1-100
+PASS control 174-1-80
+PASS control 174-1-20
+FAIL shadow 174-2-100
+FAIL shadow 174-2-80
+FAIL shadow 174-2-20
+PASS control 175-0-100
+PASS control 175-0-80
+PASS control 175-0-20
+FAIL shadow 175-1-100
+FAIL shadow 175-1-80
+FAIL shadow 175-1-20
+PASS control 176-0-100
+PASS control 176-0-80
+PASS control 176-0-20
+FAIL shadow 174-24-100
+FAIL shadow 174-24-80
+FAIL shadow 174-24-20
+PASS control 174-1-43.95
+PASS control 174-1-43.96
+FAIL shadow 174-2-43.95
+FAIL shadow 174-2-43.96
+FAIL shadow 173-3-20-restore
+PASS control 173-0-20-restore
+FAIL shadow 174-36-80-pack
+FAIL shadow 174-36-20-pack
+RUNS 79 FAIL 44

@@ -1,0 +1,80 @@
+name,baseline_check,candidate_check,baseline_outcome,candidate_outcome
+P0 floor 2 three,FAIL,PASS,open,none
+P0 floor 2 three-split,PASS,PASS,none,none
+P0 floor 2 snap,FAIL,PASS,open,none
+P0 floor 2 oneLane,FAIL,PASS,open,none
+P0 floor 2 three-newer,PASS,PASS,open,open
+P0 floor 2 three-split-newer,PASS,PASS,open,open
+P0 tick 2 primary-lift,FAIL,PASS,open,none
+P0 tick 2 primary-lift-swap,FAIL,PASS,miss cap_or_depth,none
+P0 tick 2 same-lift,PASS,PASS,open,open
+P0 tick 2 coarse-lift,PASS,PASS,miss cap_or_depth,miss cap_or_depth
+P1 duplicate 2 same-step,FAIL,PASS,unknown book_reconnect,open
+P1 duplicate 2 same-step-onlyUp,FAIL,PASS,unknown book_reconnect,open
+P1 duplicate 2 same-step-primary,FAIL,PASS,unknown book_reconnect,open
+P1 duplicate 2 conflict-step,PASS,PASS,unknown book_reconnect,unknown book_reconnect
+P1 duplicate 2 step-change,PASS,PASS,unknown book_reconnect,unknown book_reconnect
+P1 time 2 early-one,FAIL,PASS,open,none
+P1 time 2 staggered,FAIL,PASS,open,none
+P1 time 2 early-fresh,PASS,PASS,open,open
+P1 time 2 warm-one,PASS,PASS,none,none
+P0 floor 3 three,FAIL,PASS,open,none
+P0 floor 3 three-split,PASS,PASS,none,none
+P0 floor 3 snap,FAIL,PASS,open,none
+P0 floor 3 oneLane,FAIL,PASS,open,none
+P0 floor 3 three-newer,PASS,PASS,open,open
+P0 floor 3 three-split-newer,PASS,PASS,open,open
+P0 tick 3 primary-lift,FAIL,PASS,open,none
+P0 tick 3 primary-lift-swap,FAIL,PASS,miss cap_or_depth,none
+P0 tick 3 same-lift,PASS,PASS,open,open
+P0 tick 3 coarse-lift,PASS,PASS,miss cap_or_depth,miss cap_or_depth
+P1 duplicate 3 same-step,FAIL,PASS,unknown book_reconnect,open
+P1 duplicate 3 same-step-onlyUp,FAIL,PASS,unknown book_reconnect,open
+P1 duplicate 3 same-step-primary,FAIL,PASS,unknown book_reconnect,open
+P1 duplicate 3 conflict-step,PASS,PASS,unknown book_reconnect,unknown book_reconnect
+P1 duplicate 3 step-change,PASS,PASS,unknown book_reconnect,unknown book_reconnect
+P1 time 3 early-one,FAIL,PASS,open,none
+P1 time 3 staggered,FAIL,PASS,open,none
+P1 time 3 early-fresh,PASS,PASS,open,open
+P1 time 3 warm-one,PASS,PASS,none,none
+P1 repeats series-step,FAIL,PASS,delivered 41 book_reconnect 39,delivered 153 book_reconnect 0
+P1 repeats series-step-onlyUp,FAIL,PASS,delivered 41 book_reconnect 39,delivered 153 book_reconnect 0
+P1 evidence packed,PASS,PASS,unknown book_reconnect,unknown book_reconnect
+P1 evidence split,FAIL,PASS,miss cap_or_depth + open,unknown evidence_conflict
+P1 evidence split-tiny,FAIL,PASS,miss depth_consumed + open,unknown evidence_conflict
+P1 evidence split-thick,FAIL,PASS,open,unknown evidence_conflict
+P1 evidence split-plus,FAIL,PASS,miss cap_or_depth + open,unknown evidence_conflict
+P1 evidence early,PASS,PASS,unknown book_reconnect,unknown book_reconnect
+P1 evidence latest-split,FAIL,PASS,miss cap_or_depth + open,unknown evidence_conflict
+P1 crash packed,PASS,PASS,unknown / unknown / unknown,unknown / unknown / unknown
+P1 crash split,FAIL,PASS,"miss / miss, open / miss, open",unknown / unknown / unknown
+P1 crash split-tiny,FAIL,PASS,"miss / miss, open / miss, open",unknown / unknown / unknown
+P1 crash split-thick,FAIL,PASS,open / open / open,unknown / unknown / unknown
+P1 crash sent,PASS,PASS,sending / unknown / unknown,sending / unknown / unknown
+P1 crash pre-tick,PASS,PASS,sending / unknown / unknown,sending / unknown / unknown
+control 174-1-100,PASS,PASS,open,open
+control 174-1-80,PASS,PASS,open,open
+control 174-1-20,PASS,PASS,miss cap_or_depth,miss cap_or_depth
+shadow 174-2-100,FAIL,PASS,unknown late_book,unknown late_book
+shadow 174-2-80,FAIL,PASS,unknown late_book,unknown late_book
+shadow 174-2-20,FAIL,PASS,unknown late_book,unknown late_book
+control 175-0-100,PASS,PASS,open,open
+control 175-0-80,PASS,PASS,open,open
+control 175-0-20,PASS,PASS,miss cap_or_depth,miss cap_or_depth
+shadow 175-1-100,FAIL,PASS,unknown late_book,unknown late_book
+shadow 175-1-80,FAIL,PASS,unknown late_book,unknown late_book
+shadow 175-1-20,FAIL,PASS,unknown late_book,unknown late_book
+control 176-0-100,PASS,PASS,open,open
+control 176-0-80,PASS,PASS,open,open
+control 176-0-20,PASS,PASS,open,open
+shadow 174-24-100,FAIL,PASS,unknown late_book,unknown late_book
+shadow 174-24-80,FAIL,PASS,unknown late_book,unknown late_book
+shadow 174-24-20,FAIL,PASS,unknown late_book,unknown late_book
+control 174-1-43.95,PASS,PASS,miss cap_or_depth,miss cap_or_depth
+control 174-1-43.96,PASS,PASS,open,open
+shadow 174-2-43.95,FAIL,PASS,unknown late_book,unknown late_book
+shadow 174-2-43.96,FAIL,PASS,unknown late_book,unknown late_book
+shadow 173-3-20-restore,FAIL,PASS,unknown late_book,unknown late_book
+control 173-0-20-restore,PASS,PASS,open,open
+shadow 174-36-80-pack,FAIL,PASS,unknown late_book,unknown late_book
+shadow 174-36-20-pack,FAIL,PASS,unknown late_book,unknown late_book

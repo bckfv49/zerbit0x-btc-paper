@@ -1,0 +1,616 @@
+PASS A1 control | one proof fills both independent accounts
+PASS A1 | loss of inbox write never turns pending cash into confirmed misses
+PASS A1 | no durable proof keeps the full risk unresolved
+PASS A1 | one public print, second maker write fails, retry is atomic and keeps partial risk
+PASS A1 | rollback on order 1 and replay exactly once after two restarts
+PASS A1 | rollback on order 2 and replay exactly once after two restarts
+PASS A2 Five | proof classification on book_reconnect
+PASS A2 Five | proof classification on cap_or_depth
+PASS A2 Five | proof classification on depth_consumed
+PASS A2 Five | proof classification on shutdown
+PASS A2 Five | proof classification on unverified_book
+PASS A2 Five | proof classification on watermark_timeout
+PASS A2 Five | restart does not free or duplicate an outstanding reservation
+PASS A2 Traders | blocked cannot free a submitted order
+PASS A2 Traders | failed write on fill, short and long restart, no automatic cancel
+PASS A2 Traders | partial daily fill keeps debit and reserve on unfilled remainder
+PASS A2 Traders | shutdown cannot free a submitted order
+PASS A2 Traders | socket cannot free a submitted order
+PASS A3 | mismatched identity must stop settlement even if a channel has a winner
+PASS A3 | recover from orders with missing channel metadata, restart offset -1000
+PASS A3 | recover from orders with missing channel metadata, restart offset -3000
+PASS A3 | recover from orders with missing channel metadata, restart offset 1000
+PASS A3 | same tokens for wrong delivery window do not justify a payout
+PASS A3 | unknown order on same market cannot conceal a confirmed loss
+PASS A4 Five identity | broken
+PASS A4 Five identity | date
+PASS A4 Five identity | identity
+PASS A4 Five identity | open
+PASS A4 Five identity | roles
+PASS A4 Five identity | status
+PASS A4 Five identity | swapped
+PASS A4 Five | bad payload leaves position open, valid retry pays only once
+PASS A4 Five | blank
+PASS A4 Five | booleans
+PASS A4 Five | direct ledger cannot pay fractional non-binary payouts
+PASS A4 Five | duplicate or wrong-identity response cannot pay an open trade
+PASS A4 Five | extra
+PASS A4 Five | incomplete
+PASS A4 Five | null
+PASS A4 Five | null list
+PASS A4 Five | two winners
+PASS A4 Gamma | no token evidence on a legacy position cannot be silently invented
+PASS A4 Gamma | optional second status can be absent, one definitive status is mandatory
+PASS A4 Traders CLOB | a token from a different condition, missing ID, or duplicate
+PASS A4 Traders CLOB | blank
+PASS A4 Traders CLOB | booleans
+PASS A4 Traders CLOB | null
+PASS A4 Traders CLOB | two winners
+PASS A4 Traders Gamma | blank
+PASS A4 Traders Gamma | booleans
+PASS A4 Traders Gamma | extra
+PASS A4 Traders Gamma | incomplete
+PASS A4 Traders Gamma | null
+PASS A4 Traders Gamma | null list
+PASS A4 Traders Gamma | two winners
+PASS A4 Traders WS | contradictory token lists and duplicate identities are not payouts
+PASS A4 Traders identity | broken
+PASS A4 Traders identity | date
+PASS A4 Traders identity | identity
+PASS A4 Traders identity | open
+PASS A4 Traders identity | roles
+PASS A4 Traders identity | status
+PASS A4 Traders identity | swapped
+PASS A4 Traders | recorded tokens survive restart, wrong identity cannot credit
+PASS A4 controls | full binary responses work in both directions
+PASS A5 backup sequence gap cancels pending S1 and keeps the ordinary channel independent
+PASS A5 conflict before S1 release / backup
+PASS A5 conflict before S1 release / batch
+PASS A5 conflict before S1 release / catchup
+PASS A5 conflict before S1 release / primary
+PASS A5 conflict before S1 release / third
+PASS A5 failed paired listener does not disable ordinary snapshots
+PASS A5 inconsistent initial snapshot stays unavailable / deep
+PASS A5 inconsistent initial snapshot stays unavailable / epoch
+PASS A5 insufficient confirmed volume stays a miss
+PASS A5 lagging peer with matching path preserves the original pre-target depth
+PASS A5 matching depth and sequenced watermark allow a single purchase
+PASS A5 paired Five client cannot fall back to a lone feed / missing
+PASS A5 paired Five client cannot fall back to a lone feed / offline
+PASS A5 paired Five client cannot fall back to a lone feed / unconfirmed
+PASS A5 post-proof disagreement records the last published cursor without rewriting history
+PASS A5 same-number replacement invalidates pending S1 and leaves audit evidence
+PASS A5 unconfirmed update cannot act as a proof of execution
+PASS A6 Traders Channel | end-to-end status request at -120 ms with two known TWAP values
+PASS A6 Traders Channel | end-to-end status request at 1 ms with two known TWAP values
+PASS A6 control | freshly confirmed post-close status tracked and cleared on rollover
+PASS A6 control | regular Sharky purchase remains the same
+PASS A6 | bypass gate with missing, future, stale or pre-close proof never yields a main or diagnostic purchase
+PASS A6 | conflicting frame seconds cannot route a close signal into the main book
+PASS A6 | post-close cache Age "" is not proof
+PASS A6 | post-close cache Age "-1" is not proof
+PASS A6 | post-close cache Age "2" is not proof
+PASS A6 | post-close cache Age "broken" is not proof
+PASS A6 | post-close cache Age null is not proof
+PASS A6 | post-close signal separate from account, without changing pre-close strategy
+PASS A6 | request started at -120 ms cannot authorize post-close
+PASS A6 | request started at 0 ms cannot authorize post-close
+PASS AB capital | disputed remainder excludes paid quantity across settlement
+PASS AB proof | genuine off_tick after paired delta is a proven miss
+PASS AB proof | only the limit differs, both values off new tick
+PASS AB proof | saved pair age 500
+PASS AB proof | saved pair age 501
+PASS B AB | full depth rejection and accepted signal trace, including observed time
+PASS B Five | log rejection before decision, submitted signal and priced event
+PASS B Gravia | anchor invisible until the line is applied locally
+PASS B Sharky | explicit reason acceptance
+PASS B Sharky | explicit reason close_twap
+PASS B Sharky | explicit reason day_edge
+PASS B Sharky | explicit reason deadline
+PASS B Sharky | explicit reason distance
+PASS B Sharky | explicit reason edge
+PASS B Sharky | explicit reason price_band
+PASS B Sharky | explicit reason probability
+PASS B Sharky | explicit reason spent
+PASS B Sharky | explicit reason thin
+PASS B Sharky | explicit reason window
+PASS B Sharky | three accepted branches keep price and size, close is a diagnostic proposal
+PASS B feeds | both lanes, parse failure, raw bytes and local/wire times survive readback
+PASS B pulse-ab | TWAP cannot be used before this consumer applies the line
+PASS B pulse-five | TWAP cannot be used before this consumer applies the line
+PASS B pulse-traders | TWAP cannot be used before this consumer applies the line
+PASS B tape | read back REST, WS, repeated finals and TWAP timing in all four services
+PASS B | paper-only entry point drains recorder, publishes final status, has no dependency on network
+PASS B | recorder reads committed lifecycle, market, risk, acceptance, rejection and feed gap traces
+PASS B+C integration | pulse-ab actual offline launch, late, shutdown and readback
+PASS B+C integration | pulse-ab actual offline launch, ordinary, shutdown and readback
+PASS B+C integration | pulse-ab actual offline launch, slow, shutdown and readback
+PASS B+C integration | pulse-ab actual offline launch, step, shutdown and readback
+PASS B+C integration | pulse-five actual offline launch, late, shutdown and readback
+PASS B+C integration | pulse-five actual offline launch, ordinary, shutdown and readback
+PASS B+C integration | pulse-five actual offline launch, slow, shutdown and readback
+PASS B+C integration | pulse-five actual offline launch, step, shutdown and readback
+PASS B+C4 AB | V3 admission receives reduced book, recording carries model and reason
+PASS B1 opt-in, no serialization or files when disabled, process-wide run identifier when enabled
+PASS B2 immutable same-ms events, rx may be earlier across lanes, unique segments and restart
+PASS B3 full queue, oversize, invalid timestamps, serialization and secret fields are counted and visible on disk
+PASS B4 low space or unusable destination aborts recording, fresh process can recover
+PASS B5 readback rejects crash tails, wrong sequence, incomplete finalization and corrupt gzip
+PASS B6 collision with an existing run is an error, and preserves every prior file
+PASS B7 queue resumes after asynchronous fsync with a visible gap and independent stream IDs
+PASS B8 invalid top-level JSON conversion never makes a supposedly complete run unreadable
+PASS B9 startup reserves a run before feed events, no false completion marker while active
+PASS C1 Gravia | independent REST warmup then final WS close
+PASS C1 pulse-ab | REST first, final WS replaces it once, later REST cannot roll it back
+PASS C1 pulse-ab | WS wins an in-flight REST race, duplicate final cannot renew freshness or signal twice
+PASS C1 pulse-five | REST first, final WS replaces it once, later REST cannot roll it back
+PASS C1 pulse-five | WS wins an in-flight REST race, duplicate final cannot renew freshness or signal twice
+PASS C1 pulse-traders | REST first, final WS replaces it once, later REST cannot roll it back
+PASS C1 pulse-traders | WS wins an in-flight REST race, duplicate final cannot renew freshness or signal twice
+PASS C2 AB | a new candle version in one millisecond invalidates Channel.frame
+PASS C2 AB | changed official anchor invalidates cached frame
+PASS C2 pulse-ab | each accepted input changes version, duplicate or invalid input does not
+PASS C2 pulse-ab | late correction of an older second invalidates rolling volatility and changes only the next frame
+PASS C2 pulse-ab | trimming one required second evicts cached threshold without advancing newest
+PASS C2 pulse-five | each accepted input changes version, duplicate or invalid input does not
+PASS C2 pulse-five | late correction of an older second invalidates rolling volatility and changes only the next frame
+PASS C2 pulse-five | trimming one required second evicts cached threshold without advancing newest
+PASS C2 pulse-traders | each accepted input changes version, duplicate or invalid input does not
+PASS C2 pulse-traders | late correction of an older second invalidates rolling volatility and changes only the next frame
+PASS C2 pulse-traders | trimming one required second evicts cached threshold without advancing newest
+PASS C3 AB/Five | 175 at target
+PASS C3 AB/Five | 175 before target
+PASS C3 AB/Five | 175 late delivery
+PASS C3 AB/Five | 750 at target
+PASS C3 AB/Five | 750 before target
+PASS C3 AB/Five | 750 late delivery
+PASS C3 Channel | missed proof expires on time even while only one side is synced
+PASS C3 Channel | pre-close signal unconfirmed at the end cannot be rewritten as a miss
+PASS C3 Channel | proof releases before a later packet in the same WS frame
+PASS C3 control | unchanged Sharky 10 shares, 175 ms, 5% rate, correct payout
+PASS C3 | better ask after target is only proof, first proof wins even if loop runs later
+PASS C3 | exact target book, later deeper proof cannot change partial quantity or fee
+PASS C3 | exact time bounds and watermark cannot be backdated
+PASS C3 | lack of proof keeps the reservation, duplicate
+PASS C3 | lack of proof keeps the reservation, late_book
+PASS C3 | lack of proof keeps the reservation, missing
+PASS C3 | lack of proof keeps the reservation, watermark_late
+PASS C3 | late confirmation cannot move a guard cancellation before the actual placement
+PASS C3 | no taker execution from the signal or from a print without a sequenced update
+PASS C3 | proof inside existing +180 ms limit remains timely despite next evaluation after limit
+PASS C3 | reception clock rollback cannot turn a late event into an on-time fill
+PASS C3 | replacement without intervening delta cannot confirm a continuous price
+PASS C3 | same cursor with changed depth cannot confirm a continuous price
+PASS C4 Five | 30 shown shares cannot cover 20 dollars at 91 cents with 50 percent depth
+PASS C4 Five | consumed depth deducted before submit even after shrink
+PASS C4 Five | skip when the displayed top has been completely used by this model
+PASS C4 | a float spelling of the same exchange price cannot reset debit
+PASS C4 | admission and execution use the same available size, model, side and window
+PASS C4 | buy below one dollar at signal cannot be made valid by a later deep book
+PASS C4 | complement bid shares carry the same deduction through a size decrease
+PASS C4 | shrinking a level does not refill consumed shares
+PASS C4 | shrinking a level does not restore spent depth on execution
+PASS C4 | taker entry uses the already consumed half-book and preserves the raw feed
+PASS C5 AB | a persisted proof with invalid step cannot create a fill
+PASS C5 AB | off-step placed limit denied before posting
+PASS C5 AB/Five | book level invalid on execution
+PASS C5 AB/Five | cap invalid on execution
+PASS C5 AB/Five | new step invalid on execution
+PASS C5 Five | off-grid limit rejected before reservation
+PASS C5 | a future tick cannot authorize a quote or a later fill
+PASS C5 | bad grids, zero and nonfinite values are blocked without rounding
+PASS C5 | no part of a taker batch executes when the second price violates tick size
+PASS C5 | off-grid quote cannot be rounded into a day maker order
+PASS C5 | raw BUY print cannot become valid by complementary rounding
+PASS C6 Channel | a fresh delta after prolonged silence cannot restore a partial daily queue
+PASS C6 | daily maker loses queue on delta_gap, no inferred fill and no released reserve
+PASS C6 | daily maker loses queue on epoch, no inferred fill and no released reserve
+PASS C6 | daily maker loses queue on same_seq_conflict, no inferred fill and no released reserve
+PASS C6 | daily maker loses queue on seq_jump, no inferred fill and no released reserve
+PASS C6 | daily maker loses queue on stale, no inferred fill and no released reserve
+PASS C6 | daily maker loses queue on time_regression, no inferred fill and no released reserve
+PASS C6 | daily maker loses queue on unsequenced, no inferred fill and no released reserve
+PASS C6 | daily queue uses mirrored depth at target and strictly later prints, preserving partial risk
+PASS C6 | no maker credit on disagreeing mirrored queue
+PASS Capital | zero denominator stays undetermined
+PASS Dashboard | per-account alarm, zero and older snapshots
+PASS Five adaptive | bare cap_or_depth
+PASS Five adaptive | bare depth_consumed
+PASS Five capital | excludes sending, no automatic release, no account mixing
+PASS Five decide | A snapshot only
+PASS Five decide | B sequential delta
+PASS Five decide | C snapshot bad ask
+PASS Five decide | D aligned limit bad ask
+PASS Five decide | E gap
+PASS Five decide | F delta bad ask
+PASS Five decide | G opposite BUY invalid
+PASS Five decide | H opposite SELL invalid
+PASS Five decide | I step received target minus 1
+PASS Five decide | J step received target plus 1
+PASS Five decide | K step received exactly at target
+PASS Five decide | adaptive off-grid book
+PASS Five decide | adaptive verified delta
+PASS Five decide | fav off-grid book
+PASS Five decide | fav verified delta
+PASS Five fav | bare cap_or_depth
+PASS Five fav | bare depth_consumed
+PASS Five follower | ambiguous first snapshot rejected before book map
+PASS Five late | bare cap_or_depth
+PASS Five late | bare depth_consumed
+PASS Five proof | contradictory depth cannot release even when cap is off tick
+PASS Five proof | direct complete reason without any evidence
+PASS Five proof | genuine off_tick after paired delta is a proven miss
+PASS Five proof | invalid epoch cannot unlock cash
+PASS Five proof | invalid future cannot unlock cash
+PASS Five proof | invalid late cannot unlock cash
+PASS Five proof | invalid levels cannot unlock cash
+PASS Five proof | invalid market cannot unlock cash
+PASS Five proof | invalid missing cannot unlock cash
+PASS Five proof | invalid pair cannot unlock cash
+PASS Five proof | invalid seq cannot unlock cash
+PASS Five proof | invalid sparse cannot unlock cash
+PASS Five proof | invalid step cannot unlock cash
+PASS Five proof | no placedStep cannot authorize a fresh release
+PASS Five proof | only the limit differs, both values off new tick
+PASS Five proof | reason from cancellation is not a price rejection
+PASS Five proof | replayed epoch or sequence cannot pass by shape alone
+PASS Five proof | saved pair age 500
+PASS Five proof | saved pair age 501
+PASS Five proof | tick change followed by same-seq snapshot then disconnect
+PASS Five proof | tick change followed by same-seq snapshot then price_change
+PASS Five | contradictory fill plus cap_or_depth
+PASS Five | contradictory fill plus depth_consumed
+PASS Five | incomplete frozen ask ladder cannot certify rejection
+PASS Five | later contradictory update past first watermark
+PASS Follower | a conflicting later row cannot certify the earlier watermark 20
+PASS Follower | a conflicting later row cannot certify the earlier watermark 2e-8
+PASS Follower | conflict after a valid seq in one frame 20
+PASS Follower | conflict after a valid seq in one frame 2e-8
+PASS Follower | genuine proof and persisted rejection 20
+PASS Follower | genuine proof and persisted rejection 2e-8
+PASS Initial pair | identical numeric repeats preserve depth
+PASS Initial pair | inconsistent across false
+PASS Initial pair | inconsistent across true
+PASS Initial pair | inconsistent price false
+PASS Initial pair | inconsistent price true
+PASS Initial pair | inconsistent snapshot false
+PASS Initial pair | inconsistent snapshot true
+PASS Initial pair | missing sequence closes the path without throwing
+PASS Initial paired publication | contaminated snapshot false
+PASS Initial paired publication | contaminated snapshot true
+PASS Mirror clean | cap_or_depth after fill
+PASS Mirror clean | cap_or_depth after source
+PASS Mirror clean | depth_consumed after fill
+PASS Mirror clean | depth_consumed after source
+PASS Mirror clean | unproven off_tick cannot release source reservation
+PASS Mirror minute | cap_or_depth after fill
+PASS Mirror minute | cap_or_depth after source
+PASS Mirror minute | depth_consumed after fill
+PASS Mirror minute | depth_consumed after source
+PASS Mirror minute | unproven off_tick cannot release source reservation
+PASS Old intent | no placedStep 20
+PASS Old intent | no placedStep 2e-8
+PASS P0 AB | an API flag cannot release an unrecognised reason
+PASS P0 AB | cap rejection requires both sides and cursor: conflicting receipt
+PASS P0 AB | cap rejection requires both sides and cursor: empty epoch
+PASS P0 AB | cap rejection requires both sides and cursor: late receipt on opposite side
+PASS P0 AB | cap rejection requires both sides and cursor: malformed depth
+PASS P0 AB | cap rejection requires both sides and cursor: missing second timestamp
+PASS P0 AB | cap rejection requires both sides and cursor: missing sequence
+PASS P0 AB | cap rejection requires both sides and cursor: observed beyond market
+PASS P0 AB | confirmed maker cannot release after an unusable matching print
+PASS P0 AB | fully proven 50 shares do not hold a residual
+PASS P0 AB | guard returning off_tick cannot certify invalid price
+PASS P0 AB | interrupted startup ages from detection without resetting on second restart
+PASS P0 AB | invalid cancellation evidence
+PASS P0 AB | lack of continuous observation beats timer expiry
+PASS P0 AB | late live cancellation is not retroactive
+PASS P0 AB | legacy expired proof keeps former behaviour
+PASS P0 AB | maker cannot regain continuity on first fresh frame after long silence
+PASS P0 AB | market identity changes before the confirming delta
+PASS P0 AB | new match failure must not default to a known miss
+PASS P0 AB | no proof persisted on crash, full risk survives startup
+PASS P0 AB | one proven debit on the same cursor blocks a second taker, never a free maker remainder
+PASS P0 AB | order with a partial fill but unknown queue holds only its unfilled exposure
+PASS P0 AB | partial maker then epoch_reset keeps remaining 47 through settlement and reboot
+PASS P0 AB | partial maker then off_tick keeps remaining 47 through settlement and reboot
+PASS P0 AB | partial maker then quarantine keeps remaining 47 through settlement and reboot
+PASS P0 AB | partial maker then rotation keeps remaining 47 through settlement and reboot
+PASS P0 AB | partial maker then ws keeps remaining 47 through settlement and reboot
+PASS P0 AB | plain interruption is not evidence: adverse
+PASS P0 AB | plain interruption is not evidence: cap_or_depth
+PASS P0 AB | plain interruption is not evidence: depth_consumed
+PASS P0 AB | plain interruption is not evidence: disconnect
+PASS P0 AB | plain interruption is not evidence: feed
+PASS P0 AB | plain interruption is not evidence: miss
+PASS P0 AB | plain interruption is not evidence: not_accepting
+PASS P0 AB | plain interruption is not evidence: novel_reason
+PASS P0 AB | plain interruption is not evidence: off_tick
+PASS P0 AB | plain interruption is not evidence: post_only
+PASS P0 AB | plain interruption is not evidence: probability
+PASS P0 AB | plain interruption is not evidence: resolved
+PASS P0 AB | plain interruption is not evidence: rotation
+PASS P0 AB | plain interruption is not evidence: shutdown
+PASS P0 AB | plain interruption is not evidence: step
+PASS P0 AB | plain interruption is not evidence: taken
+PASS P0 AB | plain interruption is not evidence: tick
+PASS P0 AB | plain interruption is not evidence: ws
+PASS P0 AB | possible maker print arrived before the target queue was proved
+PASS P0 AB | post-only crosses a proven ask
+PASS P0 AB | proven duplicate taker depth is a refusal with one actual debit
+PASS P0 AB | real SIGTERM close path, no proof, reopen SQLite twice
+PASS P0 AB | recorded adverse effective by target plus valid proof
+PASS P0 AB | recorded adverse plus no proof on shutdown
+PASS P0 AB | recorded feed effective by target plus valid proof
+PASS P0 AB | recorded feed plus no proof on shutdown
+PASS P0 AB | recorded probability effective by target plus valid proof
+PASS P0 AB | recorded probability plus no proof on shutdown
+PASS P0 AB | replay of an empty legacy queue proof is not reclassified
+PASS P0 AB | reporting reasons survive outcome and another restart, no repeat debit
+PASS P0 AB | restart replays durable expired proof after failed order update
+PASS P0 AB | risk cancellation at exactly the target is unresolved
+PASS P0 AB | sub-centishare remainder cannot be called a full fill
+PASS P0 AB | target inside window, sequenced proof after close
+PASS P0 AB | true off-grid cap on a verified target grid rejects
+PASS P0 AB | ttl of confirmed maker
+PASS P0 AB | uninterrupted price-cap refusal has no residual risk
+PASS P0 AB | unsupported step cannot prove rejection
+PASS P0 AB | verified taker accounted once
+PASS P0 Five | separate unknowns by model, reason, held and detection age without stale cache
+PASS P0 Traders | Store.finish cannot cancel a live maker on outcome or rotation
+PASS P0 Traders | Store.release cannot cancel a live maker on outcome or rotation
+PASS P0 Traders | WEX emergency stop does not release an unresolved partial maker
+PASS P0 Traders | a bare cancel adverse is not execution evidence
+PASS P0 Traders | a bare cancel expired is not execution evidence
+PASS P0 Traders | a bare cancel future_reason is not execution evidence
+PASS P0 Traders | a bare cancel off_tick is not execution evidence
+PASS P0 Traders | a bare cancel off_tick_book is not execution evidence
+PASS P0 Traders | a bare cancel post_cross is not execution evidence
+PASS P0 Traders | a bare cancel settled is not execution evidence
+PASS P0 Traders | a bare cancel thin is not execution evidence
+PASS P0 Traders | a bare cancel unfilled is not execution evidence
+PASS P0 Traders | active maker past TTL, delayed potentially matching print = false
+PASS P0 Traders | active maker past TTL, delayed potentially matching print = true
+PASS P0 Traders | actual tick change on the wire before the target
+PASS P0 Traders | adverse effective before due with valid arrival proof
+PASS P0 Traders | adverse request before due alone cannot free exposure
+PASS P0 Traders | an unknown guard reason cannot release a proven passive order
+PASS P0 Traders | before due, end cannot free a submitted taker even across restarts
+PASS P0 Traders | before due, market_reset cannot free a submitted taker even across restarts
+PASS P0 Traders | before due, other_reason cannot free a submitted taker even across restarts
+PASS P0 Traders | before due, rotation cannot free a submitted taker even across restarts
+PASS P0 Traders | before due, shutdown cannot free a submitted taker even across restarts
+PASS P0 Traders | before due, socket cannot free a submitted taker even across restarts
+PASS P0 Traders | before due, step cannot free a submitted taker even across restarts
+PASS P0 Traders | before due, tick cannot free a submitted taker even across restarts
+PASS P0 Traders | blocked maker print leaves a WEX queue unverified
+PASS P0 Traders | cancellation exactly on due is not a proven rejection
+PASS P0 Traders | confirmed partial taker keeps the paid amount and returns only remainder
+PASS P0 Traders | confirmed post-only crossing releases
+PASS P0 Traders | count cash and sell exposure separately, old undated rows never get fake ages
+PASS P0 Traders | guard cannot release a live order without an update through the cancellation time
+PASS P0 Traders | invalid maker print leaves a WEX queue unverified
+PASS P0 Traders | live partial maker keeps residual through arbitrary
+PASS P0 Traders | live partial maker keeps residual through end
+PASS P0 Traders | live partial maker keeps residual through off_tick
+PASS P0 Traders | live partial maker keeps residual through rotation
+PASS P0 Traders | live partial maker keeps residual through shutdown
+PASS P0 Traders | live partial maker keeps residual through socket
+PASS P0 Traders | live partial maker keeps residual through step
+PASS P0 Traders | live partial maker keeps residual through tick
+PASS P0 Traders | losing acceptance before arrival does not free a Sharky taker
+PASS P0 Traders | maker dust survives as unresolved risk without changing the order size threshold
+PASS P0 Traders | malformed second price cannot be counted as a proven miss
+PASS P0 Traders | post-boundary update never releases or settles unconfirmed order
+PASS P0 Traders | preproof maker print leaves a WEX queue unverified
+PASS P0 Traders | reported reason and interruption time survive two restarts
+PASS P0 Traders | restart with neither confirmation nor cancellation
+PASS P0 Traders | spot_gap effective before due with valid arrival proof
+PASS P0 Traders | spot_gap request before due alone cannot free exposure
+PASS P0 Traders | step mismatch during activate before proof
+PASS P0 Traders | timer alone cannot release stale queue at maker expiry
+PASS P0 Traders | valid half-book proving thin releases exactly once
+PASS Paired publication | same seq with changed price
+PASS Quarantine | ignored older snapshots cannot certify recovery
+PASS Quarantine | stale snapshot after new delta inside recovery packet
+PASS Recheck 20 | duplicate
+PASS Recheck 20 | empty
+PASS Recheck 20 | epoch
+PASS Recheck 20 | levels
+PASS Recheck 20 | limit
+PASS Recheck 20 | market
+PASS Recheck 20 | minimum
+PASS Recheck 20 | missing
+PASS Recheck 20 | negative
+PASS Recheck 20 | opposite
+PASS Recheck 20 | placedStep
+PASS Recheck 20 | seq
+PASS Recheck 20 | side
+PASS Recheck 20 | tick
+PASS Recheck 20 | times
+PASS Recheck 20 | watermark
+PASS Recheck 20 | watermarkSeq
+PASS Recheck 2e-8 | duplicate
+PASS Recheck 2e-8 | empty
+PASS Recheck 2e-8 | epoch
+PASS Recheck 2e-8 | levels
+PASS Recheck 2e-8 | limit
+PASS Recheck 2e-8 | market
+PASS Recheck 2e-8 | minimum
+PASS Recheck 2e-8 | missing
+PASS Recheck 2e-8 | negative
+PASS Recheck 2e-8 | opposite
+PASS Recheck 2e-8 | placedStep
+PASS Recheck 2e-8 | seq
+PASS Recheck 2e-8 | side
+PASS Recheck 2e-8 | tick
+PASS Recheck 2e-8 | times
+PASS Recheck 2e-8 | watermark
+PASS Recheck 2e-8 | watermarkSeq
+PASS Result 20 | debit
+PASS Result 20 | missing
+PASS Result 20 | reason
+PASS Result 20 | stale
+PASS Result 20 | step
+PASS Result 20 | version
+PASS Result 2e-8 | debit
+PASS Result 2e-8 | missing
+PASS Result 2e-8 | reason
+PASS Result 2e-8 | stale
+PASS Result 2e-8 | step
+PASS Result 2e-8 | version
+PASS Traders capital | unverified sale alone triggers alarm at zero dollars
+PASS dispute | atomic rollback if second row is unwritable
+PASS dispute | delta at initial snapshot volume 100
+PASS dispute | delta at initial snapshot volume 20
+PASS dispute | expose a deficit if reserve already spent
+PASS dispute | failing shadow cannot change a real late_book result
+PASS dispute | leave untouched epoch
+PASS dispute | leave untouched identical replay
+PASS dispute | leave untouched malformed token
+PASS dispute | leave untouched market
+PASS dispute | leave untouched older report
+PASS dispute | leave untouched pre-upgrade
+PASS dispute | leave untouched unrelated future seq
+PASS dispute | leave untouched window
+PASS dispute | local IPC flush and replay before first decision
+PASS dispute | reject contradictory fill + book_reconnect
+PASS dispute | reject contradictory fill + disconnect
+PASS dispute | reject contradictory fill + interrupted
+PASS dispute | reject contradictory fill + late_book
+PASS dispute | reject contradictory fill + shutdown
+PASS dispute | replacement book volume 100
+PASS dispute | replacement book volume 20
+PASS dispute | retain first result and restore hold for adaptive
+PASS dispute | retain first result and restore hold for fav
+PASS dispute | retain first result and restore hold for late
+PASS dispute | retain notices generated while proof is in transit
+PASS guard | a changed depth is not an exact duplicate
+PASS guard | a changed grid is not an exact duplicate
+PASS guard | a changed timestamp is not an exact duplicate
+PASS guard | a newer sequence may legitimately share the same millisecond
+PASS guard | an explicit market step transition still resets the paired stream
+PASS guard | conflicting tick values in the same lane require fresh evidence
+PASS guard | contradictory steps veto initial publication 01
+PASS guard | contradictory steps veto initial publication 012
+PASS guard | contradictory steps veto initial publication 10
+PASS guard | contradictory steps veto initial publication 201
+PASS guard | duplicate with unchanged grid batch
+PASS guard | duplicate with unchanged grid one token
+PASS guard | duplicate with unchanged grid primary
+PASS guard | duplicate with unchanged grid secondary
+PASS guard | duplicate with unchanged grid three lines
+PASS guard | explicit transitions tied across lanes must also agree
+PASS guard | missing secondary step is not a contrary claim
+PASS guard | notify disputes for old snapshot
+PASS guard | notify disputes for reconnect book
+PASS guard | notify disputes for reconnect delta
+PASS guard | preserve sequence after bad snapshot
+PASS guard | preserve sequence after bad transition
+PASS guard | preserve sequence after split control
+PASS guard | preserve sequence after two reconnects
+PASS guard | regular deltas do not postpone resync of a disputed grid
+PASS guard | staggered token snapshots 01
+PASS guard | staggered token snapshots 10
+PASS guard | stale token must not change the market grid in a timestamp tie
+PASS guard | time before first snapshot one lane
+PASS guard | time before first snapshot prior snapshot
+PASS guard | time before first snapshot reconnect
+PASS guard | time before first snapshot same epoch again
+PASS guard | time before first snapshot same packet
+PASS guard | time before first snapshot split
+PASS guard | unequal snapshot times cannot hide a contradictory step
+PASS late_book | preserve clocks and price boundary at target
+PASS late_book | preserve clocks and price boundary no level change
+PASS late_book | preserve clocks and price boundary one ms after (watermark only)
+PASS late_book | preserve clocks and price boundary one ms before
+PASS late_book | preserve clocks and price boundary only confirmation late
+PASS late_book | preserve clocks and price boundary thinner
+PASS late_book | preserve clocks and price boundary thinner then restored
+PASS owner | bad configuration cannot strand the lock
+PASS owner | second writer blocked before recovery of sending
+PASS recovery | another failed frame cannot lower the floor after reconnect
+PASS recovery | conflict is still detected after identical snapshot
+PASS recovery | conflicting deep level cannot be silently accepted
+PASS recovery | contested sequence needs a newer snapshot after conflict
+PASS recovery | contested sequence needs a newer snapshot single
+PASS recovery | contested sequence needs a newer snapshot two
+PASS recovery | exact replacement after delta both
+PASS recovery | exact replacement after delta deep
+PASS recovery | exact replacement after delta delete
+PASS recovery | exact replacement after delta one
+PASS recovery | fresh connections can advance to an independent epoch
+PASS recovery | fresh socket after conflicting snapshot
+PASS recovery | fresh socket after same snapshot
+PASS recovery | fresh socket after skipped snapshot
+PASS recovery | identical snapshot batched with the next delta
+PASS recovery | new market can start its own sequence
+PASS recovery | no pre-snapshot rollback 2 offline
+PASS recovery | no pre-snapshot rollback 2 one lane
+PASS recovery | no pre-snapshot rollback 2 one token
+PASS recovery | no pre-snapshot rollback 2 packet
+PASS recovery | no pre-snapshot rollback 2 split
+PASS recovery | no pre-snapshot rollback 3 offline
+PASS recovery | no pre-snapshot rollback 3 one lane
+PASS recovery | no pre-snapshot rollback 3 one token
+PASS recovery | no pre-snapshot rollback 3 packet
+PASS recovery | no pre-snapshot rollback 3 split
+PASS recovery | older repeats cannot lower the pre-snapshot watermark
+PASS recovery | real disconnect and tick cannot erase pre-snapshot barrier 2
+PASS recovery | real disconnect and tick cannot erase pre-snapshot barrier 3
+PASS recovery | replay of the exact last delta after identical snapshot
+PASS recovery | sequenced gap cannot disappear before paired scan
+PASS recovery | superseding snapshot in the same frame restores baseline
+PASS recovery | unproved epoch switch cannot supersede a missing baseline
+PASS recovery | unresolved conflict requests a fresh connection, without dropping pinned work
+PASS reserve | a failed write rolls back its reservation
+PASS reserve | ignore stale cached cash from a different window
+PASS reserve | recheck actual window inside transaction adaptive 1600
+PASS reserve | recheck actual window inside transaction adaptive 200
+PASS reserve | recheck actual window inside transaction fav 1600
+PASS reserve | recheck actual window inside transaction fav 200
+PASS reserve | recheck actual window inside transaction late 1600
+PASS reserve | recheck actual window inside transaction late 200
+PASS shadow | compare eligible pre-target depth 100
+PASS shadow | compare eligible pre-target depth 20
+PASS shadow | compare eligible pre-target depth 43.95
+PASS shadow | compare eligible pre-target depth 43.96
+PASS shadow | compare eligible pre-target depth 80
+PASS shadow | evidence includes exact simulated spend, fee and debit, no trigger-level fill
+PASS shadow | hypothetical fill cannot spend cash or ownDepth adaptive side 0
+PASS shadow | hypothetical fill cannot spend cash or ownDepth adaptive side 1
+PASS shadow | hypothetical fill cannot spend cash or ownDepth fav side 0
+PASS shadow | hypothetical fill cannot spend cash or ownDepth fav side 1
+PASS shadow | hypothetical fill cannot spend cash or ownDepth late side 0
+PASS shadow | hypothetical fill cannot spend cash or ownDepth late side 1
+PASS shadow | incomplete or inconsistent path epoch
+PASS shadow | incomplete or inconsistent path extra
+PASS shadow | incomplete or inconsistent path future
+PASS shadow | incomplete or inconsistent path gap
+PASS shadow | incomplete or inconsistent path invalid
+PASS shadow | incomplete or inconsistent path offGrid
+PASS shadow | incomplete or inconsistent path oneToken
+PASS shadow | incomplete or inconsistent path replacement
+PASS shadow | incomplete or inconsistent path sameToken
+PASS shadow | incomplete or inconsistent path sequence
+PASS shadow | incomplete or inconsistent path sizeDisagrees
+PASS shadow | incomplete or inconsistent path wrongMarket
+PASS shadow | invalid initial dirty
+PASS shadow | invalid initial future
+PASS shadow | invalid initial sequence
+PASS shadow | invalid initial stale
+PASS shadow | invalid initial step
+PASS shadow | invalid initial unpaired
+PASS shadow | invalid initial wrongLimit
+PASS shadow | large evidence fails closed without truncating the execution book
+PASS shadow | malformed previous debit cannot produce a buy
+PASS shadow | model reads timely updates and never spends the confirming volume
+PASS shadow | overloaded band stays bounded and unresolved
+PASS shadow | own use of available 50 percent depth remains spent
+PASS shadow | regression before a valid watermark disallows the whole path
+PASS shadow | retained raw asks reproduce both a fill and a refusal, never the watermark
+PASS shadow | simultaneous drop is ambiguous and a later price cannot buy
+PASS shadow | stale or missing watermark cannot become a result
+PASS shadow | the full uncertainty band needs a strictly later watermark
+PASS shadow | the middle cut matters when size returns to its initial value
+PASS shadow | version changed and came back to the same grid
